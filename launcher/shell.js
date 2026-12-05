@@ -158,16 +158,19 @@
     const n = $('news');
     n.hidden = !(up && up.version);
     if (n.hidden) return n.replaceChildren();
+    // (what is not there is left out: handed over as it is, nothing would be written out as a word)
+    const put = (...kids) => n.replaceChildren(...kids.filter(Boolean));
     const ask = (what) => async () => { const v = await launcher.ask('upgrade', what); if (v && !v.error) { up = v; renderNews(); } };
     const chip = (word, what, on) => el('button', { class: 'chip' + (on ? ' on' : ''), 'data-act': what, text: t(word), onclick: ask(what) });
-    const whats = up.page ? chip('whats_new', 'page') : null;
+    // (where the program cannot fetch the new one itself, the page of the release is the way to it)
+    const whats = up.page ? chip('whats_new', 'page', up.how === 'page' && up.step === 'found') : null;
     const v = el('bdi', { text: up.version }).outerHTML;
     const say = (word) => { const b = el('b'); b.innerHTML = t(word, '\u0000').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]).replace('\u0000', v); return b; };
     n.dataset.step = up.step;
-    if (up.step === 'fetching') n.replaceChildren(say('fetching'), el('progress', { max: '1', value: String(up.part || 0), 'aria-label': t('fetching', up.version) }), el('i', { text: fmtNum.format(Math.round((up.part || 0) * 100)) + ' %' }));
-    else if (up.step === 'ready') n.replaceChildren(say(up.how === 'open' ? 'ready_file' : 'ready_restart'), el('span', { class: 'gap' }), up.how === 'open' ? chip('reveal', 'apply', true) : chip('restart', 'apply', true), whats);
-    else if (up.step === 'failed') n.replaceChildren(say('update_failed'), el('span', { class: 'gap' }), chip('again', 'get', true), whats);
-    else n.replaceChildren(say('new_version'), el('i', { text: t('version_is', up.mine) }), el('span', { class: 'gap' }), up.how === 'page' ? null : chip('update', 'get', true), whats, chip('later', 'skip'));
+    if (up.step === 'fetching') put(say('fetching'), el('progress', { max: '1', value: String(up.part || 0), 'aria-label': t('fetching', up.version) }), el('i', { text: fmtNum.format(Math.round((up.part || 0) * 100)) + ' %' }));
+    else if (up.step === 'ready') put(say(up.how === 'open' ? 'ready_file' : 'ready_restart'), el('span', { class: 'gap' }), up.how === 'open' ? chip('reveal', 'apply', true) : chip('restart', 'apply', true), whats);
+    else if (up.step === 'failed') put(say('update_failed'), el('span', { class: 'gap' }), chip('again', 'get', true), whats);
+    else put(say('new_version'), el('i', { text: t('version_is', up.mine) }), el('span', { class: 'gap' }), up.how === 'page' ? null : chip('update', 'get', true), whats, chip('later', 'skip'));
   }
 
   const stale = () => books.filter((b) => b.stale);

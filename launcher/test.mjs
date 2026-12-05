@@ -738,6 +738,18 @@ try {
     !!offer && offer[0] === 'found' && offer[1] === 'Kubushka 9.9.9 is out.' && offer[2] === 'update|what is new|later' && offer[3].includes(MINE) && mineShown.includes('Kubushka ' + MINE) && quiet && keptOff === false && !!againU &&
     askedOnce.length === 1 && /^Kubushka-launcher\/\d+\.\d+\.\d+$/.test(askedOnce[0][1]) && feedAsked.every((x) => x[2] === '') && !!ready && /Kubushka 9\.9\.9 is here/.test(ready[1]) && /^restart now/.test(ready[2]) && replaced && notYet && left && /^begun/.test(begun || ''),
     JSON.stringify([offer, mineShown, quiet, keptOff, againU, feedAsked, ready, replaced, notYet, left, begun]));
+  // -- a launcher that cannot put a later one in its own place (it is no AppImage: begun from its folder,
+  // say) tells of it all the same, and leads to the page of the release - with no button it has no use for
+  shell.close();
+  shell = null;
+  await sleep(500);
+  const fourth = start([], { KUBUSHKA_UPDATES: origin + '/latest' });
+  shell = await attach(await until(async () => (await targets()).find((x) => x.url.endsWith('shell.html'))));
+  const plainOffer = await until(news, 12000);
+  const newsSaid = await shell.ev('document.querySelector("#news").textContent');
+  check('a launcher that cannot fetch a later one itself tells of it and leads to the page of the release, and offers nothing else',
+    !!plainOffer && plainOffer[0] === 'found' && plainOffer[1] === 'Kubushka 9.9.9 is out.' && plainOffer[2] === 'what is new|later' && !/null|undefined/.test(newsSaid) && fourth.exitCode === null,
+    JSON.stringify([plainOffer, newsSaid]));
   feedServer.close();
 
   check('nothing was said that should not be', !/Uncaught|UnhandledPromiseRejection|TypeError|ReferenceError/.test(out), out.split('\n').filter((l) => /Uncaught|Unhandled|TypeError|ReferenceError/.test(l)).slice(0, 5).join(' | '));
