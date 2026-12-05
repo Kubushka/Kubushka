@@ -23,7 +23,7 @@ jobs:
     name: the notebook
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: The tag is the number of what is built
         if: github.ref_type == 'tag'
         run: |
@@ -39,7 +39,7 @@ jobs:
         run: cargo test --release
       - name: Build kubushka.html
         run: ./build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: notebook
           path: kubushka.html
@@ -57,14 +57,14 @@ jobs:
           - { os: macos-latest, what: mac }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # (new notebooks begin as the one that was just built: it is packed with the launcher)
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: notebook
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: launcher/package-lock.json
       - name: What packs it
@@ -73,7 +73,7 @@ jobs:
       - name: Pack
         working-directory: launcher
         run: node dist.mjs ${{ matrix.what }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.what }}
           path: |
@@ -85,22 +85,24 @@ jobs:
 
   publish:
     name: publish
-    if: github.ref_type == 'tag'
     needs: [notebook, installers]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
       - name: The sum of every file
         working-directory: out
         run: |
+          ls -l
           sha256sum Kubushka-* kubushka.html > SHA256SUMS
           cat SHA256SUMS
+      # (only a tag is published: run by hand, it ends here)
       - name: Publish
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
