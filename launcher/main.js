@@ -18,6 +18,7 @@ const fsp = fs.promises;
 const crypto = require('crypto');
 const { Library, inspect, writeAtomic } = require('./library');
 const { CODES, langFor } = require('./words');
+const { Updater } = require('./update');
 
 app.setName('Kubushka');
 if (process.env.KUBUSHKA_USER_DATA) app.setPath('userData', process.env.KUBUSHKA_USER_DATA);
@@ -34,10 +35,11 @@ const settingsFile = path.join(dataDir, 'settings.json');
 
 // ---------------------------------------------------------------- what is kept between sittings
 
-let settings = { lang: '', paper: 'device', me: '', dir: '', sort: 'recent', bounds: null };
+let settings = { lang: '', paper: 'device', me: '', dir: '', sort: 'recent', bounds: null, updates: true, update: {} };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile, 'utf8'))); } catch (_) { /* the first sitting */ }
 if (!['device', 'light', 'dark'].includes(settings.paper)) settings.paper = 'device';
 if (!CODES.includes(settings.lang)) settings.lang = '';
+if (!settings.update || typeof settings.update !== 'object') settings.update = {};
 const keepSettings = () => {
   try {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -106,6 +108,31 @@ async function refresh() {
   tell('books', books);
   tellState();
   return books;
+}
+
+// ---------------------------------------------------------------- a later launcher
+
+/// Asks whether there is a later launcher, and fetches it (see update.js). KUBUSHKA_UPDATES
+/// names another place to ask - or, as `off`, that nobody is to be asked.
+let updater = null;
+function startUpdater() {
+  // (a way onto the network of its own: it shares nothing with the notebooks, and keeps nothing)
+  const ses = session.fromPartition('kubushka-updates');
+  ses.setUserAgent('Kubushka-launcher/' + app.getVersion());
+  const feed = process.env.KUBUSHKA_UPDATES;
+  updater = new Updater({
+    version: app.getVersion(), feed: feed && feed !== 'off' ? feed : '',
+    env: { platform: process.platform, arch: process.arch, appImage: process.env.APPIMAGE || '' },
+    dirs: { data: dataDir, downloads: app.getPath('downloads') },
+    fetch: (url, opt) => ses.fetch(url, opt),
+    kept: settings.update, keep: keepSettings,
+    on: () => settings.updates !== false && feed !== 'off',
+    changed: () => tell('update', updater.view()),
+    open: (url) => shell.openExternal(url), show: (file) => shell.showItemInFolder(file),
+    quit: () => { if (win) win.close(); },
+  });
+  setTimeout(() => updater.check(), 3000);
+  setInterval(() => updater.check(), 3600 * 1000);
 }
 
 // ---------------------------------------------------------------- the window and its tabs
@@ -303,6 +330,8 @@ async function answer(what) {
   if (!ask) return;
   const { keys, then } = ask;
   if (what === 'stay') {
+    // (whoever stays is not begun anew when they leave later on)
+    if (updater) updater.after = false;
     ask = null;
     layout();
     return tellState();
@@ -479,7 +508,7 @@ const handle = (name, f) => ipcMain.handle(name, async (e, ...args) => {
 
 handle('boot', async () => ({
   settings: { ...settings, lang: lang(), dir: lib.dir }, books: await listing, state: state(), kinds: lib.templates.guide ? ['guide', 'blank'] : [],
-  frameless: process.platform === 'linux' && tiling(), platform: process.platform,
+  frameless: process.platform === 'linux' && tiling(), platform: process.platform, update: updater ? updater.view() : null,
 }));
 handle('ready', () => {
   if (process.env.KUBUSHKA_TIMING) console.log('kubushka: overview shown ' + Math.round(process.uptime() * 1000) + ' ms after the program was started');
@@ -524,6 +553,27 @@ handle('trash', async (file) => {
   await refresh();
   return {};
 });
+/// The launcher's own program around the notes of a notebook that has an older one.
+handle('update', async (file) => {
+  file = String(file);
+  const open = tabs.filter((t) => t.book.lib && t.book.file === file);
+  for (const t of open) if ((await ask_page(t, TOUCHED)) === true) return { error: 'unsaved' };
+  await lib.update(file);
+  // (where it is open, it is read again: it is another program now)
+  for (const t of open) if (!t.view.webContents.isDestroyed()) { t.loading = true; t.ready = false; t.view.webContents.reload(); }
+  await refresh();
+  return { file };
+});
+/// What the overview asks about a later launcher.
+handle('upgrade', async (what) => {
+  if (!updater) return null;
+  if (what === 'look') await updater.check(true);
+  else if (what === 'get') updater.get();
+  else if (what === 'apply') updater.apply();
+  else if (what === 'page') updater.page();
+  else if (what === 'skip') updater.skip();
+  return updater.view();
+});
 handle('reveal', (file) => shell.showItemInFolder(lib.full(String(file))));
 handle('template', async (file, on) => {
   lib.setTemplate(String(file), !!on);
@@ -560,6 +610,10 @@ handle('set', (wish) => {
   }
   if (typeof wish.me === 'string') settings.me = wish.me.split(/\s+/).filter(Boolean).join(' ').slice(0, 60);
   if (['recent', 'name'].includes(wish.sort)) settings.sort = wish.sort;
+  if (typeof wish.updates === 'boolean') {
+    settings.updates = wish.updates;
+    if (updater) { tell('update', updater.view()); if (wish.updates) updater.check(); }
+  }
   keepSettings();
   return { ...settings, lang: lang(), dir: lib.dir };
 });
@@ -583,6 +637,7 @@ app.whenReady().then(() => {
   ses.setPermissionRequestHandler((wc, permission, done, details) => done(may(wc, permission, details)));
   ses.setPermissionCheckHandler((wc, permission, _origin, details) => may(wc, permission, details && details.mediaType ? { mediaTypes: [details.mediaType] } : details));
   createWindow();
+  startUpdater();
   for (const f of [...filesIn(process.argv), ...announced.splice(0)]) openPath(f);
   // every second or so, each open notebook is asked whether it holds what is not saved
   setInterval(async () => {
@@ -610,5 +665,6 @@ app.on('second-instance', (_e, argv, cwd) => {
 });
 app.on('window-all-closed', () => {
   if (lib) lib.keepNow();
+  if (updater) updater.leaving();
   app.quit();
 });

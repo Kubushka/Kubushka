@@ -140,7 +140,7 @@ Chaque face est une feuille de papier. **Cliquez n’importe où et écrivez.** 
         wells: "## Un dé par feuille
 Au milieu de chaque feuille est posé un dé plus petit, avec six feuilles à lui. Zoomez et vous êtes dessus. Dézoomez, et ce dé-ci se révèle posé sur une feuille lui aussi. Cela continue dans les deux sens.",
         where_to: "## Où aller
-Les points dans le coin comptent les feuilles. [[Écrire]] est sur le deux, [[Liens]] sur le trois, [[Dessiner]] sur le quatre, [[Des dés dans les dés]] sur le cinq, et le [[Colophon]] — avec le code source du programme — sur le six. Cliquez sur un nom, ou sur le fil qui en part ; le **plan** montre tous les dés d’un coup.
+Les points dans le coin comptent les feuilles. [[Écrire]] est sur le deux, [[Liens]] sur le trois, [[Dessiner]] sur le quatre, [[Des dés dans les dés]] sur le cinq, et le [[Colophon]] — avec le code source du programme — sur le six. Cliquez sur un nom, ou sur le fil qui en part ; le **plan** montre tous les dés d’un coup — et, avec **3D**, dans l’espace : glissez pour tourner, cliquez sur une feuille ou un fil pour y voler.
 
 ![[Devise]]",
         writing: "# Écrire
@@ -311,7 +311,7 @@ Ce qu’un bloc fabrique, un autre peut s’en servir : `kubushka.provide(name, 
         mirror_note: "## Des mots pour tous les lecteurs
 La feuille en vue existe aussi en texte simple, sous l'image : un lecteur d'écran lit les notes dans leur ordre, avec titres, listes, liens et cases à cocher ; la recherche du navigateur trouve ce qui est écrit, et sa traduction met la feuille dans une autre langue.",
         plain_note: "## Hors de vue
-**⋯ → masquer les explications** range ce qui explique le carnet : ces premières notes, son code source, toute note portant `#workings` et tout ce qui se trouve sur une feuille étiquetée `workings`. Rien n'est perdu : tout reste dans le fichier, et ce qu'il contient de programme continue de tourner. **⋯ → afficher les explications** le fait revenir, **?** aussi.",
+**⋯ → masquer les explications** range ce qui explique le carnet : ces premières notes, son code source, toute note portant `#workings` et tout ce qui se trouve sur une feuille étiquetée `workings`. Rien n'est perdu : tout reste dans le fichier, et ce qu'il contient de programme continue de tourner. Un dé qui ne contenait rien d'autre reste fermé entre-temps : on n'y entre pas, on n'y écrase rien. **⋯ → afficher les explications** le fait revenir, **?** aussi.",
         chance_note: "## Le hasard
 **⋯ → lancer le dé** (X) tombe sur une note, où qu'elle soit. `{{roll: #tag}}` est un bouton pour l'une des choses que trouve un filtre, et `sort:random` met une liste dans un autre ordre chaque jour.
 

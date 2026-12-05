@@ -21,6 +21,7 @@ pub mod mark;
 pub mod model;
 pub mod query;
 pub mod seed;
+pub mod space;
 pub mod view;
 
 use app::App;

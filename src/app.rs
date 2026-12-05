@@ -391,6 +391,13 @@ pub enum BtnId {
     Op(Op),
     Go(Target),
     Make,
+    /// The overview in space: into it and out of it; the whole of it in the window; onto the sheet in hand;
+    /// along a thread (to where it leads, or back to where it is written); to a die.
+    Space,
+    SpaceHome,
+    SpaceOpen,
+    SpaceGo(usize, bool),
+    SpaceDie(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -676,6 +683,10 @@ pub struct App {
     /// Is the overview of all dice open, and how far is it scrolled?
     pub map: bool,
     pub map_scroll: f64,
+    /// The overview in space (see `space.rs`), while it is open.
+    pub space: Option<Box<crate::space::Space>>,
+    /// A sheet of the room was clicked a second time: it is opened once the room is put back.
+    pub pending_enter: Option<(usize, usize)>,
     /// How far long notes are wound on (die, sheet, note: a height in the note's layout).
     pub scrolls: HashMap<(usize, usize, u32), f64>,
     /// While a long note is painted: the heights of its layout that show.
@@ -808,6 +819,8 @@ impl App {
             playing: false,
             map: false,
             map_scroll: 0.0,
+            space: None,
+            pending_enter: None,
             scrolls: HashMap::new(),
             clip_y: (f64::NEG_INFINITY, f64::INFINITY),
             backs: None,
@@ -2105,6 +2118,10 @@ impl App {
                 continue;
             }
             if let Some(slot) = self.enclosing_pip() {
+                // (into a closed well there is no way: the paper of its lid is all there is to see)
+                if self.store.kid(self.base, slot).is_some_and(|c| self.store.closed(c)) {
+                    break;
+                }
                 let c = self.store.ensure_child(self.base, slot);
                 self.cam = self.cam.mul(&self.store.up(c));
                 self.base = c;
@@ -2195,11 +2212,15 @@ impl App {
             }
             // the die let into this sheet
             if a >= lair.0 && a <= lair.2 && b >= lair.1 && b <= lair.3 {
+                let slot = slot_of(f, 0);
+                let kid = if virt.is_empty() { self.store.kid(real, slot) } else { None };
                 if child_k() * fr.k < 14.0 {
                     return Some(Pick { real, virt: virt.clone(), fr: *fr, face: Some((f, a, b)), in_pip: true });
                 }
-                let slot = slot_of(f, 0);
-                let kid = if virt.is_empty() { self.store.kid(real, slot) } else { None };
+                // (a closed well: nobody goes in, and nothing is written on its lid)
+                if kid.is_some_and(|c| self.store.closed(c)) {
+                    return Some(Pick { real, virt: virt.clone(), fr: *fr, face: Some((f, a, b)), in_pip: true });
+                }
                 let rot = kid.map(|c| self.store.dice[c].rot).unwrap_or_else(|| default_rot(slot));
                 let cfr = fr.mul(&child_sim(slot, &rot));
                 let (creal, depth) = match kid {
@@ -2354,6 +2375,18 @@ impl App {
     }
 
     /// Go to a sheet of a die: square, upright, fitting the window.
+    /// Whoever stands in a die that is out of sight - it went there under their feet, or a
+    /// way back led into it - is brought out: to the sheet its closed well lies in.
+    pub fn leave_closed(&mut self) -> bool {
+        if !self.store.plain || self.anim.is_some() {
+            return false;
+        }
+        let Some((d, f)) = self.store.closed_around(self.base) else { return false };
+        let to = self.show(d, f);
+        self.fly(d, to, v3(0.0, 0.0, 0.0), None);
+        true
+    }
+
     pub fn go_face(&mut self, d: usize, f: usize) {
         if d >= self.store.dice.len() || f >= 6 {
             return;
@@ -2588,6 +2621,12 @@ impl App {
         at("lasso_btn", BtnId::Tool(Tool::Lasso));
         at("delete_btn", BtnId::Op(Op::Delete));
         o.push_str(&format!(",\"fingers\":{},\"cover\":{},\"raise\":{},\"bar_h\":{},\"night\":{},\"room\":{}", self.fingers, self.cover, self.raise, self.bar_h, crate::view::night(), room()));
+        o.push_str(&format!(",\"space\":{}", self.space_probe()));
+        {
+            let d = self.die_in_view();
+            let f = Self::facing(&self.frame_of(d).m).0;
+            o.push_str(&format!(",\"front\":[{d},{f}]"));
+        }
         if let Some(b) = self.ui.iter().find(|b| matches!(b.id, BtnId::Mention(_))) {
             o.push_str(&format!(",\"mention_btn\":[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0));
         }

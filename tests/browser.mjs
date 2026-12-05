@@ -2143,6 +2143,40 @@ try {
     check('a fresh notebook can begin empty: its first notes and its source are out of sight in whatever language, and the question mark brings them back', !full.plain && full.blocks > 200 && bare.plain && bare.blocks === 0 && bare.strokes === 0 && bare.aside === full.blocks &&
       still.reg.macro.includes('stars') && still.waiting === 0 && german.plain && german.blocks === 0 && german.aside === full.blocks && !sayIt === true && !told.plain && told.aside === 0 && told.blocks === full.blocks && inGerman > 3 && p.logs.length === 0,
       JSON.stringify([[full.blocks, full.strokes], [bare.plain, bare.blocks, bare.strokes, bare.aside], still.waiting, [german.plain, german.blocks, german.aside], !!sayIt, [told.plain, told.aside, told.blocks], inGerman, p.logs]));
+
+    // -- the dice that hold nothing but how it works go out of sight with it
+    // (first into the die of sheet six, where the source lies: whoever stands there when it goes is brought out)
+    const turnTo = async (f) => {
+      const keys = ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown'];
+      for (let i = 0; i < 16 && (await p.probe()).front[1] !== f; i++) { await p.key(keys[i % 4], CTRL); await p.settle(); }
+      return (await p.probe()).front;
+    };
+    const into = async () => { for (let i = 0; i < 9; i++) await p.wheel(700, 450, -40, CTRL); await p.settle(); return p.probe(); };
+    const outOf = async () => { for (let i = 0; i < 9; i++) await p.wheel(700, 450, 40, CTRL); await p.settle(); return p.probe(); };
+    const sixth = await turnTo(5);
+    const shelf = await into();
+    await press('Erklärungen ausblenden');
+    await p.settle();
+    const outW = await p.probe();
+    // (its well is closed now: no way in, and a click on its lid writes nothing - while the well of another sheet takes a die as ever)
+    const shut = await into();
+    await p.click(700, 450);
+    await p.type('not here');
+    await p.key('Escape');
+    await p.settle();
+    const lid = await p.probe();
+    const second = await turnTo(1);
+    const other = await into();
+    const otherOut = await outOf();
+    // (shown again, the die of sheet six is there to go into as before)
+    await press('Erklärungen einblenden');
+    await p.settle();
+    await turnTo(5);
+    const open = await into();
+    check('the dice that hold nothing but how a notebook works go out of sight with it: whoever stands in one is brought out to the sheet it lies in, and its well is closed - no way in, nothing written on its lid - while other wells take a die as ever; shown again, it is there as before',
+      sixth[0] === 0 && sixth[1] === 5 && shelf.base !== 0 && outW.plain && outW.base === 0 && outW.front[0] === 0 && outW.front[1] === 5 && shut.base === 0 && lid.blocks === 0 && !lid.edit &&
+      second[0] === 0 && second[1] === 1 && other.base !== 0 && other.base !== shelf.base && otherOut.base === 0 && !open.plain && open.base === shelf.base && p.logs.length === 0,
+      JSON.stringify([sixth, shelf.base, [outW.plain, outW.base, outW.front], shut.base, [lid.blocks, !!lid.edit], second, other.base, otherOut.base, [open.plain, open.base], p.logs]));
     await p.close();
 
     // -- on a phone: the counter, and out of sight and back, by touch alone
@@ -2515,13 +2549,173 @@ try {
   if (existsSync(weave)) {
     const out = join(scratch, 'apart');
     const r = spawnSync(weave, ['--unweave', join(scratch, 'saved.html'), out], { cwd: root });
-    const same = ['src/lib.rs', 'src/app.rs', 'web/boot.js', 'web/shell.html', 'README.md', 'docs/MANUAL.md'].every((f) => existsSync(join(out, f)) && readFileSync(join(out, f), 'utf8') === readFileSync(join(root, f), 'utf8'));
+    const same = ['src/lib.rs', 'src/app.rs', 'src/space.rs', 'web/boot.js', 'web/shell.html', 'README.md', 'LICENSE', 'THIRD-PARTY-LICENSES.md', 'docs/MANUAL.md'].every((f) => existsSync(join(out, f)) && readFileSync(join(out, f), 'utf8') === readFileSync(join(root, f), 'utf8'));
     check('weave --unweave gives back the source', r.status === 0 && same, String(r.stderr));
     // … also from a notebook that carries earlier versions of itself
     const withPast = join(scratch, 'with-past.html'), out2 = join(scratch, 'apart2');
     writeFileSync(withPast, pages.get('/dav/feat.html'));
     const r2 = spawnSync(weave, ['--unweave', withPast, out2], { cwd: root });
     check('… and from a notebook that carries its history', r2.status === 0 && existsSync(join(out2, 'src/lib.rs')) && readFileSync(join(out2, 'src/lib.rs'), 'utf8') === readFileSync(join(root, 'src/lib.rs'), 'utf8'), String(r2.stderr));
+  }
+  // the overview in space: a room to turn, with the sheets around their dice and the threads between the notes
+  {
+    const sp = async () => (await p.probe()).space;
+    const rest = async () => { for (let i = 0; i < 120; i++) { await sleep(30); await p.tick(); const s = await sp(); if (!s || !s.busy) break; } await p.tick(3); return sp(); };
+    const button = (label) => p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const chips = () => p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].map((b) => b.textContent.trim()); })()`);
+    const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const [W3, H3] = [1280, 800];
+    p = await launch(origin + '/kubushka.html?lang=en', { width: W3, height: H3 });
+    await p.settle();
+    await p.key('m');
+    await p.tick(3);
+    const at3 = await button('3D');
+    const flat = await p.probe();
+    await p.click(...at3);
+    await p.tick(2);
+    const begun = await sp();
+    let s = await rest();
+    check('the overview has a button "3D" in its corner; it opens a room with every die, its sheets around it, and the threads between the notes - and the camera flies in',
+      flat.space === null && at3[0] > W3 - 140 && at3[1] > H3 - 110 && !!begun && begun.flying && !s.flying && s.dice >= 3 && s.sheets >= 12 && s.threads >= 20 && s.seen.length >= s.sheets && s.lines.length > 10 && JSON.stringify(s.focus) === '[0,0]',
+      JSON.stringify([at3, begun && begun.flying, s && { ...s, seen: s.seen.length, lines: s.lines.length }]));
+    check('sheets seen at an angle are laid down in more pieces than there are sheets: none is off by a pixel', s.pieces > s.seen.filter((l) => l[4] && !l[5]).length, String(s.pieces));
+
+    // a drag turns the room - all the way round, and round again -, and the camera keeps its distance and what it looks at
+    const home = s;
+    let round = 0, last = s.yaw;
+    for (let i = 0; i < 5; i++) {
+      await p.drag([[300, 420], [380, 420], [480, 420], [600, 420], [700, 420]]);
+      const now = await rest();
+      round += turn(now.yaw, last);
+      last = now.yaw;
+    }
+    s = await sp();
+    check('a drag turns the room, all the way round and on; the camera stays as far away, and looks at the same point', round > 2 * Math.PI && near(s.r, home.r, 1e-3) && s.t.every((v, i) => near(v, home.t[i], 1e-3)) && near(s.pitch, home.pitch, 0.02), JSON.stringify([round, s.r, home.r, s.t, home.t, s.pitch]));
+    await p.drag([[600, 300], [600, 360], [600, 440], [600, 520]]);
+    const over = await rest();
+    await p.drag([[600, 300], [600, 500], [600, 700], [600, 790]]);
+    const top = await rest();
+    check('… and up and down: over the room, as far as straight above it', over.pitch > home.pitch + 0.5 && near(top.pitch, Math.PI / 2, 1e-3), JSON.stringify([home.pitch, over.pitch, top.pitch]));
+
+    // the wheel comes closer - towards what the pointer is on - and goes away again
+    await p.key('Home');
+    s = await rest();
+    const before = s;
+    const aim = s.seen.find((l) => l[4] && !l[5] && l[6] && l[2] > 150 && l[2] < W3 - 150 && l[3] > 150 && l[3] < H3 - 200);
+    for (let i = 0; i < 4; i++) { await p.wheel(aim[2], aim[3], -200); await p.tick(2); }
+    const closer = await rest();
+    const kept = closer.seen.find((l) => l[0] === aim[0] && l[1] === aim[1]);
+    for (let i = 0; i < 12; i++) { await p.wheel(640, 380, 400); await p.tick(2); }
+    const away = await rest();
+    check('Home shows the whole room; the wheel comes closer towards what the pointer is on, and goes away again - not without end',
+      near(before.r, home.r, 1e-3) && near(before.yaw, home.yaw, 1e-3) && closer.r < before.r * 0.45 && !!kept && Math.hypot(kept[2] - aim[2], kept[3] - aim[3]) < 60 && away.r > before.r * 2 && away.r < before.r * 40,
+      JSON.stringify([before.r, closer.r, away.r, aim, kept]));
+
+    // a click on a sheet flies there: it stands in the window, square and upright; a second click opens it
+    await p.key('Home');
+    s = await rest();
+    // (a sheet whose middle, once it stands in the window, has no thread across it: a click there means the sheet)
+    let leaf = null, going = null, there = null;
+    for (const cand of s.seen.filter((l) => l[4] && !l[5] && l[6] && l[3] > 120 && l[3] < H3 - 160).slice(0, 10)) {
+      await p.key('Home');
+      const all = await rest();
+      const at = all.seen.find((l) => l[0] === cand[0] && l[1] === cand[1]);
+      if (!at || !at[6]) continue;
+      await p.click(at[2], at[3]);
+      await p.tick(2);
+      going = await sp();
+      s = await rest();
+      leaf = cand;
+      there = s.seen.find((l) => l[0] === leaf[0] && l[1] === leaf[1]);
+      if (there && there[6]) break;
+    }
+    const names = await chips();
+    check('a click on a sheet flies to it: it stands in the middle of the window, in front, and is the sheet in hand - with what it links to and what links to it beside it',
+      going.flying && !s.flying && JSON.stringify(s.focus) === JSON.stringify([leaf[0], leaf[1]]) && !!there && there[4] === 1 && Math.hypot(there[2] - W3 / 2, there[3] - (H3 - (await p.probe()).bar_h) / 2) < 12 && names.some((n) => /sheet \d/.test(n)),
+      JSON.stringify([leaf, s.focus, there, names.slice(0, 12)]));
+    await p.click(there[2], there[3]);
+    await p.settle();
+    let pr = await p.probe();
+    check('a second click on it opens it: the room is gone, and the notebook is on that sheet', pr.space === null && pr.map === false && JSON.stringify(pr.front) === JSON.stringify([leaf[0], leaf[1]]), JSON.stringify([pr.space, pr.map, pr.front, leaf]));
+
+    // a thread is followed with a click: to the sheet it leads to, and from there back to where it is written
+    await p.key('m');
+    await p.tick(3);
+    await p.click(...(await button('3D')));
+    s = await rest();
+    const line = s.lines.find((l) => l[8] && (l[3] !== l[5] || l[4] !== l[6]) && l[1] > 60 && l[1] < W3 - 60 && l[2] > 210 && l[2] < H3 - 140 && JSON.stringify(s.focus) !== JSON.stringify([l[5], l[6]]));
+    await p.click(line[1], line[2]);
+    await p.tick(2);
+    const along = await sp();
+    s = await rest();
+    const arrived = s.focus;
+    const again = s.lines.find((l) => l[0] === line[0]);
+    await p.click(again[1], again[2]);
+    s = await rest();
+    check('a click on a thread flies along it to the sheet it leads to; a click on it there flies back to where it is written',
+      along.flying && JSON.stringify(arrived) === JSON.stringify([line[5], line[6]]) && JSON.stringify(s.focus) === JSON.stringify([line[3], line[4]]),
+      JSON.stringify([line, arrived, s.focus]));
+    // ... and by name: what the sheet in hand links to stands beside it, to be clicked
+    await p.key('Home');
+    await rest();
+    const link = (await chips()).find((n) => /^\[\[.+\]\]$/.test(n));
+    const from = (await sp()).focus;
+    await p.click(...(await button(link)));
+    s = await rest();
+    const led = s.focus;
+    check('the links of the sheet in hand stand beside it by name; a click on one flies there', !!link && JSON.stringify(led) !== JSON.stringify(from) && !s.flying, JSON.stringify([link, from, led]));
+
+    // keys: Tab from sheet to sheet, the arrows turn, + and - come closer and go away, Enter opens, Esc leaves the room
+    await p.key('Tab');
+    const tabbed = await rest();
+    await p.key('ArrowLeft');
+    const left = await rest();
+    await p.key('+');
+    const plus = await rest();
+    await p.key('Escape');
+    await p.tick(3);
+    const out = await p.probe();
+    check('Tab goes from sheet to sheet, the arrows turn the room, + comes closer; Esc leaves the room for the overview that lies flat',
+      JSON.stringify(tabbed.focus) !== JSON.stringify(led) && turn(left.yaw, tabbed.yaw) > 0.3 && plus.r < left.r * 0.8 && out.space === null && out.map === true, JSON.stringify([led, tabbed.focus, tabbed.yaw, left.yaw, left.r, plus.r, out.space, out.map]));
+    await p.click(...(await button('3D')));
+    await rest();
+    await p.key('Tab');
+    const want = (await rest()).focus;
+    await p.key('Enter');
+    await p.settle();
+    pr = await p.probe();
+    check('Enter opens the sheet in hand', pr.space === null && pr.map === false && JSON.stringify(pr.front) === JSON.stringify(want), JSON.stringify([pr.front, want]));
+    await p.close();
+
+    // under fingers: one turns the room, two come closer and move it, a tap flies, a second tap opens
+    p = await launch(origin + '/kubushka.html?lang=ar', { width: 412, height: 915, phone: true, scheme: 'dark' });
+    await p.settle();
+    const mapAt = await p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim().startsWith('خريطة')); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await p.tap(...mapAt);
+    await p.tick(3);
+    const b3 = await button('3D');
+    await p.tap(...b3);
+    await p.tick(2);
+    s = await rest();
+    const t0 = s;
+    await p.swipe([[120, 420], [160, 424], [220, 428], [280, 432]]);
+    const swiped = await rest();
+    await p.pinch([[150, 400], [60, 330]], [[260, 480], [350, 560]]);
+    const pinched = await rest();
+    const tapped = pinched.seen.find((l) => l[4] && !l[5] && l[6] && l[2] > 30 && l[2] < 382 && l[3] > 150 && l[3] < 700);
+    await p.tap(tapped[2], tapped[3]);
+    s = await rest();
+    const held = s.focus;
+    // (its name stands beside it, as a button: that opens it too)
+    const head = await p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.includes(' · ')); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await p.tap(...head);
+    await p.settle();
+    pr = await p.probe();
+    check('under fingers, and from the right: the button is in the other corner; one finger turns the room, two that part come closer, a tap flies to a sheet, and a tap on its name opens it',
+      b3[0] < 140 && !!t0 && t0.sheets >= 12 && turn(swiped.yaw, t0.yaw) > 0.5 && pinched.r < swiped.r * 0.6 && JSON.stringify(held) === JSON.stringify([tapped[0], tapped[1]]) && pr.space === null && pr.map === false && JSON.stringify(pr.front) === JSON.stringify(held),
+      JSON.stringify([b3, t0 && t0.yaw, swiped.yaw, swiped.r, pinched.r, tapped, held, pr.front, pr.map]));
+    await p.close();
+    p = null;
   }
 } catch (e) {
   check('the test ran through', false, e.stack || String(e));

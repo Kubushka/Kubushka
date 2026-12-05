@@ -14,9 +14,107 @@ const crypto = require('crypto');
 const STORE = '<script type="application/json" id="store">';
 const MOST = 80;
 
+// ---- the parts of a notebook's page
+//
+// A notebook is a page whose parts lie in script elements, one after the other
+// (see src/bin/weave.rs): the notes (id="store"), what a lock has sealed
+// (id="vault"), the source files (data-src), the files kept in it (data-file),
+// the program (id="wasm") and what starts it (id="boot") - and, before the
+// notes, the earlier versions a notebook keeps of itself (data-version). The
+// notes, the vault, the kept files and the versions are the reader's;
+// everything else is the program.
+
+const OPEN = '<script', CLOSE = '</script>';
+/// The script elements of a page: their attributes, their text, and where they stand.
+function parts(html) {
+  const out = [];
+  let at = 0;
+  for (;;) {
+    const i = html.indexOf('\n' + OPEN + ' ', at);
+    if (i < 0) break;
+    const a = i + 1 + OPEN.length, gt = html.indexOf('>', a), end = html.indexOf(CLOSE, a);
+    if (gt < 0 || end < 0 || gt > end) break;
+    out.push({ attrs: html.slice(a, gt), text: html.slice(gt + 1, end), from: i + 1, to: end + CLOSE.length });
+    at = end + CLOSE.length;
+  }
+  return out;
+}
+const attr = (attrs, name) => {
+  const key = ' ' + name + '="', i = attrs.indexOf(key);
+  if (i < 0) return null;
+  const j = attrs.indexOf('"', i + key.length);
+  return j < 0 ? null : attrs.slice(i + key.length, j);
+};
+const plainName = (n) => !!n && !n.startsWith('.') && !/[\/\\"<>&\u0000-\u001f\u007f]/.test(n);
+const isReaders = (p) => attr(p.attrs, 'id') === 'store' || attr(p.attrs, 'id') === 'vault' || attr(p.attrs, 'data-file') !== null || attr(p.attrs, 'data-version') !== null;
+
+/// Which program a page carries: its number (from the Cargo.toml it holds), and a
+/// mark that is the same for two pages exactly when everything but the reader's
+/// own - notes, vault, kept files - is the same in both.
+function program(html) {
+  const list = parts(html);
+  if (!list.some((p) => attr(p.attrs, 'id') === 'wasm')) return null;
+  const h = crypto.createHash('sha256');
+  let at = 0, version = '';
+  for (const p of list) {
+    if (attr(p.attrs, 'data-src') === 'Cargo.toml') version = (/^version\s*=\s*"([^"]+)"/m.exec(p.text) || ['', ''])[1];
+    if (!isReaders(p)) continue;
+    // (with the line it stands on: how many of them there are says nothing of the program)
+    h.update(html.slice(at, p.from - 1));
+    at = p.to;
+  }
+  h.update(html.slice(at));
+  return { version, mark: h.digest('hex').slice(0, 24) };
+}
+
+/// Is version `a` later than version `b`? (1.10.0 is later than 1.9.3; a page without a number is the earliest.)
+function later(a, b) {
+  const n = (v) => String(v || '').split(/[.+-]/).slice(0, 3).map((x) => parseInt(x, 10) || 0);
+  const [x, y] = [n(a), n(b)];
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+
+/// The program of `fresh` around what is the reader's in `old`: its notes, what its
+/// lock has sealed, the files kept in it, and the earlier versions it keeps of itself. Byte for byte what
+/// `./build.sh --notes old.html` makes of the same two.
+function renew(fresh, old) {
+  const mine = parts(old), theirs = parts(fresh);
+  const store = mine.find((p) => attr(p.attrs, 'id') === 'store');
+  const slot = theirs.find((p) => attr(p.attrs, 'id') === 'store'), wasm = theirs.find((p) => attr(p.attrs, 'id') === 'wasm');
+  if (!store || !slot || !wasm || slot.from > wasm.from) throw new Error('not_a_notebook');
+  const el = (attrs, text) => OPEN + attrs + '>' + text + CLOSE;
+  const vault = mine.find((p) => attr(p.attrs, 'id') === 'vault');
+  const kept = mine.filter((p) => plainName(attr(p.attrs, 'data-file')));
+  const names = new Set(kept.map((p) => attr(p.attrs, 'data-file')));
+  let out = '', at = 0;
+  for (const p of theirs) {
+    const id = attr(p.attrs, 'id'), file = attr(p.attrs, 'data-file');
+    if (id === 'store') {
+      out += fresh.slice(at, p.from);
+      for (const v of mine) if (attr(v.attrs, 'data-version') !== null) out += el(v.attrs, v.text) + '\n';
+      out += el(' type="application/json" id="store"', store.text);
+      if (vault) out += '\n' + el(' type="application/octet-stream" id="vault"', vault.text);
+    } else if (id === 'vault' || attr(p.attrs, 'data-version') !== null || (file !== null && names.has(file))) {
+      // (the new page's own is put aside for the reader's: with the line it stood on)
+      out += fresh.slice(at, p.from - 1);
+      at = p.to;
+      continue;
+    } else if (id === 'wasm') {
+      out += fresh.slice(at, p.from);
+      for (const k of kept) out += el(` type="application/octet-stream" data-file="${attr(k.attrs, 'data-file')}" data-mime="${attr(k.attrs, 'data-mime') || ''}"`, k.text) + '\n';
+      out += fresh.slice(p.from, p.to);
+    } else {
+      continue;
+    }
+    at = p.to;
+  }
+  return out + fresh.slice(at);
+}
+
 /// What a notebook's file says of it - or null, if the file is not a notebook.
 /// The form of what is kept about the notebooks between two runs.
-const KEPT = 2;
+const KEPT = 3;
 
 function inspect(html) {
   const at = html.indexOf(STORE);
@@ -30,6 +128,8 @@ function inspect(html) {
   if (!s || typeof s !== 'object') return info;
   info.locked = !!s.locked;
   info.plain = !!s.plain;
+  const prog = program(html);
+  if (prog) Object.assign(info, { version: prog.version, mark: prog.mark });
   const dice = Array.isArray(s.dice) ? s.dice : [];
   info.fresh = !info.locked && dice.length === 0;
   const head = (text) => text.split('\n')[0].replace(/^#+\s*/, '').replace(/(^|\s)#[^\s#]+/g, ' ').replace(/[*_~=`\[\]]/g, '').trim();
@@ -136,6 +236,49 @@ class Library {
     return path.join(this.thumbs, id + '.jpg');
   }
 
+  /// The program new notebooks begin with - the launcher's own: its number and its mark (see `program`).
+  latest() {
+    const file = this.templates && this.templates.guide;
+    if (!file) return null;
+    try {
+      const st = fs.statSync(file);
+      const key = file + ':' + Math.round(st.mtimeMs) + ':' + st.size;
+      if (!this.newest || this.newest.key !== key) this.newest = { key, ...(program(fs.readFileSync(file, 'utf8')) || {}) };
+    } catch (_) { return null; }
+    return this.newest.mark ? this.newest : null;
+  }
+
+  /// Does a notebook carry another program than the launcher's - and not a later one?
+  stale(info) {
+    const now = this.latest();
+    return !!(now && info && info.mark && info.mark !== now.mark && !later(info.version, now.version));
+  }
+
+  /// The launcher's program around the notes of a notebook. What the file was before
+  /// is kept beside the launcher's own things, one copy for each notebook.
+  async update(file) {
+    const now = this.latest(), e = this.index[file];
+    if (!now || !e || !e.info) throw new Error('not_a_notebook');
+    const full = this.full(file);
+    const old = await fsp.readFile(full, 'utf8');
+    const made = renew(await fsp.readFile(this.templates.guide, 'utf8'), old);
+    // (never without having looked: the notes must be in it as they were, and the program must be the new one)
+    const a = parts(old).find((p) => attr(p.attrs, 'id') === 'store'), b = parts(made).find((p) => attr(p.attrs, 'id') === 'store');
+    const prog = program(made);
+    if (!a || !b || a.text !== b.text || !prog || prog.mark !== now.mark) throw new Error('not_a_notebook');
+    // (and nothing of the reader's may be missing: what a lock has sealed, the files, the earlier versions)
+    const has = new Set(parts(made).map((p) => p.attrs + '>' + p.text));
+    const had = parts(old).filter((p) => attr(p.attrs, 'id') === 'vault' || attr(p.attrs, 'data-version') !== null || plainName(attr(p.attrs, 'data-file')));
+    if (!had.every((p) => has.has(p.attrs + '>' + p.text))) throw new Error('not_a_notebook');
+    const before = path.join(this.dataDir, 'before-update');
+    await fsp.mkdir(before, { recursive: true });
+    const copy = path.join(before, e.id + ' ' + file);
+    for (const n of await fsp.readdir(before)) if (n.startsWith(e.id + ' ') && n !== path.basename(copy)) await fsp.rm(path.join(before, n), { force: true });
+    await fsp.copyFile(full, copy);
+    await writeAtomic(full, made);
+    return { copy };
+  }
+
   /// What the overview shows of one notebook.
   async card(file) {
     const e = this.index[file];
@@ -143,7 +286,7 @@ class Library {
     try { thumb = Math.round((await fsp.stat(this.thumbOf(e.id))).mtimeMs); } catch (_) { /* no picture yet */ }
     return {
       file, id: e.id, name: file.replace(/\.html?$/i, ''), color: e.color || 0, opened: e.opened || 0,
-      mtime: e.mtime || 0, size: e.size || 0, info: e.info || {}, template: !!e.template, thumb: thumb && !(e.info && e.info.locked) ? pathToFileURL(this.thumbOf(e.id)).href + '?' + thumb : '',
+      mtime: e.mtime || 0, size: e.size || 0, info: e.info || {}, template: !!e.template, stale: this.stale(e.info), thumb: thumb && !(e.info && e.info.locked) ? pathToFileURL(this.thumbOf(e.id)).href + '?' + thumb : '',
     };
   }
 
@@ -313,4 +456,4 @@ class Library {
   }
 }
 
-module.exports = { Library, inspect, cleanName, writeAtomic };
+module.exports = { Library, inspect, cleanName, writeAtomic, parts, program, renew, later };

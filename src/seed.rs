@@ -353,10 +353,45 @@ fn arrow(s: &mut Store, d: usize, f: usize, from: (f64, f64), to: (f64, f64)) {
 }
 
 /// Write every source file onto a sheet of its own. The well of sheet six holds
-/// one die; each of its six sheets names six files, and the die in that sheet's
-/// well carries them, one to a sheet. Each file flows through the columns of
-/// paper that the well leaves free.
+/// one die, the shelf; each of its six sheets names six files, and the die in that
+/// sheet's well carries them, one to a sheet. Each file flows through the columns
+/// of paper that the well leaves free.
+///
+/// Thirty-six files fill the shelf. With more of them, the die of its last sheet
+/// carries five, and keeps its own sixth sheet to go on: that names the files
+/// that are left, and the die in its well carries them - in the same way, as far
+/// as it has to go.
 fn sources(s: &mut Store, root: usize) {
+    let files: Vec<(String, String)> = s.sources.clone();
+    let names = |group: &[(String, String)]| group.iter().map(|(p, _)| format!("[[{}]]", short(p))).collect::<Vec<String>>().join("\n");
+    let shelf = s.ensure_child(root, 5);
+    let mut rest: &[(String, String)] = &files;
+    for gi in 0..6 {
+        if rest.is_empty() {
+            break;
+        }
+        // (the last sheet of the shelf names all that is left: its die carries what does not fit by going on)
+        let group = if gi == 5 { rest } else { &rest[..rest.len().min(6)] };
+        rest = &rest[group.len()..];
+        s.add_block(shelf, gi, 0.09, 0.09, 0.31, 0.04, &names(group));
+        let mut die = s.ensure_child(shelf, gi);
+        let mut group = group;
+        while group.len() > 6 {
+            for (face, (path, text)) in group[..5].iter().enumerate() {
+                source_sheet(s, die, face, path, text);
+            }
+            group = &group[5..];
+            s.add_block(die, 5, 0.09, 0.09, 0.31, 0.04, &names(group));
+            die = s.ensure_child(die, 5);
+        }
+        for (face, (path, text)) in group.iter().enumerate() {
+            source_sheet(s, die, face, path, text);
+        }
+    }
+}
+
+/// One source file on one sheet: its name, and its lines in the columns the well leaves free.
+fn source_sheet(s: &mut Store, die: usize, face: usize, path: &str, text: &str) {
     const COLS: [f64; 3] = [0.04, 0.355, 0.67];
     const COL_W: f64 = 0.29;
     const TOP: f64 = 0.15;
@@ -364,65 +399,56 @@ fn sources(s: &mut Store, root: usize) {
     // layout units: a line of code is 13 * 1.42 high, a character about 6.9 wide, 14 are margin
     const LINE: f64 = 13.0 * 1.42;
     const CHAR: f64 = 13.0 * 0.88 * 0.6;
-    let files: Vec<(String, String)> = s.sources.clone();
-    let shelf = s.ensure_child(root, 5);
-    for (gi, group) in files.chunks(6).enumerate().take(6) {
-        let index: Vec<String> = group.iter().map(|(p, _)| format!("[[{}]]", short(p))).collect();
-        s.add_block(shelf, gi, 0.09, 0.09, 0.31, 0.04, &index.join("\n"));
-        let die = s.ensure_child(shelf, gi);
-        for (face, (path, text)) in group.iter().enumerate() {
-            s.add_block(die, face, 0.09, 0.035, 0.85, 0.042, &format!("# {}", short(path)));
-            // free stretches of each column: what the well leaves over
-            let mut boxes: Vec<(f64, f64, f64)> = Vec::new();
-            for &x in &COLS {
-                let mut cuts: Vec<(f64, f64)> = pips(face)
-                    .iter()
-                    .filter(|p| p.0 + PIP_R > x && p.0 - PIP_R < x + COL_W)
-                    .map(|p| (p.1 - PIP_R - 0.012, p.1 + PIP_R + 0.012))
-                    .collect();
-                cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
-                let mut y = TOP;
-                for (a, b) in cuts {
-                    if a - y > 0.05 {
-                        boxes.push((x, y, a - y));
-                    }
-                    y = y.max(b);
-                }
-                if BOTTOM - y > 0.05 {
-                    boxes.push((x, y, BOTTOM - y));
-                }
+    s.add_block(die, face, 0.09, 0.035, 0.85, 0.042, &format!("# {}", short(path)));
+    // free stretches of each column: what the well leaves over
+    let mut boxes: Vec<(f64, f64, f64)> = Vec::new();
+    for &x in &COLS {
+        let mut cuts: Vec<(f64, f64)> = pips(face)
+            .iter()
+            .filter(|p| p.0 + PIP_R > x && p.0 - PIP_R < x + COL_W)
+            .map(|p| (p.1 - PIP_R - 0.012, p.1 + PIP_R + 0.012))
+            .collect();
+        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut y = TOP;
+        for (a, b) in cuts {
+            if a - y > 0.05 {
+                boxes.push((x, y, a - y));
             }
-            let lines: Vec<&str> = text.lines().collect();
-            let room: f64 = boxes.iter().map(|b| b.2).sum();
-            // find the size at which the file, with its long lines wrapped, fills the boxes
-            let mut unit = (0.0125f64 / 16.0).min(room / (lines.len().max(1) as f64 * LINE * 1.02));
-            let mut rows: Vec<f64> = Vec::new();
-            for _ in 0..6 {
-                let fit = ((COL_W / unit - 14.0) / CHAR).floor().max(8.0);
-                rows = lines.iter().map(|l| (l.chars().count() as f64 / fit).ceil().max(1.0)).collect();
-                let need = rows.iter().sum::<f64>() * LINE * unit;
-                let spare = boxes.len() as f64 * 2.0 * LINE * unit;
-                if need + spare <= room {
-                    break;
-                }
-                unit *= (room / (need + spare)).min(0.97);
-            }
-            let mut at = 0;
-            for (bi, &(x, y, h)) in boxes.iter().enumerate() {
-                if at >= lines.len() {
-                    break;
-                }
-                let cap = h / (LINE * unit);
-                let mut used = 0.0;
-                let from = at;
-                while at < lines.len() && (used + rows[at] <= cap || bi == boxes.len() - 1) {
-                    used += rows[at];
-                    at += 1;
-                }
-                if at > from {
-                    s.add_block(die, face, x, y, COL_W, unit * 16.0, &format!("![[$:/{}:{}-{}]]", path, from + 1, at));
-                }
-            }
+            y = y.max(b);
+        }
+        if BOTTOM - y > 0.05 {
+            boxes.push((x, y, BOTTOM - y));
+        }
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let room: f64 = boxes.iter().map(|b| b.2).sum();
+    // find the size at which the file, with its long lines wrapped, fills the boxes
+    let mut unit = (0.0125f64 / 16.0).min(room / (lines.len().max(1) as f64 * LINE * 1.02));
+    let mut rows: Vec<f64> = Vec::new();
+    for _ in 0..6 {
+        let fit = ((COL_W / unit - 14.0) / CHAR).floor().max(8.0);
+        rows = lines.iter().map(|l| (l.chars().count() as f64 / fit).ceil().max(1.0)).collect();
+        let need = rows.iter().sum::<f64>() * LINE * unit;
+        let spare = boxes.len() as f64 * 2.0 * LINE * unit;
+        if need + spare <= room {
+            break;
+        }
+        unit *= (room / (need + spare)).min(0.97);
+    }
+    let mut at = 0;
+    for (bi, &(x, y, h)) in boxes.iter().enumerate() {
+        if at >= lines.len() {
+            break;
+        }
+        let cap = h / (LINE * unit);
+        let mut used = 0.0;
+        let from = at;
+        while at < lines.len() && (used + rows[at] <= cap || bi == boxes.len() - 1) {
+            used += rows[at];
+            at += 1;
+        }
+        if at > from {
+            s.add_block(die, face, x, y, COL_W, unit * 16.0, &format!("![[$:/{}:{}-{}]]", path, from + 1, at));
         }
     }
 }
@@ -463,6 +489,38 @@ mod tests {
         }
         plant(&mut s, seed);
         s
+    }
+
+    /// However many files the program is made of, each has its sheet: thirty-six fill the shelf,
+    /// and beyond that its last die goes on in its own sixth sheet.
+    #[test]
+    fn every_source_file_has_a_sheet_of_its_own() {
+        for n in [1usize, 6, 7, 35, 36, 37, 39, 41, 42, 47, 60] {
+            let mut s = Store::new();
+            for i in 0..n {
+                s.sources.push((format!("src/file{i}.rs"), "fn main() {}\n".into()));
+            }
+            plant(&mut s, &LANGS[0].seed);
+            let ix = Index::build(&s);
+            let mut heads: Vec<(usize, usize)> = Vec::new();
+            for (d, die) in s.dice.iter().enumerate() {
+                for (f, face) in die.faces.iter().enumerate() {
+                    heads.extend(face.blocks.iter().filter(|b| b.text.starts_with("# file")).map(|_| (d, f)));
+                }
+            }
+            assert_eq!(heads.len(), n, "{n} files");
+            // (no two of them on one sheet)
+            let mut places = heads.clone();
+            places.sort();
+            places.dedup();
+            assert_eq!(places.len(), n, "{n} files");
+            for i in 0..n {
+                assert!(ix.resolve(&format!("file{i}.rs")).is_some(), "{n} files: file{i}.rs");
+            }
+            for link in ix.links.iter().filter(|k| !["todo", "doing", "done"].contains(&k.name.as_str())) {
+                assert!(link.to.is_some(), "{n} files: dangling link: {}", link.name);
+            }
+        }
     }
 
     #[test]

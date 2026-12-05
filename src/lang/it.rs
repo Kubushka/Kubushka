@@ -140,7 +140,7 @@ Ogni faccia è un foglio di carta. **Fai clic dove vuoi e scrivi.** Il Markdown 
         wells: "## Un dado per foglio
 Al centro di ogni foglio sta un dado più piccolo, con sei fogli tutti suoi. Avvicinati con lo zoom e ci sei sopra. Allontanati, e si scopre che anche questo dado sta su un foglio. E così via, in entrambe le direzioni.",
         where_to: "## Dove andare
-I puntini nell’angolo contano i fogli. [[Scrivere]] è sul due, [[Link]] sul tre, [[Disegnare]] sul quattro, [[Dadi nei dadi]] sul cinque, e il [[Colophon]] — con il codice sorgente del programma — sul sei. Fai clic su un nome, o sul filo che ne parte; **mappa** mostra tutti i dadi in una volta.
+I puntini nell’angolo contano i fogli. [[Scrivere]] è sul due, [[Link]] sul tre, [[Disegnare]] sul quattro, [[Dadi nei dadi]] sul cinque, e il [[Colophon]] — con il codice sorgente del programma — sul sei. Fai clic su un nome, o sul filo che ne parte; **mappa** mostra tutti i dadi in una volta — e, con **3D**, nello spazio: trascina per ruotare, fai clic su un foglio o su un filo per volarci.
 
 ![[Motto]]",
         writing: "# Scrivere
@@ -311,7 +311,7 @@ Ciò che un blocco fa, un altro può usarlo: `kubushka.provide(name, what)` offr
         mirror_note: "## Parole per ogni lettore
 Il foglio in vista c'è anche come testo semplice, sotto l'immagine: uno screen reader legge le note nel loro ordine, con titoli, elenchi, collegamenti e caselle da spuntare; la ricerca del browser trova ciò che è scritto, e la sua traduzione porta il foglio in un'altra lingua.",
         plain_note: "## Fuori dalla vista
-**⋯ → nascondi le spiegazioni** mette via il modo in cui il quaderno funziona: queste prime note, il suo sorgente, ogni nota con l'etichetta `#workings` e tutto ciò che sta su un foglio etichettato `workings`. Nulla va perso: resta nel file, e ciò che contiene di programma continua a girare. **⋯ → mostra le spiegazioni** lo riporta, e così **?**.",
+**⋯ → nascondi le spiegazioni** mette via il modo in cui il quaderno funziona: queste prime note, il suo sorgente, ogni nota con l'etichetta `#workings` e tutto ciò che sta su un foglio etichettato `workings`. Nulla va perso: resta nel file, e ciò che contiene di programma continua a girare. Un dado che non conteneva altro resta chiuso nel frattempo: non si entra, non si sovrascrive nulla. **⋯ → mostra le spiegazioni** lo riporta, e così **?**.",
         chance_note: "## Il caso
 **⋯ → tira il dado** (X) cade su una nota qualsiasi, ovunque si trovi. `{{roll: #tag}}` è un pulsante per una delle cose che un filtro trova, e `sort:random` mette un elenco in un altro ordine ogni giorno.
 

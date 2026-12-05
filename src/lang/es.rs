@@ -140,7 +140,7 @@ Cada cara es una hoja de papel. **Haz clic en cualquier parte y escribe.** Markd
         wells: "## Un dado por hoja
 En el centro de cada hoja descansa un dado más pequeño con seis hojas propias. Acércate y ya estás en él. Aléjate y resulta que este dado también descansa sobre una hoja. Sigue así en ambas direcciones.",
         where_to: "## Adónde ir
-Los puntos de la esquina cuentan las hojas. [[Escribir]] está en la dos, [[Enlaces]] en la tres, [[Dibujar]] en la cuatro, [[Dados dentro de dados]] en la cinco, y el [[Colofón]] — con el código fuente del programa — en la seis. Haz clic en un nombre, o en el hilo que sale de él; el **mapa** muestra todos los dados a la vez.
+Los puntos de la esquina cuentan las hojas. [[Escribir]] está en la dos, [[Enlaces]] en la tres, [[Dibujar]] en la cuatro, [[Dados dentro de dados]] en la cinco, y el [[Colofón]] — con el código fuente del programa — en la seis. Haz clic en un nombre, o en el hilo que sale de él; el **mapa** muestra todos los dados a la vez — y, con **3D**, en el espacio: arrastra para girar, haz clic en una hoja o en un hilo para volar hasta allí.
 
 ![[Lema]]",
         writing: "# Escribir
@@ -311,7 +311,7 @@ Lo que hace un bloque puede usarlo otro: `kubushka.provide(name, what)` ofrece f
         mirror_note: "## Palabras para cada lector
 La hoja a la vista está también como texto llano, bajo la imagen: un lector de pantalla lee las notas en su orden, con títulos, listas, enlaces y casillas para marcar; la búsqueda del navegador encuentra lo escrito, y su traducción pone la hoja en otra lengua.",
         plain_note: "## Fuera de la vista
-**⋯ → ocultar las explicaciones** guarda cómo funciona el cuaderno: estas primeras notas, su código fuente, toda nota con la etiqueta `#workings` y todo lo que hay en una hoja etiquetada `workings`. Nada se pierde: sigue en el archivo, y lo que contiene de programa sigue funcionando. **⋯ → mostrar las explicaciones** lo trae de vuelta, y también **?**.",
+**⋯ → ocultar las explicaciones** guarda cómo funciona el cuaderno: estas primeras notas, su código fuente, toda nota con la etiqueta `#workings` y todo lo que hay en una hoja etiquetada `workings`. Nada se pierde: sigue en el archivo, y lo que contiene de programa sigue funcionando. Un dado que no contenía otra cosa queda cerrado mientras tanto: no se entra, nada se sobrescribe. **⋯ → mostrar las explicaciones** lo trae de vuelta, y también **?**.",
         chance_note: "## El azar
 **⋯ → tirar el dado** (X) cae en alguna nota, esté donde esté. `{{roll: #tag}}` es un botón para una de las cosas que encuentra un filtro, y `sort:random` pone una lista en otro orden cada día.
 

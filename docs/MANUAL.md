@@ -33,6 +33,7 @@ itself included. An untouched copy saves itself byte for byte.
 | Pull at the small corner of a picture, film or page | size it |
 | Click the pips in the corner of a sheet, or `#` | give the sheet tags |
 | **overview** | every die that carries something, and of it the sheets that do; click to go there |
+| **3D**, in the corner of the overview | the same in space, with the threads between the notes: see [The overview in space](#the-overview-in-space) |
 | **Ctrl + F** (or `/`) | the search panel: it lists what it finds, and marks it on the sheet in front. **↑ ↓** go through the list — the notes found, and the new note offered after them —, round and round; the one in full ink is where **Enter** goes: before the arrows are used, the note of exactly that name, or else the first |
 | **today** | opens the daily note |
 | **Ctrl + Z** / **Ctrl + Shift + Z** | undo, redo (under fingers: the two arrows among the buttons) |
@@ -53,6 +54,40 @@ it puts the caret at the end of the note. The pens are there while a click
 would write: not with the drawing pen or the lasso in hand, not in a talk, not
 in a copy for readers, and not beside the note that is being written in or
 beside notes shown too small to read.
+
+### The overview in space
+
+**3D**, in the corner of the overview, hangs the notebook in a room. Every die
+that carries something is there with its six sheets around it, like the sides
+of a box taken apart, each sheet a picture of itself; the die that lies on a
+sheet hangs beyond that sheet, smaller, on a dotted line. Of a die only its
+sheets are drawn, and a die with nothing on it is not there at all - no empty
+cubes stand in the room: where such a die holds one that carries something, the
+dotted lines simply meet. What connects the
+notes is drawn through the room from note to note: a link as a thread with an
+arrow where it arrives, a transclusion as a dashed one.
+
+| | |
+|---|---|
+| Drag, or one finger | turns the room - all the way round, as often as you like, and up as far as straight above |
+| Wheel, or a pinch | closer and further away; what the pointer is on stays under it |
+| **Shift + drag**, the middle button, or two fingers | moves the room |
+| Click on a sheet | the camera flies there: the sheet stands in the window, square and upright, and is *in hand* |
+| Click on it again, **Enter**, or its name | opens it in the notebook |
+| Click on a thread | flies along it to the sheet it leads to - and, from there, back to where it is written |
+| Click on the name of a die | the whole die |
+| **Tab**, **Shift + Tab** | from sheet to sheet |
+| Arrow keys, **+**, **-** | turn, closer, further |
+| **Home**, or the button with the four corners | the whole room |
+| **Esc**, or **3D** again | back to the overview that lies flat |
+
+The sheet in hand has a heavy edge. Its threads stand out: dark where they
+leave it, rust-red where they arrive - those are its backlinks -, and the rest
+fade. Beside it stand, by name, the notes it links to (`[[Name]]`), the ones
+it shows (`![[Name]]`), and after *linked from* the notes that link to it;
+each of these flies there. A thread that passes behind a sheet is drawn faint.
+Nothing is written in the room: it is for seeing where things are, and for
+going there.
 
 ### On a phone or a tablet
 
@@ -166,7 +201,15 @@ The button **⋯** holds what is done less often.
   what they were), the sheets of its source, every note tagged `#workings` and
   everything on a sheet tagged `workings`. Nothing is taken out of the file:
   it is kept, sheet by sheet, where it belongs, and what it holds of program
-  and of styles goes on working. **show how it works** brings it back; so does
+  and of styles goes on working. A die that holds nothing else - the dice of
+  the source, a die whose sheets are all tagged `workings`, and every die
+  within such a one - goes out of sight with it: its well is closed. Nothing
+  is drawn in it, there is no way in, a click on it writes nothing, and what is
+  taken in from elsewhere is not laid there; whoever stands in such a die when
+  it goes is brought out to the sheet it lies in. So nothing can be written
+  where what is hidden will come back to. (A die you have written on yourself
+  is yours, and stays open with whatever holds it. The sheets of the first die
+  stay as well: they are the notebook.) **show how it works** brings it back; so does
   **?** when what it would lead to is out of sight; and either is a change that
   **Ctrl + Z** takes back. `./build.sh --plain` builds a notebook that begins
   this way: an empty one, with the explanations a button away.
@@ -218,6 +261,7 @@ tool bar has a key, shown beside its name:
     W write    D draw     L lasso    (also 1 2 3)
     B back     F find     T today    H straighten the sheet
     M overview A attach   G language ? the first note
+      (in it: 3D, see above)
     P present  R review   Y history  ⋯ what is done less often
     #  the tags of the sheet in front
 
@@ -831,11 +875,48 @@ no picture of it is ever taken.
 - **⋯** on a notebook: open, rename, duplicate, use as a template, a colour for
   its ribbon and its tab, show in the folder, delete - which asks, and then
   moves the file to the trash of the computer, from where it can be taken back.
+- **update** stands on the card of every notebook that carries an earlier
+  Kubushka than the launcher's own - a notebook keeps the program it was made
+  with, so after the launcher has become a later one, all of them do. One press
+  puts the launcher's program around what is yours in the notebook: its notes,
+  what a lock has sealed (it stays sealed; nobody is asked for a password), the
+  files kept in it, the earlier versions it keeps of itself, its styles and
+  modules. That is what `./build.sh --notes` does, byte for byte, and it needs
+  no network: the program comes from the launcher. What the file was before is
+  kept - one copy for each notebook, in `before-update` in the launcher's own
+  folder. A notebook that is open and not saved is left alone until it is
+  saved; one that is open and saved is read anew in its tab. With several such
+  notebooks, **update all** beside **+ new notebook** does them one after the
+  other. A notebook whose program is *later* than the launcher's (a higher
+  number in its `Cargo.toml`) is not offered anything.
 - **⋯** at the top: your name (told once here, every notebook opened afterwards
   knows who writes - see *Sheets and their tags*), paper as the device has it,
   light or dark, the language of the launcher (the same fourteen; notebooks that
   are new are opened in it), the folder, and **take in a file…** for notebooks
   that lie elsewhere and should be copied here.
+
+**A later launcher.** Once a day the launcher asks the place its releases are
+published at - `github.com/Kubushka/Kubushka` - for the latest of them, and
+compares its number with its own. That is one question, on a way of its own
+that shares nothing with the notebooks and keeps no cookies; it carries the
+name `Kubushka-launcher` and the program's number, and nothing about you, your
+computer or your notebooks. A later release is told of in a line over the
+notebooks, with **what is new** (its page, in your browser), **later** (nothing
+more is said of this release; the next one is told of again) and **update**:
+
+| the launcher is | **update** |
+|---|---|
+| an AppImage | fetches the new AppImage and puts it in the place of the file that runs, under the same name. The next start is the new one; **restart now** makes it the next thing that happens |
+| installed on Windows | fetches the new installer. **restart now** runs it without a question and starts the new program; left alone, it is run when the launcher is quit |
+| on a Mac | fetches the new program into your downloads and shows it there - it is not signed and cannot take its own place (see *Installers*) |
+| started from this folder, or packed otherwise | has no **update**: **what is new** leads to the release |
+
+Nothing that was fetched is used unless its SHA-256 is the one the release
+names for it, and nothing is fetched from anywhere but the release itself.
+**⋯ → new versions** shows which Kubushka this is, **look now**, and **do not
+look**, after which nobody is asked anything. `KUBUSHKA_UPDATES=off` says the
+same from outside; with an address instead of `off` it names another place to
+ask (one that answers as GitHub's `releases/latest` does - the tests use that).
 
 **Saving** is what it is behind a web server that takes files: **save**, or
 Ctrl+S, writes the notebook into its file, in place - no dialog, no download.
@@ -899,13 +980,23 @@ developer identity (and notarisation) on a Mac - electron-builder takes both
 from the environment (`CSC_LINK`, `CSC_KEY_PASSWORD`; `APPLE_ID`,
 `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) when `node dist.mjs` runs.
 
+**A release** is a number, and the files under it. Give the notebook and the
+launcher the same new number (`version` in `Cargo.toml` and in
+`launcher/package.json`), build (`./build.sh`), make the installers, and
+publish them on GitHub under the tag `v` + the number - together with
+`dist/SHA256SUMS`, which `node dist.mjs` writes beside them. Keep the names of
+the files as they are: a launcher that looks for a later one finds its own kind
+by them (`…-linux-x86_64.AppImage`, `…-windows-x64-setup.exe`,
+`…-windows-arm64-setup.exe`, `…-mac-x64.zip`, `…-mac-arm64.zip`). Drafts and
+pre-releases are not offered to anybody.
+
 `KUBUSHKA_APP=dist/linux-unpacked/kubushka node test.mjs` runs the launcher's
 tests against the packed program instead of this folder.
 
 ## Building it
 
     ./build.sh                    # → kubushka.html, a fresh notebook
-    ./build.sh --notes old.html   # the new program around the notes (and files) of an old notebook
+    ./build.sh --notes old.html   # the new program around the notes (files, earlier versions) of an old notebook
     ./build.sh --plain            # a notebook that keeps how it works out of sight until asked
     cargo test --lib              # the unit tests
     node tests/browser.mjs        # the browser tests (needs chromium; CHROME=/path/to/it otherwise)
@@ -961,6 +1052,14 @@ as soon as things rest. A sheet with something alive on it (a page in a frame,
 a film that runs) is painted the long way, as is one the view is deep inside.
 The miniatures of the overview are kept the same way.
 
+The sheets of the overview in space are such pictures too, kept in a few sizes:
+a sheet far away gets a small one, the one the camera flies to a large one,
+made when the camera rests. A canvas can turn, stretch and shear a picture, but
+a sheet seen at an angle is none of these - its far side is shorter. So its
+picture is laid down in pieces, each sheared as well as it can be, and cut into
+four wherever it would still be off by more than half a pixel. Whether a thread
+passes behind a sheet is worked out for each of its steps (`src/space.rs`).
+
 What grows with the notebook is kept from one change to the next rather than
 worked out again: what each note links to and is called, what the lists want to
 know of it, how it is laid out. Threads are looked for only among the dice that
@@ -970,7 +1069,12 @@ are in sight. Undo remembers what was changed, not the whole notebook.
 
 - The launcher is for desks. It is tested on Linux; its installers for Windows
   and macOS are made and are meant to work, but it has not been started on
-  either yet, so the frame of its window there is a guess. It
+  either yet, so the frame of its window there is a guess. The same holds for
+  the way it fetches a later one of itself: that is tested against a release
+  made up for the test - asking, fetching, checking the sum, taking the place
+  of the file that runs, starting anew - but what Windows' installer does when
+  it is run without a question, and what a Mac says to the zip, has not been
+  seen on either. It
   is no program for a phone; there a notebook is opened in the browser, as
   before. In the launcher every notebook has an address of its own, so what a
   browser remembers per site - drafts above all - is remembered per notebook,

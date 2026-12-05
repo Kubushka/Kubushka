@@ -140,7 +140,7 @@ Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and
         wells: "## One die to a sheet
 In the middle of every sheet lies a smaller die, with six sheets of its own. Zoom in and you are on it. Zoom out and this die turns out to lie on a sheet itself. It goes on in both directions.",
         where_to: "## Where to go
-The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once.
+The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once — and, with **3D**, in space: drag to turn, click a sheet or a thread to fly there.
 
 ![[Motto]]",
         writing: "# Writing
@@ -311,7 +311,7 @@ What one block makes, another can use: `kubushka.provide(name, what)` offers fun
         mirror_note: "## Words for every reader
 The sheet in view is also there as plain words, under the picture: a screen reader reads the notes in their order, with headings, lists, links and boxes to tick; the browser's own search finds what is written, and its translation puts the sheet into another language.",
         plain_note: "## Out of sight
-**⋯ → hide how it works** puts away how the notebook works: these first notes, its source, every note tagged `#workings` and all that lies on a sheet tagged `workings`. Nothing is lost: it stays in the file, and what it holds of program goes on running. **⋯ → show how it works** brings it back, and so does **?**.",
+**⋯ → hide how it works** puts away how the notebook works: these first notes, its source, every note tagged `#workings` and all that lies on a sheet tagged `workings`. Nothing is lost: it stays in the file, and what it holds of program goes on running. A die that held nothing else is closed meanwhile: no way in, nothing to write over. **⋯ → show how it works** brings it back, and so does **?**.",
         chance_note: "## Chance
 **⋯ → roll the die** (X) lands on some note, wherever it lies. `{{roll: #tag}}` is a button for one of the things a filter finds, and `sort:random` puts a list in another order every day.
 

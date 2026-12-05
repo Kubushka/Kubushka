@@ -140,7 +140,7 @@ Jede Seite ist ein Blatt Papier. **Klick irgendwohin und schreib.** Markdown fun
         wells: "## Ein Würfel je Blatt
 In der Mitte jedes Blattes liegt ein kleinerer Würfel mit sechs eigenen Blättern. Zoom hinein, und du bist auf ihm. Zoom hinaus, und dieser Würfel liegt selbst auf einem Blatt. So geht es in beide Richtungen weiter.",
         where_to: "## Wohin
-Die Augen in der Ecke zählen die Blätter. [[Schreiben]] steht auf der Zwei, [[Verweise]] auf der Drei, [[Zeichnen]] auf der Vier, [[Würfel in Würfeln]] auf der Fünf und der [[Kolophon]] — mit dem Quelltext des Programms — auf der Sechs. Klick auf einen Namen oder auf den Faden, der von ihm ausgeht; die **Übersicht** zeigt alle Würfel auf einmal.
+Die Augen in der Ecke zählen die Blätter. [[Schreiben]] steht auf der Zwei, [[Verweise]] auf der Drei, [[Zeichnen]] auf der Vier, [[Würfel in Würfeln]] auf der Fünf und der [[Kolophon]] — mit dem Quelltext des Programms — auf der Sechs. Klick auf einen Namen oder auf den Faden, der von ihm ausgeht; die **Übersicht** zeigt alle Würfel auf einmal — und mit **3D** im Raum: Ziehen dreht ihn, ein Klick auf ein Blatt oder einen Faden fliegt hin.
 
 ![[Motto]]",
         writing: "# Schreiben
@@ -311,7 +311,7 @@ Was ein Block macht, kann ein anderer benutzen: `kubushka.provide(name, what)` b
         mirror_note: "## Worte für alle, die lesen
 Das Blatt im Blick liegt auch als schlichter Text unter dem Bild: Ein Bildschirmleser liest die Notizen der Reihe nach, mit Überschriften, Listen, Verweisen und Kästchen zum Abhaken; die Suche des Browsers findet, was geschrieben steht, und seine Übersetzung überträgt das Blatt in eine andere Sprache.",
         plain_note: "## Aus dem Blick
-**⋯ → Erklärungen ausblenden** räumt weg, wie das Notizbuch funktioniert: diese ersten Notizen, seinen Quelltext, jede Notiz mit dem Schlagwort `#workings` und alles auf einem Blatt mit dem Schlagwort `workings`. Verloren geht nichts: Es bleibt in der Datei, und was es an Programm enthält, läuft weiter. **⋯ → Erklärungen einblenden** holt es zurück, ebenso **?**.",
+**⋯ → Erklärungen ausblenden** räumt weg, wie das Notizbuch funktioniert: diese ersten Notizen, seinen Quelltext, jede Notiz mit dem Schlagwort `#workings` und alles auf einem Blatt mit dem Schlagwort `workings`. Verloren geht nichts: Es bleibt in der Datei, und was es an Programm enthält, läuft weiter. Ein Würfel, der nichts anderes enthielt, ist solange verschlossen: kein Weg hinein, nichts zu überschreiben. **⋯ → Erklärungen einblenden** holt es zurück, ebenso **?**.",
         chance_note: "## Zufall
 **⋯ → würfeln** (X) landet auf irgendeiner Notiz, wo immer sie liegt. `{{roll: #tag}}` ist ein Knopf für eines der Dinge, die ein Filter findet, und `sort:random` bringt eine Liste jeden Tag in eine andere Reihenfolge.
 

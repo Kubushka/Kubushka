@@ -92,7 +92,7 @@ fn shade_square() -> f64 {
     shade_of(v3(0.0, 0.0, 1.0))
 }
 
-fn paper(shade: f64) -> u32 {
+pub(crate) fn paper(shade: f64) -> u32 {
     if night() {
         // (a dark grey with some blue in it: slate, not night sky)
         return rgba((43.0 * shade) as u8, (47.0 * shade) as u8, (56.0 * shade) as u8, 1.0);
@@ -100,7 +100,7 @@ fn paper(shade: f64) -> u32 {
     rgba((247.0 * shade) as u8, (239.0 * shade) as u8, (220.0 * shade) as u8, 1.0)
 }
 
-fn poly_path(p: &[(f64, f64)]) {
+pub(crate) fn poly_path(p: &[(f64, f64)]) {
     host::begin();
     for (i, &(x, y)) in p.iter().enumerate() {
         if i == 0 {
@@ -112,7 +112,7 @@ fn poly_path(p: &[(f64, f64)]) {
     host::close();
 }
 
-fn rrect(x: f64, y: f64, w: f64, h: f64, r: f64) {
+pub(crate) fn rrect(x: f64, y: f64, w: f64, h: f64, r: f64) {
     let r = r.min(w / 2.0).min(h / 2.0);
     host::begin();
     host::move_to(x + r, y);
@@ -287,12 +287,20 @@ impl App {
             }
         }
         self.keep_read_only();
+        // (nobody stays in a die that is out of sight: a way back may have led there)
+        if self.store.plain {
+            self.leave_closed();
+        }
         self.keep_off_die();
         self.sync_index();
         self.hold_arrows();
         self.sync_css();
         self.sync_code();
         host::clear(if night() { 0x121419ff } else { VOID });
+        // (the room is a way of looking at the overview: without the one, the other is gone)
+        if !self.map {
+            self.space = None;
+        }
         self.frames.clear();
         self.threads.clear();
         self.ui.clear();
@@ -436,9 +444,22 @@ impl App {
             if hole.len() < 3 {
                 continue;
             }
+            let slot = slot_of(f, 0);
+            let kid = real.and_then(|d| self.store.kid(d, slot));
+            // (a die that is out of sight with how the notebook works: its well is closed - paper, and a faint line around it)
+            if kid.is_some_and(|c| self.store.closed(c)) {
+                for i in 0..4 {
+                    if let Some((p0, p1)) = clip_seg(q[i], q[(i + 1) % 4], -8.0, -8.0, w + 8.0, h + 8.0) {
+                        host::xf_id();
+                        host::begin();
+                        host::move_to(p0.0, p0.1);
+                        host::line_to(p1.0, p1.1);
+                        host::stroke(ink(0.16), 1.0);
+                    }
+                }
+                continue;
+            }
             if size >= 9.0 {
-                let slot = slot_of(f, 0);
-                let kid = real.and_then(|d| self.store.kid(d, slot));
                 let rot = kid.map(|c| self.store.dice[c].rot).unwrap_or_else(|| default_rot(slot));
                 let cfr = fr.mul(&child_sim(slot, &rot));
                 host::xf_id();
@@ -464,7 +485,7 @@ impl App {
     /// Everything that is on a sheet: its ground, its grain, its mark and what is written and drawn on it.
     /// `mini`: as the overview shows it - no grain, no tags, a larger mark.
     #[allow(clippy::too_many_arguments)]
-    fn paint_sheet(&mut self, real: Option<usize>, f: usize, seed: u32, aff: &Aff, vb: (f64, f64, f64, f64), k: f64, mini: bool) {
+    pub(crate) fn paint_sheet(&mut self, real: Option<usize>, f: usize, seed: u32, aff: &Aff, vb: (f64, f64, f64, f64), k: f64, mini: bool) {
         if self.lift.is_some() {
             // in a picture of the sheet, the paper itself comes first: what blends with
             // what lies under it (mix-blend-mode) must find the same there as on the canvas
@@ -508,7 +529,7 @@ impl App {
     }
 
     /// The canvas pixels all pictures of sheets together may take: a few windows full.
-    fn layer_room(&self) -> f64 {
+    pub(crate) fn layer_room(&self) -> f64 {
         (2.5 * self.w * self.h * self.dpr * self.dpr).max(4.0e6)
     }
 
@@ -1666,7 +1687,7 @@ impl App {
     // ------------------------------------------------------------ buttons and notices
 
     #[allow(clippy::too_many_arguments)]
-    fn chip(&mut self, x: f64, y: f64, label: &str, on: bool, id: Option<BtnId>, bits: u8, px: f64, pad: f64) -> f64 {
+    pub(crate) fn chip(&mut self, x: f64, y: f64, label: &str, on: bool, id: Option<BtnId>, bits: u8, px: f64, pad: f64) -> f64 {
         let h = px * 2.2;
         let w = self.meas.width(bits, px, label) + pad * 2.0;
         // where languages read from the right, the whole interface changes sides
@@ -1716,7 +1737,7 @@ impl App {
     }
 
     /// The font bit for the direction a text is to be set in.
-    fn dir(&self, text: &str) -> u8 {
+    pub(crate) fn dir(&self, text: &str) -> u8 {
         if mark::reads_rtl(text).unwrap_or(self.rtl()) {
             RTL
         } else {
@@ -1724,7 +1745,7 @@ impl App {
         }
     }
 
-    fn chip_w(&mut self, label: &str, bits: u8, px: f64, pad: f64) -> f64 {
+    pub(crate) fn chip_w(&mut self, label: &str, bits: u8, px: f64, pad: f64) -> f64 {
         self.meas.width(bits, px, label) + pad * 2.0
     }
 
@@ -2872,7 +2893,12 @@ impl App {
         }
 
         if self.map {
-            self.draw_map();
+            if self.space.is_some() {
+                self.draw_space();
+            } else {
+                self.draw_map();
+                self.space_button(false);
+            }
         }
         let map = self.map;
 

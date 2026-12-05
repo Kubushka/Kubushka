@@ -8,8 +8,9 @@
 // of the whole window are wanted (SHOTS=dir).
 
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, copyFileSync, existsSync, readFileSync, writeFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, existsSync, readFileSync, writeFileSync, readdirSync, rmSync, statSync, chmodSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { createServer as httpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,14 +45,15 @@ for (let n = 90; n < 100 && !display; n++) {
 }
 if (!display) { console.error('no Xvfb'); process.exit(2); }
 
-const env = { ...process.env, TMPDIR: tmp, DISPLAY: display, XDG_SESSION_TYPE: 'x11', XDG_CURRENT_DESKTOP: 'Hyprland', KUBUSHKA_USER_DATA: dirs.data, KUBUSHKA_LIBRARY: dirs.lib, KUBUSHKA_TRASH: dirs.trash, KUBUSHKA_LANG: 'en', KUBUSHKA_TIMING: '1', KUBUSHKA_TRACE: '1' };
+const env = { ...process.env, TMPDIR: tmp, DISPLAY: display, XDG_SESSION_TYPE: 'x11', XDG_CURRENT_DESKTOP: 'Hyprland', KUBUSHKA_USER_DATA: dirs.data, KUBUSHKA_LIBRARY: dirs.lib, KUBUSHKA_TRASH: dirs.trash, KUBUSHKA_LANG: 'en', KUBUSHKA_TIMING: '1', KUBUSHKA_TRACE: '1', KUBUSHKA_UPDATES: 'off' };
+delete env.APPIMAGE;
 delete env.WAYLAND_DISPLAY;
 delete env.ELECTRON_OZONE_PLATFORM_HINT;
 const port = await freePort(), mainPort = await freePort();
 let out = '';
 const children = [];
-function start(args = []) {
-  const p = spawn(packaged || electron, [...(packaged ? [] : [here]), '--ozone-platform=x11', '--force-device-scale-factor=1', '--remote-debugging-port=' + port, ...(children.length ? [] : ['--inspect=127.0.0.1:' + mainPort]), '--kubushka-launcher-test', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+function start(args = [], more = {}) {
+  const p = spawn(packaged || electron, [...(packaged ? [] : [here]), '--ozone-platform=x11', '--force-device-scale-factor=1', '--remote-debugging-port=' + port, ...(children.length ? [] : ['--inspect=127.0.0.1:' + mainPort]), '--kubushka-launcher-test', ...args], { env: { ...env, ...more }, stdio: ['ignore', 'pipe', 'pipe'] });
   p.stdout.on('data', (d) => { out += d; });
   p.stderr.on('data', (d) => { out += d; });
   children.push(p);
@@ -144,6 +146,138 @@ try {
   try { side.full('../x.html'); } catch (e) { out2 = e.message; }
   check('notebooks that lie elsewhere are taken in as copies - under a name that is free - and what is no notebook is refused; no name leads out of the folder',
     got[0].taken.join() === 'kubushka' && got[0].refused.join() === 'a page.html' && got[1].taken.join() === 'kubushka 2' && sha(join(tmp, 'side', 'kubushka 2.html')) === sha(join(root, 'kubushka.html')) && (await side.list()).length === 2 && out2 === 'bad_name', JSON.stringify([got, out2]));
+
+  // -- a notebook that carries an earlier Kubushka is given the launcher's: its program, around what is the reader's
+  const { renew, program, later, parts } = createRequire(import.meta.url)('./library.js');
+  const latest = readFileSync(join(root, 'kubushka.html'), 'utf8');
+  const README = ' type="text/plain" data-src="README.md">', STORE = '<script type="application/json" id="store">';
+  const cut = (html, open) => { const a = html.indexOf(open) + open.length; return [a, html.indexOf('</scr' + 'ipt>', a)]; };
+  /// The same notebook with an earlier program (its README says so), and with notes, a vault and a file of its own.
+  const earlier = (notes, extra = '') => {
+    let h = latest.replace(README, README + 'An earlier one.\n');
+    const [a, b] = cut(h, STORE);
+    h = h.slice(0, a) + notes + h.slice(b, b + 9) + extra + h.slice(b + 9);
+    // (and, where there is more of the reader's, an earlier version it keeps of itself: that stands before the notes)
+    return extra ? h.replace('\n' + STORE, el(' type="application/octet-stream" data-version="mxafk7el-nhs9ys" data-z="1"', 'ZWFybGllcg==') + '\n' + STORE) : h;
+  };
+  const el = (attrs, text) => '\n<scr' + 'ipt' + attrs + '>' + text + '</scr' + 'ipt>';
+  const notesOf = (words) => JSON.stringify({ dice: [{ f: [{ b: [[1, 60, 60, 420, 200, '# ' + words + '\n- [ ] carried over']] }] }] });
+  const old1 = earlier(notesOf('Older'), el(' type="application/octet-stream" id="vault"', 'c2VhbGVk') + el(' type="application/octet-stream" data-file="mine.txt" data-mime="text/plain"', 'bWluZQ==') + el(' type="application/octet-stream" data-file="mark.svg" data-mime="image/svg+xml"', 'bXkgb3du'));
+  const new1 = renew(latest, old1);
+  const [pl, po, pn] = [program(latest), program(old1), program(new1)];
+  const partOf = (html, key, value) => (parts(html).find((p) => p.attrs.includes(` ${key}="${value}"`)) || {}).text;
+  let asWeave = 'no weave';
+  if (existsSync(join(root, 'target/release/weave'))) {
+    writeFileSync(join(tmp, 'old1.html'), old1);
+    const r = spawnSync(join(root, 'target/release/weave'), ['--notes', join(tmp, 'old1.html'), '--out', join(tmp, 'woven.html')], { cwd: root });
+    asWeave = r.status === 0 && readFileSync(join(tmp, 'woven.html'), 'utf8') === new1 ? 'same' : 'differs';
+  }
+  const lib2 = new Library({ dir: join(tmp, 'side'), dataDir: join(tmp, 'side-data'), templates: { guide: join(root, 'kubushka.html') }, trash: async () => {} });
+  const ahead = { ...inspect(old1), version: '99.0.0' };
+  check('the program of a notebook is told from what is the reader\'s: an earlier one is known as such - one with a later number is not -, and renewed it has the launcher\'s program around its own notes, vault and files, byte for byte as ./build.sh --notes makes it',
+    pl.version === po.version && /^\d+\.\d+\.\d+$/.test(pl.version) && pl.mark !== po.mark && pn.mark === pl.mark && program(earlier(notesOf('Other'))).mark === po.mark &&
+    partOf(new1, 'id', 'store') === notesOf('Older') && partOf(new1, 'id', 'vault') === 'c2VhbGVk' && partOf(new1, 'data-version', 'mxafk7el-nhs9ys') === 'ZWFybGllcg==' && new1.indexOf('data-version=') < new1.indexOf(STORE) && partOf(new1, 'data-file', 'mine.txt') === 'bWluZQ==' && partOf(new1, 'data-file', 'mark.svg') === 'bXkgb3du' &&
+    parts(new1).filter((p) => p.attrs.includes('data-file=')).length === new Set(parts(new1).filter((p) => p.attrs.includes('data-file=')).map((p) => p.attrs)).size &&
+    partOf(new1, 'data-src', 'README.md') === partOf(latest, 'data-src', 'README.md') && lib2.stale(inspect(old1)) && !lib2.stale(inspect(latest)) && !lib2.stale(ahead) && asWeave !== 'differs' &&
+    later('1.10.0', '1.9.3') && later('0.2.0', '0.1.9') && !later('0.1.0', '0.1.0') && !later('', '0.1.0') && later('0.1.0', ''),
+    JSON.stringify([pl, po, pn, asWeave, parts(new1).filter((p) => p.attrs.includes('data-file')).map((p) => p.attrs)]));
+
+  // -- a later launcher: what a release says is read with suspicion, and nothing fetched is used unless its sum is the one named
+  const { Updater, release, wanted, trusted, sumIn, FEED } = createRequire(import.meta.url)('./update.js');
+  const gh = 'https://github.com/Kubushka/Kubushka/releases/';
+  const rel = (assets, more = {}) => ({ tag_name: 'v0.2.0', html_url: gh + 'tag/v0.2.0', assets, ...more });
+  const file = (name, more = {}) => ({ name, browser_download_url: gh + 'download/v0.2.0/' + name, size: 5, ...more });
+  const lin = wanted({ platform: 'linux', arch: 'x64', appImage: '/x/K.AppImage' }), win = wanted({ platform: 'win32', arch: 'arm64', appImage: '' }), mac = wanted({ platform: 'darwin', arch: 'arm64', appImage: '' });
+  const all = [file('Kubushka-0.2.0-linux-x86_64.AppImage', { digest: 'sha256:' + 'ab'.repeat(32) }), file('Kubushka-0.2.0-windows-x64-setup.exe'), file('Kubushka-0.2.0-windows-arm64-setup.exe'), file('Kubushka-0.2.0-mac-arm64.zip'), file('SHA256SUMS')];
+  const read = [release(rel(all), { feed: FEED, want: lin }), release(rel(all), { feed: FEED, want: win }), release(rel(all), { feed: FEED, want: mac }), release(rel(all), { feed: FEED, want: null })];
+  const wrong = [
+    release(rel(all, { draft: true }), { feed: FEED, want: lin }), release(rel(all, { prerelease: true }), { feed: FEED, want: lin }), release(rel(all, { tag_name: 'nightly' }), { feed: FEED, want: lin }),
+    release(rel([{ ...all[0], browser_download_url: 'https://example.org/Kubushka-0.2.0-linux-x86_64.AppImage' }]), { feed: FEED, want: lin }).url,
+    release(rel([{ ...all[0], browser_download_url: 'http://github.com/Kubushka/Kubushka/releases/download/v0.2.0/x.AppImage' }]), { feed: FEED, want: lin }).url,
+    release(rel(all, { html_url: 'https://github.com/someone/else/releases/tag/v0.2.0' }), { feed: FEED, want: lin }).page,
+  ];
+  check('a release is read for what this program can use of it: the AppImage where it runs as one, the installer of its kind on Windows, the zip on a Mac, only the page otherwise - and nothing that lies elsewhere than the release itself, no draft, no number that is none',
+    read[0].version === '0.2.0' && read[0].name === 'Kubushka-0.2.0-linux-x86_64.AppImage' && read[0].digest === 'ab'.repeat(32) && lin.how === 'replace' && read[1].name === 'Kubushka-0.2.0-windows-arm64-setup.exe' && read[1].digest === '' && read[1].sums === gh + 'download/v0.2.0/SHA256SUMS' && win.how === 'install' &&
+    read[2].name === 'Kubushka-0.2.0-mac-arm64.zip' && mac.how === 'open' && read[3].name === '' && read[3].page === gh + 'tag/v0.2.0' && wanted({ platform: 'linux', arch: 'x64', appImage: '' }) === null &&
+    wrong.slice(0, 3).every((x) => x === null) && wrong.slice(3).every((x) => x === '') && trusted('http://127.0.0.1:9/x', 'http://127.0.0.1:9/latest', 'file') && !trusted('http://127.0.0.1:8/x', 'http://127.0.0.1:9/latest', 'file') &&
+    sumIn('aa  x\n' + 'cd'.repeat(32) + '  Kubushka-0.2.0-mac-arm64.zip\n' + 'ef'.repeat(32) + ' *other.zip\n', 'Kubushka-0.2.0-mac-arm64.zip') === 'cd'.repeat(32) && sumIn('', 'x') === '',
+    JSON.stringify([read, wrong]));
+
+  // (a place that publishes releases, made for the test: what it is asked, it remembers)
+  const feedAsked = [];
+  const NEWER = '#!/bin/sh\n# a later Kubushka, as far as the test is concerned\necho "begun $*" >> "' + join(tmp, 'begun') + '"\n';
+  const sumOfNewer = createHash('sha256').update(NEWER).digest('hex');
+  let served = { digest: 'sha256:' + sumOfNewer, sums: sumOfNewer, body: NEWER };
+  const feedPort = await freePort(), origin = 'http://127.0.0.1:' + feedPort;
+  const assetNames = ['Kubushka-9.9.9-linux-x86_64.AppImage', 'Kubushka-9.9.9-windows-x64-setup.exe', 'Kubushka-9.9.9-windows-arm64-setup.exe', 'Kubushka-9.9.9-mac-x64.zip', 'Kubushka-9.9.9-mac-arm64.zip'];
+  const feedServer = httpServer((q, a) => {
+    feedAsked.push([q.url, q.headers['user-agent'] || '', Object.keys(q.headers).filter((h) => /cookie|authorization|referer/i.test(h)).join()]);
+    if (q.url === '/latest') {
+      a.setHeader('Content-Type', 'application/json');
+      return a.end(JSON.stringify({ tag_name: 'v9.9.9', html_url: origin + '/page', assets: [...assetNames.map((n, i) => ({ name: n, browser_download_url: origin + '/dl/' + n, size: served.body.length, ...(i === 0 && served.digest ? { digest: served.digest } : {}) })), { name: 'SHA256SUMS', browser_download_url: origin + '/dl/SHA256SUMS', size: 1 }] }));
+    }
+    if (q.url === '/dl/SHA256SUMS') return a.end(assetNames.map((n) => served.sums + '  ' + n + '\n').join(''));
+    if (q.url.startsWith('/dl/')) { a.setHeader('Content-Length', served.body.length); a.write(served.body.slice(0, 20)); return setTimeout(() => a.end(served.body.slice(20)), 150); }
+    a.statusCode = 404;
+    a.end();
+  });
+  await new Promise((go) => feedServer.listen(feedPort, '127.0.0.1', go));
+  const updaterFor = (platform, arch, name, more = {}) => {
+    const d = join(tmp, 'up-' + name);
+    mkdirSync(join(d, 'downloads'), { recursive: true });
+    writeFileSync(join(d, 'K.AppImage'), 'the one that runs');
+    const seen = { changed: 0, opened: [], shown: [], quit: 0, kept: 0 };
+    const u = new Updater({ version: '0.1.0', feed: origin + '/latest', env: { platform, arch, appImage: platform === 'linux' ? join(d, 'K.AppImage') : '' }, dirs: { data: join(d, 'data'), downloads: join(d, 'downloads') },
+      fetch: (url, opt) => fetch(url, opt), kept: {}, keep: () => { seen.kept++; }, on: () => true, changed: () => { seen.changed++; }, open: (x) => seen.opened.push(x), show: (x) => seen.shown.push(x), quit: () => { seen.quit++; }, ...more });
+    return [u, seen, d];
+  };
+  const [uOff] = updaterFor('linux', 'x64', 'off', { on: () => false });
+  const askedBefore = feedAsked.length;
+  const offAsked = [await uOff.check(true), feedAsked.length - askedBefore, uOff.view().version];
+  const [uLin, sLin, dLin] = updaterFor('linux', 'x64', 'lin');
+  const found = [await uLin.check(), uLin.view(), await uLin.check(), feedAsked.filter((x) => x[0] === '/latest').length];
+  await uLin.get();
+  const linDone = [uLin.view().step, uLin.view().how, readFileSync(join(dLin, 'K.AppImage'), 'utf8') === NEWER, (statSync(join(dLin, 'K.AppImage')).mode & 0o111) !== 0, readdirSync(dLin).sort().join()];
+  // (one whose sum is not the one named - by the release itself, or by its list of sums - is thrown away, and what runs stays)
+  served = { digest: 'sha256:' + '00'.repeat(32), sums: sumOfNewer, body: NEWER };
+  const [uBad, , dBad] = updaterFor('linux', 'x64', 'bad');
+  await uBad.check();
+  await uBad.get();
+  const badDone = [uBad.view().step, readFileSync(join(dBad, 'K.AppImage'), 'utf8'), readdirSync(dBad).sort().join()];
+  served = { digest: '', sums: '11'.repeat(32), body: NEWER };
+  const [uBad2, , dBad2] = updaterFor('win32', 'x64', 'bad2');
+  await uBad2.check();
+  await uBad2.get();
+  const bad2Done = [uBad2.view().step, existsSync(join(dBad2, 'data', 'update')) ? readdirSync(join(dBad2, 'data', 'update')).join() : ''];
+  // (on Windows the installer is fetched - checked against the list of sums - and run without a word when the program is left)
+  served = { digest: '', sums: sumOfNewer, body: NEWER };
+  const [uWin, sWin, dWin] = updaterFor('win32', 'x64', 'win');
+  await uWin.check();
+  await uWin.get();
+  const winFile = join(dWin, 'data', 'update', 'Kubushka-9.9.9-windows-x64-setup.exe');
+  const winReady = [uWin.view().step, uWin.view().how, existsSync(winFile) && readFileSync(winFile, 'utf8') === NEWER];
+  chmodSync(winFile, 0o755);
+  rmSync(join(tmp, 'begun'), { force: true });
+  uWin.apply();
+  uWin.leaving();
+  const ran = await until(() => existsSync(join(tmp, 'begun')) && readFileSync(join(tmp, 'begun'), 'utf8'), 4000);
+  // (on a Mac it is fetched into the downloads and shown there; put off, a release is not spoken of again)
+  const [uMac, sMac, dMac] = updaterFor('darwin', 'arm64', 'mac');
+  await uMac.check();
+  await uMac.get();
+  uMac.apply();
+  const macDone = [uMac.view().step, uMac.view().how, sMac.shown.join() === join(dMac, 'downloads', 'Kubushka-9.9.9-mac-arm64.zip'), sMac.quit];
+  const [uElse, sElse] = updaterFor('linux', 'arm64', 'else');
+  await uElse.check();
+  await uElse.get();
+  uElse.skip();
+  const elseDone = [sElse.opened.join(), uElse.view().version, uElse.kept.skip];
+  check('a launcher asks for a later one - once in a while, and not at all when told not to -, fetches it, and uses it only if its sum is the one the release names: an AppImage takes the place of the one that runs, an installer waits to be run when the program is left, a Mac\'s is shown in the downloads, and where nothing can be done the page is opened',
+    offAsked[0] === false && offAsked[1] === 0 && offAsked[2] === '' && found[0] === true && found[1].version === '9.9.9' && found[1].step === 'found' && found[1].how === 'replace' && found[1].mine === '0.1.0' && found[2] === false && found[3] === 1 &&
+    linDone.join() === 'ready,replace,true,true,K.AppImage,downloads' && sLin.changed > 2 && badDone[0] === 'failed' && badDone[1] === 'the one that runs' && badDone[2] === 'K.AppImage,downloads' && bad2Done.join() === 'failed,' &&
+    winReady.join() === 'ready,install,true' && sWin.quit === 1 && /^begun --updated \/S --force-run/.test(ran || '') && macDone.join() === 'ready,open,true,0' && elseDone.join() === origin + '/page,,9.9.9' &&
+    feedAsked.every((x) => x[2] === ''),
+    JSON.stringify([offAsked, found, linDone, badDone, bad2Done, winReady, ran, macDone, elseDone, uBad.why, uBad2.why]));
 
   // -- before it starts: a folder with a notebook in it, and a page that is none
   copyFileSync(join(root, 'kubushka.html'), join(dirs.lib, 'Kitchen.html'));
@@ -416,6 +550,58 @@ try {
     old.close();
   }
 
+  // -- notebooks that carry an earlier Kubushka: the way to the launcher's own is on their cards
+  await shell.press('#tabs .home');
+  await atStart();
+  // (a notebook from the time of Alea, if the test was given one, carries an earlier program as well - and is brought up with the others)
+  const olden = process.env.KUBUSHKA_OLD ? 1 : 0;
+  const thumbsBefore = readdirSync(join(dirs.data, 'thumbs')).length;
+  const noneStale = await shell.ev('[document.querySelectorAll(".chip.update").length, !!document.querySelector("#update-all")].join()');
+  writeFileSync(join(dirs.lib, 'Earlier.html'), earlier(notesOf('Earlier')));
+  writeFileSync(join(dirs.lib, 'Earlier too.html'), earlier(notesOf('Earlier too')));
+  await until(() => shell.ev('document.querySelectorAll(".chip.update").length === ' + (2 + olden) + ' && !!document.querySelector("#update-all")'));
+  const offeredU = await shell.ev('[[...document.querySelectorAll(".chip.update")].map((c) => c.closest(".book").dataset.file).sort().join(), document.querySelector("#update-all").textContent, document.querySelector(".chip.update").title]');
+  // (one of them is open and holds what is not saved: that one is left as it is)
+  await shell.press('.book[data-file="Earlier.html"] .cover');
+  const ea = await book('Earlier.html');
+  await until(async () => (await probe(ea)).blocks >= 1, 15000);
+  await sleep(600);
+  await writeIn(ea, 1180, 520, 'written before the update');
+  await until(() => touched(ea));
+  await shell.press('#tabs .home');
+  await atStart();
+  await shell.press('#update-all');
+  await until(() => shell.ev('document.querySelectorAll(".chip.update:not(:disabled)").length === 1 && !document.querySelector("#update-all")'), 12000);
+  const copies = () => readdirSync(dirs.data).filter((n) => n.startsWith('library-')).flatMap((d) => { try { return readdirSync(join(dirs.data, d, 'before-update')).map((n) => [n.replace(/^\S+ /, ''), readFileSync(join(dirs.data, d, 'before-update', n), 'utf8')]); } catch { return []; } });
+  const afterAll = [await toastNow(), readFileSync(join(dirs.lib, 'Earlier too.html'), 'utf8') === renew(latest, earlier(notesOf('Earlier too'))), readFileSync(join(dirs.lib, 'Earlier.html'), 'utf8') === earlier(notesOf('Earlier')),
+    copies().length === 1 + olden && copies().some((c) => c[0] === 'Earlier too.html' && c[1] === earlier(notesOf('Earlier too')))];
+  // (saved, it still carries the earlier program - it saves itself with what it has -, and is then given the new one where it is open)
+  await ea.ev('kubushka.save()');
+  await until(async () => !(await touched(ea)));
+  const savedOld = readFileSync(join(dirs.lib, 'Earlier.html'), 'utf8');
+  await until(() => shell.ev('!!document.querySelector(\'.book[data-file="Earlier.html"] .chip.update:not(:disabled)\')'));
+  await shell.press('.book[data-file="Earlier.html"] .chip.update');
+  await until(() => shell.ev('document.querySelectorAll(".chip.update").length === 0'), 12000);
+  const toast2 = await toastNow();
+  await shell.press('#tabs .tab[title="Earlier"]');
+  const renewed = await until(async () => { try { return (await ea.ev('document.querySelector(\'script[data-src="README.md"]\').textContent.startsWith("An earlier one.")')) === false && (await probe(ea)).blocks >= 1 && JSON.stringify(await texts(ea)).includes('written before the update'); } catch { return false; } }, 15000);
+  const afterOne = [savedOld.includes('written before the update') && program(savedOld).mark === po.mark, readFileSync(join(dirs.lib, 'Earlier.html'), 'utf8') === renew(latest, savedOld), JSON.stringify(await texts(ea)).includes('written before the update'), await touched(ea),
+    copies().length === 2 + olden && copies().some((c) => c[0] === 'Earlier.html' && c[1] === savedOld)];
+  check('a notebook that carries an earlier Kubushka has "update" on its card, and several of them "update all": each is given the launcher\'s program around its own notes, and what it was before is kept; one that is open and not saved is left alone until it is saved, and is then read anew where it is open',
+    noneStale === olden + ',false' && offeredU[0] === 'Earlier too.html,Earlier.html' + (olden ? ',Old one.html' : '') && offeredU[1] === `update all (${2 + olden})` && offeredU[2] === WORDS.en.update_hint && /Earlier too/.test(afterAll[0]) && afterAll.slice(1).every(Boolean) &&
+    /“Earlier” carries the latest/.test(toast2) && renewed && afterOne[0] && afterOne[1] && afterOne[2] && !afterOne[3] && afterOne[4],
+    JSON.stringify([noneStale, offeredU, afterAll, toast2, renewed, afterOne, copies().map((c) => c[0])]));
+  await shell.shot('updated.png');
+  ea.close();
+  await tabX('Earlier');
+  await shell.press('#tabs .home');
+  await atStart();
+  for (const n of ['Earlier.html', 'Earlier too.html']) rmSync(join(dirs.lib, n));
+  await until(async () => !(await card('Earlier.html')) && !(await card('Earlier too.html')));
+  // (and the picture of the one that was open goes with it)
+  await until(() => readdirSync(join(dirs.data, 'thumbs')).length <= thumbsBefore, 5000);
+  await sleep(400);
+
   // -- a notebook under lock: no picture of it lies in the open, and nothing is told of what is in it
   await shell.press('#tabs .home');
   await atStart();
@@ -508,6 +694,46 @@ try {
   main = null;
   const quit = await until(() => first.exitCode !== null, 15000);
   check('quitting asks about what is not saved - and saves it, if that is wished, before it goes', !!quitAsk && /Loose leaf/.test(quitAsk[0]) && alive && quit && readFileSync(join(dirs.else, 'Loose leaf.html'), 'utf8').includes('not yet saved'), JSON.stringify([quitAsk, alive, quit]));
+  // -- a later launcher is told of on the overview, fetched from there, put in the place of the one that runs, and begun when that one is gone
+  served = { digest: 'sha256:' + sumOfNewer, sums: sumOfNewer, body: NEWER };
+  const appImage = join(tmp, 'Kubushka.AppImage');
+  writeFileSync(appImage, 'the one that runs');
+  chmodSync(appImage, 0o755);
+  rmSync(join(tmp, 'begun'), { force: true });
+  feedAsked.length = 0;
+  shell.close();
+  shell = null;
+  await sleep(500);
+  const third = start([], { KUBUSHKA_UPDATES: origin + '/latest', APPIMAGE: appImage });
+  shell = await attach(await until(async () => (await targets()).find((x) => x.url.endsWith('shell.html'))));
+  const news = () => shell.ev('document.querySelector("#news").hidden ? null : [document.querySelector("#news").dataset.step, document.querySelector("#news b").textContent, [...document.querySelectorAll("#news .chip")].map((c) => c.textContent).join("|"), (document.querySelector("#news i") || {}).textContent]');
+  const offer = await until(news, 12000);
+  await shell.shot('news.png');
+  // (told not to look, it says nothing more; told to look again, it knows what it knew, and asks nobody twice in a day)
+  await shell.press('#more');
+  await until(() => shell.ev('!document.querySelector("#panel").hidden'));
+  const mineShown = await shell.ev('document.querySelector("#version").textContent');
+  await shell.press('#panel [data-look="false"]');
+  const quiet = await until(async () => (await news()) === null);
+  const keptOff = JSON.parse(readFileSync(join(dirs.data, 'settings.json'), 'utf8')).updates;
+  await shell.press('#panel [data-look="true"]');
+  const againU = await until(news);
+  await shell.key('Escape');
+  const askedOnce = feedAsked.filter((x) => x[0] === '/latest');
+  await shell.press('#news .chip', 'update');
+  const ready = await until(async () => { const n = await news(); return n && n[0] === 'ready' ? n : null; }, 12000);
+  await shell.shot('news-ready.png');
+  const replaced = readFileSync(appImage, 'utf8') === NEWER && (statSync(appImage).mode & 0o111) !== 0;
+  const notYet = !existsSync(join(tmp, 'begun')) && third.exitCode === null;
+  await shell.press('#news .chip', 'restart now');
+  const left = await until(() => third.exitCode !== null, 15000);
+  const begun = await until(() => existsSync(join(tmp, 'begun')) && readFileSync(join(tmp, 'begun'), 'utf8'), 8000);
+  check('a later launcher is told of on the overview - with what is new, and a way to put it off -, fetched from there and put in the place of the one that runs; "restart now" leaves, and begins the new one when the old one is gone. Whoever is asked learns the program\'s name and number, nothing else',
+    !!offer && offer[0] === 'found' && offer[1] === 'Kubushka 9.9.9 is out.' && offer[2] === 'update|what is new|later' && /0\.1\.0/.test(offer[3]) && /Kubushka 0\.1\.0/.test(mineShown) && quiet && keptOff === false && !!againU &&
+    askedOnce.length === 1 && /^Kubushka-launcher\/\d+\.\d+\.\d+$/.test(askedOnce[0][1]) && feedAsked.every((x) => x[2] === '') && !!ready && /Kubushka 9\.9\.9 is here/.test(ready[1]) && /^restart now/.test(ready[2]) && replaced && notYet && left && /^begun/.test(begun || ''),
+    JSON.stringify([offer, mineShown, quiet, keptOff, againU, feedAsked, ready, replaced, notYet, left, begun]));
+  feedServer.close();
+
   check('nothing was said that should not be', !/Uncaught|UnhandledPromiseRejection|TypeError|ReferenceError/.test(out), out.split('\n').filter((l) => /Uncaught|Unhandled|TypeError|ReferenceError/.test(l)).slice(0, 5).join(' | '));
 } catch (e) {
   failures++;
@@ -521,6 +747,8 @@ try {
   for (const p of children) { try { p.kill('SIGKILL'); } catch { /* gone */ } }
   try { xvfb.kill(); } catch { /* gone */ }
   if (failures) console.log(out.split('\n').filter((l) => l && !/dbus|GLib|Gtk|vaapi|gpu|GPU|libva|viz|DevTools listening|SharedImage/i.test(l)).slice(-25).join('\n'));
+  // (KEEP=dir: the notebooks of the test are left there, to be looked at)
+  if (process.env.KEEP) { mkdirSync(process.env.KEEP, { recursive: true }); for (const n of readdirSync(dirs.lib)) copyFileSync(join(dirs.lib, n), join(process.env.KEEP, n)); }
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(failures ? `\n${failures} of ${done} failed` : `\nall well: ${done} checks`);

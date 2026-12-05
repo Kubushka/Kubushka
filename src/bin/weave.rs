@@ -13,7 +13,8 @@
 //!                                   and the files kept in it (into dir/web/attach)
 //!
 //! Every file in web/attach is put into the notebook as a file that notes can
-//! show: `![](name)`. `--notes` also carries over the files kept in the old notebook.
+//! show: `![](name)`. `--notes` also carries over the files kept in the old notebook,
+//! and the earlier versions it keeps of itself.
 
 use std::fs;
 use std::path::Path;
@@ -26,6 +27,7 @@ const SOURCES: &[&str] = &[
     "src/app.rs",
     "src/view.rs",
     "src/act.rs",
+    "src/space.rs",
     "src/mark.rs",
     "src/model.rs",
     "src/query.rs",
@@ -54,6 +56,8 @@ const SOURCES: &[&str] = &[
     "Cargo.toml",
     "mise.toml",
     "README.md",
+    "LICENSE",
+    "THIRD-PARTY-LICENSES.md",
     "docs/MANUAL.md",
     "tests/browser.mjs",
     "tests/check_lang.py",
@@ -276,7 +280,15 @@ fn main() {
     }
     check("the notes", &notes);
 
-    let mut list = vec![part(" type=\"application/json\" id=\"store\"", &notes)];
+    let mut list = Vec::new();
+    // the earlier versions a notebook keeps of itself come along, where it keeps them: before its notes
+    for (attrs, text) in old.as_deref().map(parts).unwrap_or_default() {
+        if attr(&attrs, "data-version").is_some() {
+            check("an earlier version", &text);
+            list.push(part(&attrs, &text));
+        }
+    }
+    list.push(part(" type=\"application/json\" id=\"store\"", &notes));
     // a notebook under lock keeps what it has sealed: the new program opens it as the old one did
     if let Some(sealed) = old.as_deref().and_then(|html| parts(html).into_iter().find(|(a, _)| attr(a, "id") == Some("vault"))) {
         check("the sealed notes", &sealed.1);

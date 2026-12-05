@@ -46,6 +46,8 @@ by anything that is a browser.
 | *Ctrl + drag turns the die: six sheets, and a smaller die on each* | *Type `[[` and the notes there are to link to are offered* |
 | ![Dark paper, in Arabic, written from the right](docs/screenshots/dark.png) | ![The overview of all dice of a notebook](docs/screenshots/map.png) |
 | *Dark paper; Arabic, Persian and Hebrew are mirrored* | *The overview: every die that carries something* |
+| ![The overview in space: dice, their sheets, and the threads between the notes](docs/screenshots/space.png) | ![A sheet of the overview in space, flown to](docs/screenshots/space-sheet.png) |
+| *3D: the whole notebook in a room to turn, links drawn as threads* | *A click flies to a sheet; its links and backlinks stand out* |
 | ![The launcher: an overview of notebooks](docs/screenshots/launcher.png) | ![A notebook on a phone](docs/screenshots/phone.png) |
 | *The launcher: a library of notebooks, each opened in a tab* | *The same file on a phone, worked by touch* |
 
@@ -82,6 +84,7 @@ sheets make a die; the pips in the corner say which one you are on.
 | **Ctrl + wheel**, or a pinch on the small die | into the die in the middle of the sheet — or out, to the die this one lies on |
 | **Alt + wheel**, or a pinch | a magnifying glass for small print |
 | **overview** (`M`) | every die that carries something; click to go there |
+| **3D**, in the corner of the overview | the whole notebook in space: drag to turn it, wheel to come closer, click a sheet or a thread to fly there |
 
 ### Notes
 
@@ -131,8 +134,9 @@ carries what it takes to build the next.
 
 - `src/` is the program: the notebook (`model.rs`), Markdown and layout
   (`mark.rs`), dice and sheets (`geom.rs`), the view, what hands do, and drawing
-  (`app.rs`, `act.rs`, `view.rs`), the filters of lists (`query.rs`), and the
-  first notebook in fourteen languages (`seed.rs`, `lang/`).
+  (`app.rs`, `act.rs`, `view.rs`), the overview in space (`space.rs`), the
+  filters of lists (`query.rs`), and the first notebook in fourteen languages
+  (`seed.rs`, `lang/`).
 - Everything is painted on one canvas; `web/boot.js` is the thin layer between
   the program and the browser.
 - `src/bin/weave.rs` weaves program, source and notes into one page, and takes
@@ -162,6 +166,17 @@ and saves into its file, in place.
   it is a copy of it as it is at that moment.
 - **···** on a notebook: open, rename, duplicate, template, colour, show in the
   folder, delete (to the trash of the computer).
+- **update** on a notebook's card: it carries an earlier Kubushka than the
+  launcher does. One press puts the launcher's program around its notes — from
+  the launcher itself, not from the net — and keeps what the file was before.
+  **update all** does it for every such notebook.
+- **A later launcher** is told of in a line over the notebooks, once it is
+  published: **update** fetches it, checks it, and puts it in the place of the
+  one that runs (AppImage, Windows installer; on a Mac it is put into your
+  downloads). The launcher asks for this once a day and tells nothing about you
+  or your notebooks; **··· → new versions → do not look** turns it off.
+
+![The launcher telling of a later version, with "update" on the notebooks that carry an earlier Kubushka](docs/screenshots/launcher-update.png)
 
 ![A new notebook in the launcher, about to be made as a copy of the template "Recipes"](docs/screenshots/launcher-new.png)
 
@@ -215,7 +230,8 @@ launcher, or a server that takes `PUT`.
 
 **A notebook made with an older build lacks something described here.**
 A notebook carries the program it was built with. Put the new program around
-its notes: `./build.sh --notes old.html --out new.html`.
+its notes: **update** on its card in the launcher, or
+`./build.sh --notes old.html --out new.html`.
 
 **The notebook says that modules are waiting.**
 It carries a program of its own, and that program came from somewhere else. It
@@ -252,6 +268,14 @@ Mac: right click, **Open** — and for a zip made on Linux first
 **The tests do not start.**
 The browser suite needs a Chromium (`CHROME=/path/to/chromium node
 tests/browser.mjs`); the launcher's tests need Electron and `Xvfb`.
+
+## Licence
+
+Kubushka is under the [MIT licence](LICENSE). A notebook has no dependencies,
+but what is built contains the work of others - the Rust standard library in
+every notebook, Electron in the launcher's installers:
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) says what, and under which
+terms. Both files travel in every notebook, with the rest of its source.
 
 What has only been tried in emulation so far — phones, screen readers, Windows
 and macOS — and what does not work at all is listed under

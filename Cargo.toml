@@ -3,6 +3,7 @@ name = "kubushka"
 version = "0.1.0"
 edition = "2021"
 description = "A notebook on a die: wiki links, backlinks, transclusion, ink. And a quine."
+license = "MIT"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

@@ -140,7 +140,7 @@ Cada face é uma folha de papel. **Clique em qualquer lugar e escreva.** Markdow
         wells: "## Um dado por folha
 No meio de cada folha repousa um dado menor, com seis folhas próprias. Basta aproximar-se para estar nele. Ao afastar-se, vê-se que este dado também repousa sobre uma folha. E assim continua, nos dois sentidos.",
         where_to: "## Para onde ir
-As pintas no canto contam as folhas. [[Escrever]] está na dois, [[Links]] na três, [[Desenhar]] na quatro, [[Dados dentro de dados]] na cinco, e o [[Colofão]] — com o código-fonte do próprio programa — na seis. Clique num nome, ou no fio que sai dele; o **mapa** mostra todos os dados de uma só vez.
+As pintas no canto contam as folhas. [[Escrever]] está na dois, [[Links]] na três, [[Desenhar]] na quatro, [[Dados dentro de dados]] na cinco, e o [[Colofão]] — com o código-fonte do próprio programa — na seis. Clique num nome, ou no fio que sai dele; o **mapa** mostra todos os dados de uma só vez — e, com **3D**, no espaço: arraste para girar, clique numa folha ou num fio para voar até lá.
 
 ![[Lema]]",
         writing: "# Escrever
@@ -311,7 +311,7 @@ O que um bloco faz, outro pode usar: `kubushka.provide(name, what)` oferece fun�
         mirror_note: "## Palavras para cada leitor
 A folha à vista existe também como texto simples, sob a imagem: um leitor de ecrã lê as notas pela sua ordem, com títulos, listas, ligações e caixas para assinalar; a pesquisa do navegador encontra o que está escrito, e a sua tradução põe a folha noutra língua.",
         plain_note: "## Fora da vista
-**⋯ → ocultar as explicações** arruma o modo como o caderno funciona: estas primeiras notas, o seu código-fonte, cada nota com a etiqueta `#workings` e tudo o que está numa folha etiquetada `workings`. Nada se perde: fica no ficheiro, e o que contém de programa continua a correr. **⋯ → mostrar as explicações** traz tudo de volta, e **?** também.",
+**⋯ → ocultar as explicações** arruma o modo como o caderno funciona: estas primeiras notas, o seu código-fonte, cada nota com a etiqueta `#workings` e tudo o que está numa folha etiquetada `workings`. Nada se perde: fica no ficheiro, e o que contém de programa continua a correr. Um dado que não continha mais nada fica fechado entretanto: não se entra, nada se sobrescreve. **⋯ → mostrar as explicações** traz tudo de volta, e **?** também.",
         chance_note: "## O acaso
 **⋯ → lançar o dado** (X) cai numa nota qualquer, esteja onde estiver. `{{roll: #tag}}` é um botão para uma das coisas que um filtro encontra, e `sort:random` põe uma lista noutra ordem todos os dias.
 

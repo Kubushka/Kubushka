@@ -459,6 +459,41 @@ impl Store {
         n
     }
 
+    /// Is this die out of sight? While how the notebook works is put away, a die that
+    /// holds nothing else - on its own sheets and in every die within it - is put
+    /// away with it: its well is closed. Nothing is to be seen in it, nobody can go
+    /// in, and so nothing can be written where what is hidden would come back to.
+    pub fn closed(&self, d: usize) -> bool {
+        if !self.plain || self.dice[d].parent.is_none() {
+            return false;
+        }
+        let mut hides = false;
+        let mut todo = vec![d];
+        while let Some(i) = todo.pop() {
+            let die = &self.dice[i];
+            if !die.is_empty() {
+                return false;
+            }
+            hides |= die.aside.as_ref().is_some_and(|a| a.iter().any(|f| !f.is_empty()));
+            todo.extend((0..SLOTS).filter_map(|s| self.kid(i, s)));
+        }
+        hides
+    }
+
+    /// The outermost die around `d` (or `d` itself) that is out of sight - and where
+    /// its closed well is: the die it lies in, and the sheet.
+    pub fn closed_around(&self, d: usize) -> Option<(usize, usize)> {
+        let mut out = None;
+        let mut i = d;
+        loop {
+            let Some((p, slot)) = self.dice[i].parent else { return out };
+            if self.closed(i) {
+                out = Some((p, slot_face(slot).0));
+            }
+            i = p;
+        }
+    }
+
     /// How many notes are out of sight.
     pub fn aside_count(&self) -> usize {
         self.dice.iter().filter_map(|d| d.aside.as_ref()).flat_map(|a| a.iter()).map(|f| f.blocks.len()).sum()
@@ -1948,6 +1983,49 @@ mod tests {
         assert_eq!(after.split("\"next\"").nth(1), before.split("\"next\"").nth(1));
         s.restore(&hidden);
         assert!(s.plain && s.aside_count() == 3);
+    }
+
+    /// A die that holds nothing but how the notebook works goes out of sight with it - and
+    /// with it every die within. One that holds something of the reader's, anywhere in it, stays.
+    #[test]
+    fn dice_of_workings_only_are_closed_while_it_is_out_of_sight() {
+        let mut s = Store::new();
+        s.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "# Mine");
+        // a shelf of workings with a die within; a die of the reader's; one with workings above and the reader's within; one nobody wrote on
+        let shelf = s.ensure_child(0, 5);
+        s.add_block(shelf, 0, 0.1, 0.1, 0.3, 0.02, "an index #workings");
+        let book = s.ensure_child(shelf, 0);
+        s.add_block(book, 2, 0.1, 0.1, 0.3, 0.02, "a file #workings");
+        let page = s.ensure_child(book, 2);
+        let own = s.ensure_child(0, 1);
+        s.add_block(own, 0, 0.1, 0.1, 0.3, 0.02, "# Also mine");
+        let mixed = s.ensure_child(0, 2);
+        s.add_block(mixed, 0, 0.1, 0.1, 0.3, 0.02, "explained #workings");
+        let within = s.ensure_child(mixed, 3);
+        s.add_block(within, 0, 0.1, 0.1, 0.3, 0.02, "mine, deep down");
+        let blank = s.ensure_child(0, 3);
+        let all = [0, shelf, book, page, own, mixed, within, blank];
+        assert!(all.iter().all(|&d| !s.closed(d)), "nothing is closed while everything is shown");
+        s.hide(&Default::default(), &Default::default());
+        let closed: Vec<usize> = all.iter().copied().filter(|&d| s.closed(d)).collect();
+        assert_eq!(closed, vec![shelf, book]);
+        // (where one stands, deep in what went: the well to come out at is the outermost one that is closed)
+        assert_eq!(s.closed_around(page), Some((0, 5)));
+        assert_eq!(s.closed_around(book), Some((0, 5)));
+        assert_eq!(s.closed_around(within), None);
+        assert_eq!(s.closed_around(0), None);
+        // written on, a die is the reader's - and what holds it is open again
+        s.add_block(book, 4, 0.1, 0.1, 0.3, 0.02, "a remark of mine");
+        assert!(!s.closed(shelf) && !s.closed(book));
+        s.dice[book].faces[4].blocks.clear();
+        assert!(s.closed(shelf));
+        // through a file and back, it is closed as before; shown again, nothing is
+        let json = s.to_json(&CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 }, "");
+        let (mut back, _) = Store::from_json(&crate::json::parse(&json).unwrap()).unwrap();
+        let shelf2 = back.kid(0, 5).unwrap();
+        assert!(back.closed(shelf2) && back.closed(back.kid(shelf2, 0).unwrap()));
+        back.show();
+        assert!((0..back.dice.len()).all(|d| !back.closed(d)));
     }
 
     #[test]

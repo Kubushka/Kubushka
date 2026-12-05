@@ -432,6 +432,10 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub fn pointer(&mut self, kind: u32, id: i32, x: f64, y: f64, pressure: f64, ptype: u32, button: i32, mods: u32) {
         self.caret_t = self.now;
+        // (in the room of the overview the pointer turns the room; only a press on a button goes on from here)
+        if self.space.is_some() && self.space_pointer(kind, id, x, y, ptype, button, mods) {
+            return;
+        }
         match kind {
             0 => self.down(id, x, y, pressure, ptype, button, mods),
             1 => self.moved(id, x, y, pressure, ptype, mods),
@@ -1259,6 +1263,10 @@ impl App {
     }
 
     pub fn wheel(&mut self, x: f64, y: f64, dx: f64, dy: f64, mods: u32) {
+        if self.space.is_some() {
+            self.space_wheel(x, y, if dy != 0.0 { dy } else { dx });
+            return;
+        }
         if self.map {
             self.map_scroll += dy + dx;
             host::frame();
@@ -1857,6 +1865,9 @@ impl App {
         self.caret_t = self.now;
         host::frame();
         let low = key.to_lowercase();
+        if self.space.is_some() && !ctrl && !alt && self.space_key(&low, shift) {
+            return true;
+        }
         if ctrl && !alt {
             match low.as_str() {
                 "s" => {
@@ -2281,6 +2292,8 @@ impl App {
         self.store.touch();
         self.touched = true;
         self.forget_layouts();
+        // (a die that went out of sight with it is left)
+        self.leave_closed();
         let u = self.t();
         let said = format!("{} · {}", if on { u.hide_workings } else { u.show_workings }, crate::query::show_number(n as f64));
         self.toast(&said);
@@ -2394,7 +2407,8 @@ impl App {
                     found = Some((d, slot));
                     break;
                 }
-                if let Some(k) = self.store.kid(d, slot) {
+                // (not into a die that is out of sight)
+                if let Some(k) = self.store.kid(d, slot).filter(|&k| !self.store.closed(k)) {
                     queue.push(k);
                 }
             }
@@ -2996,6 +3010,7 @@ impl App {
                 self.blur();
                 self.go_face(d, f);
             }
+            BtnId::Space | BtnId::SpaceHome | BtnId::SpaceOpen | BtnId::SpaceGo(..) | BtnId::SpaceDie(_) => self.space_press(id),
             BtnId::Lang => self.lang_menu = !self.lang_menu,
             BtnId::SetLang(i) => self.set_lang(i),
             BtnId::Op(o) => self.op(o),

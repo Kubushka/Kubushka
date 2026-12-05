@@ -22,10 +22,10 @@
   const die = () => document.createRange().createContextualFragment(DIE).firstChild;
 
   const boot = await launcher.ask('boot');
-  let settings = boot.settings, books = boot.books, st = boot.state;
+  let settings = boot.settings, books = boot.books, st = boot.state, up = boot.update;
   const kinds = boot.kinds;
   let W = WORDS[settings.lang] || WORDS.en;
-  const ui = { query: '', creating: false, draft: null, bad: '', renaming: null, confirming: null, menu: null, panel: false, first: true };
+  const ui = { query: '', creating: false, draft: null, bad: '', renaming: null, confirming: null, menu: null, panel: false, first: true, updating: new Set() };
   const t = (key, arg) => (W[key] || WORDS.en[key] || key).replace('{}', arg === undefined ? '' : arg);
   const nameOf = (file) => file.replace(/\.html?$/i, '');
 
@@ -140,7 +140,52 @@
       el('button', { class: 'chip' + (settings.sort !== 'name' ? ' on' : ''), text: t('recent'), 'aria-pressed': String(settings.sort !== 'name'), onclick: () => sortBy('recent') }),
       el('button', { class: 'chip' + (settings.sort === 'name' ? ' on' : ''), text: t('by_name'), 'aria-pressed': String(settings.sort === 'name'), onclick: () => sortBy('name') }),
       el('span', { class: 'gap' }),
+      el('span', { id: 'stale' }),
       el('button', { class: 'chip on', id: 'new', text: '+ ' + t('new'), disabled: !canNew(), onclick: () => beginNew() }));
+    renderStale();
+    renderNews();
+  }
+  /// Several notebooks carry an earlier Kubushka: one press for all of them.
+  function renderStale() {
+    const n = stale().length;
+    $('stale').replaceChildren(...(n > 1 ? [el('button', { class: 'chip', id: 'update-all', title: t('update_hint'), text: t('update_all', fmtNum.format(n)), disabled: ui.updating.size > 0, onclick: () => update(stale()) })] : []));
+  }
+
+  // ---------------------------------------------------------------- a later launcher, and notebooks that carry an earlier Kubushka
+
+  /// What is known of a later launcher, in a line over the notebooks.
+  function renderNews() {
+    const n = $('news');
+    n.hidden = !(up && up.version);
+    if (n.hidden) return n.replaceChildren();
+    const ask = (what) => async () => { const v = await launcher.ask('upgrade', what); if (v && !v.error) { up = v; renderNews(); } };
+    const chip = (word, what, on) => el('button', { class: 'chip' + (on ? ' on' : ''), 'data-act': what, text: t(word), onclick: ask(what) });
+    const whats = up.page ? chip('whats_new', 'page') : null;
+    const v = el('bdi', { text: up.version }).outerHTML;
+    const say = (word) => { const b = el('b'); b.innerHTML = t(word, '\u0000').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]).replace('\u0000', v); return b; };
+    n.dataset.step = up.step;
+    if (up.step === 'fetching') n.replaceChildren(say('fetching'), el('progress', { max: '1', value: String(up.part || 0), 'aria-label': t('fetching', up.version) }), el('i', { text: fmtNum.format(Math.round((up.part || 0) * 100)) + ' %' }));
+    else if (up.step === 'ready') n.replaceChildren(say(up.how === 'open' ? 'ready_file' : 'ready_restart'), el('span', { class: 'gap' }), up.how === 'open' ? chip('reveal', 'apply', true) : chip('restart', 'apply', true), whats);
+    else if (up.step === 'failed') n.replaceChildren(say('update_failed'), el('span', { class: 'gap' }), chip('again', 'get', true), whats);
+    else n.replaceChildren(say('new_version'), el('i', { text: t('version_is', up.mine) }), el('span', { class: 'gap' }), up.how === 'page' ? null : chip('update', 'get', true), whats, chip('later', 'skip'));
+  }
+
+  const stale = () => books.filter((b) => b.stale);
+  /// Notebooks are given the launcher's Kubushka, one after the other.
+  async function update(list) {
+    const done = [];
+    for (const b of list) ui.updating.add(b.file);
+    renderStale();
+    renderGrid();
+    for (const b of list) {
+      const r = await launcher.ask('update', b.file);
+      ui.updating.delete(b.file);
+      if (failed(r, b.name)) { toast(ui.bad); if (list.length === 1) break; } else done.push(b.name);
+    }
+    ui.updating.clear();
+    if (done.length) toast(done.length === 1 ? t('updated', done[0]) : t('updated_many', done.join(', ')));
+    renderStale();
+    renderGrid();
   }
   async function sortBy(how) {
     settings = await launcher.ask('set', { sort: how });
@@ -221,6 +266,8 @@
     if (b.color) cover.append(el('span', { class: 'ribbon c' + b.color }));
     if (info.locked) cover.append(el('span', { class: 'badge', text: t('locked') }));
     if (b.template) cover.append(el('span', { class: 'badge tpl', text: t('template') }));
+    // (it carries an earlier Kubushka than this program's: one press gives it this one)
+    if (b.stale && ui.confirming !== b.file) cover.append(el('button', { class: 'chip update' + (ui.updating.has(b.file) ? ' busy' : ''), 'data-act': 'update', title: t('update_hint'), 'aria-label': t('update') + ': ' + b.name, text: t('update'), disabled: ui.updating.has(b.file), onclick: (e) => { e.stopPropagation(); update([b]); }, onkeydown: (e) => e.stopPropagation() }));
     if (ui.confirming === b.file) {
       cover.append(el('div', { class: 'confirm', onclick: (e) => e.stopPropagation() },
         el('p', { text: t('ask_trash', b.name) }),
@@ -342,7 +389,15 @@
           if (!r || r.error) return;
           if (r.taken.length) toast(t('taken_in', r.taken.join(', ')));
           else if (r.refused.length) toast(t('not_notebook', r.refused.join(', ')));
-        } })));
+        } })),
+      ...(up ? [
+        el('div', { class: 'label', text: t('new_versions') }),
+        el('p', { class: 'hint', id: 'version', text: t('version_is', up.mine) }),
+        el('div', { class: 'chips' },
+          [[true, 'look_on'], [false, 'look_off']].map(([v, word]) => el('button', { class: 'chip' + (up.on === v ? ' on' : ''), 'aria-pressed': String(up.on === v), 'data-look': String(v), text: t(word), onclick: async () => { await set({ updates: v }); up = await launcher.ask('upgrade', 'view'); renderAll(); } })),
+          el('button', { class: 'chip', 'data-look': 'now', text: t('look_now'), disabled: !up.on, onclick: async () => { up = await launcher.ask('upgrade', 'look'); renderAll(); if (!up.version) toast(t('latest')); } })),
+        el('p', { class: 'hint', text: t('look_hint') }),
+      ] : []));
   }
 
   function renderAll() {
@@ -416,6 +471,7 @@
   launcher.on('books', (list) => {
     if (JSON.stringify(list) === JSON.stringify(books)) return;
     books = list;
+    renderStale();
     // (what is being typed stays where it is)
     if (!ui.renaming && !(ui.creating && document.activeElement && document.activeElement.closest('.new'))) renderGrid();
     else if (ui.creating) {
@@ -433,6 +489,7 @@
     if (!ui.renaming && !ui.creating) renderGrid();
   });
   launcher.on('toast', (key, arg) => toast(t(key, arg)));
+  launcher.on('update', (v) => { up = v; renderNews(); });
   launcher.on('new', () => beginNew());
 
   speak();

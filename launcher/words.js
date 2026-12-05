@@ -17,6 +17,9 @@ const WORDS = {
     unsaved: '“{}” is not saved.', unsaved_many: 'Not saved: {}', save: 'save', close_anyway: 'close anyway', stay: 'stay',
     draft_hint: 'What is not saved is kept as a draft on this computer.', close: 'close', start: 'all notebooks',
     exists: 'There is a notebook of that name already.', bad_name: 'That name will not do.', not_saved: '“{}” could not be saved.', more: 'more',
+    update: 'update', update_all: 'update all ({})', update_hint: 'It carries an older Kubushka. Updating gives it the one of this program; its notes stay as they are.', updated: '“{}” carries the latest Kubushka now.', updated_many: 'Updated: {}',
+    new_version: 'Kubushka {} is out.', whats_new: 'what is new', later: 'later', fetching: 'Fetching Kubushka {} …', ready_restart: 'Kubushka {} is here. It begins with the next start.', restart: 'restart now', ready_file: 'Kubushka {} lies in your downloads.', update_failed: 'Kubushka {} could not be fetched.', again: 'try again',
+    new_versions: 'new versions', look_hint: 'Once a day the program asks whether there is a later Kubushka. Nothing about you or your notebooks is sent.', look_on: 'look for them', look_off: 'do not look', look_now: 'look now', version_is: 'This is Kubushka {}.', latest: 'There is no later one.',
   },
   de: {
     name_of: 'Deutsch', rtl: false,
@@ -32,6 +35,9 @@ const WORDS = {
     unsaved: '„{}“ ist nicht gespeichert.', unsaved_many: 'Nicht gespeichert: {}', save: 'speichern', close_anyway: 'trotzdem schließen', stay: 'bleiben',
     draft_hint: 'Was nicht gespeichert ist, bleibt als Entwurf auf diesem Rechner.', close: 'schließen', start: 'alle Notizbücher',
     exists: 'Ein Notizbuch dieses Namens gibt es schon.', bad_name: 'Dieser Name geht nicht.', not_saved: '„{}“ ließ sich nicht speichern.', more: 'mehr',
+    update: 'aktualisieren', update_all: 'alle aktualisieren ({})', update_hint: 'Es trägt ein älteres Kubushka. Aktualisieren gibt ihm das dieses Programms; seine Notizen bleiben, wie sie sind.', updated: '„{}“ trägt jetzt das neueste Kubushka.', updated_many: 'Aktualisiert: {}',
+    new_version: 'Kubushka {} ist erschienen.', whats_new: 'was ist neu', later: 'später', fetching: 'Kubushka {} wird geholt …', ready_restart: 'Kubushka {} ist da. Es beginnt mit dem nächsten Start.', restart: 'jetzt neu starten', ready_file: 'Kubushka {} liegt in deinen Downloads.', update_failed: 'Kubushka {} ließ sich nicht holen.', again: 'noch einmal',
+    new_versions: 'neue Versionen', look_hint: 'Einmal am Tag fragt das Programm, ob es ein neueres Kubushka gibt. Nichts über dich oder deine Notizbücher wird gesendet.', look_on: 'nachsehen', look_off: 'nicht nachsehen', look_now: 'jetzt nachsehen', version_is: 'Dies ist Kubushka {}.', latest: 'Ein neueres gibt es nicht.',
   },
   fr: {
     name_of: 'Français', rtl: false,
@@ -47,6 +53,9 @@ const WORDS = {
     unsaved: '« {} » n’est pas enregistré.', unsaved_many: 'Non enregistrés : {}', save: 'enregistrer', close_anyway: 'fermer quand même', stay: 'rester',
     draft_hint: 'Ce qui n’est pas enregistré reste en brouillon sur cet ordinateur.', close: 'fermer', start: 'tous les carnets',
     exists: 'Un carnet porte déjà ce nom.', bad_name: 'Ce nom ne convient pas.', not_saved: '« {} » n’a pas pu être enregistré.', more: 'plus',
+    update: 'mettre à jour', update_all: 'tout mettre à jour ({})', update_hint: 'Il porte un Kubushka plus ancien. La mise à jour lui donne celui de ce programme ; ses notes restent telles quelles.', updated: '« {} » porte maintenant le dernier Kubushka.', updated_many: 'Mis à jour : {}',
+    new_version: 'Kubushka {} est sorti.', whats_new: 'quoi de neuf', later: 'plus tard', fetching: 'Téléchargement de Kubushka {} …', ready_restart: 'Kubushka {} est là. Il commencera au prochain démarrage.', restart: 'redémarrer maintenant', ready_file: 'Kubushka {} se trouve dans vos téléchargements.', update_failed: 'Kubushka {} n’a pas pu être téléchargé.', again: 'réessayer',
+    new_versions: 'nouvelles versions', look_hint: 'Une fois par jour, le programme demande s’il existe un Kubushka plus récent. Rien sur vous ni sur vos carnets n’est envoyé.', look_on: 'vérifier', look_off: 'ne pas vérifier', look_now: 'vérifier maintenant', version_is: 'Ceci est Kubushka {}.', latest: 'Il n’y en a pas de plus récent.',
   },
   es: {
     name_of: 'Español', rtl: false,
@@ -62,6 +71,9 @@ const WORDS = {
     unsaved: '«{}» no está guardado.', unsaved_many: 'Sin guardar: {}', save: 'guardar', close_anyway: 'cerrar de todos modos', stay: 'quedarse',
     draft_hint: 'Lo que no se guarda queda como borrador en este equipo.', close: 'cerrar', start: 'todos los cuadernos',
     exists: 'Ya hay un cuaderno con ese nombre.', bad_name: 'Ese nombre no sirve.', not_saved: '«{}» no se pudo guardar.', more: 'más',
+    update: 'actualizar', update_all: 'actualizar todos ({})', update_hint: 'Lleva un Kubushka más antiguo. Al actualizarlo recibe el de este programa; sus notas quedan como están.', updated: '«{}» lleva ahora el último Kubushka.', updated_many: 'Actualizados: {}',
+    new_version: 'Ha salido Kubushka {}.', whats_new: 'novedades', later: 'más tarde', fetching: 'Descargando Kubushka {} …', ready_restart: 'Kubushka {} está aquí. Empieza con el próximo inicio.', restart: 'reiniciar ahora', ready_file: 'Kubushka {} está en tus descargas.', update_failed: 'No se pudo descargar Kubushka {}.', again: 'reintentar',
+    new_versions: 'versiones nuevas', look_hint: 'Una vez al día el programa pregunta si hay un Kubushka más reciente. No se envía nada sobre ti ni sobre tus cuadernos.', look_on: 'buscar', look_off: 'no buscar', look_now: 'buscar ahora', version_is: 'Este es Kubushka {}.', latest: 'No hay ninguno más reciente.',
   },
   pt: {
     name_of: 'Português', rtl: false,
@@ -77,6 +89,9 @@ const WORDS = {
     unsaved: '“{}” não está salvo.', unsaved_many: 'Não salvos: {}', save: 'salvar', close_anyway: 'fechar mesmo assim', stay: 'ficar',
     draft_hint: 'O que não foi salvo fica como rascunho neste computador.', close: 'fechar', start: 'todos os cadernos',
     exists: 'Já existe um caderno com esse nome.', bad_name: 'Esse nome não serve.', not_saved: 'Não foi possível salvar “{}”.', more: 'mais',
+    update: 'atualizar', update_all: 'atualizar todos ({})', update_hint: 'Ele leva um Kubushka mais antigo. Atualizar dá a ele o deste programa; as notas ficam como estão.', updated: '“{}” agora leva o Kubushka mais recente.', updated_many: 'Atualizados: {}',
+    new_version: 'Saiu o Kubushka {}.', whats_new: 'novidades', later: 'mais tarde', fetching: 'Baixando o Kubushka {} …', ready_restart: 'O Kubushka {} chegou. Ele começa na próxima vez que o programa for aberto.', restart: 'reiniciar agora', ready_file: 'O Kubushka {} está nos seus downloads.', update_failed: 'Não foi possível baixar o Kubushka {}.', again: 'tentar de novo',
+    new_versions: 'novas versões', look_hint: 'Uma vez por dia o programa pergunta se há um Kubushka mais recente. Nada sobre você ou seus cadernos é enviado.', look_on: 'procurar', look_off: 'não procurar', look_now: 'procurar agora', version_is: 'Este é o Kubushka {}.', latest: 'Não há nenhum mais recente.',
   },
   it: {
     name_of: 'Italiano', rtl: false,
@@ -92,6 +107,9 @@ const WORDS = {
     unsaved: '«{}» non è salvato.', unsaved_many: 'Non salvati: {}', save: 'salva', close_anyway: 'chiudi comunque', stay: 'resta',
     draft_hint: 'Ciò che non è salvato resta come bozza su questo computer.', close: 'chiudi', start: 'tutti i quaderni',
     exists: 'Esiste già un quaderno con questo nome.', bad_name: 'Questo nome non va bene.', not_saved: 'Non è stato possibile salvare «{}».', more: 'altro',
+    update: 'aggiorna', update_all: 'aggiorna tutti ({})', update_hint: 'Porta un Kubushka più vecchio. Aggiornandolo riceve quello di questo programma; le sue note restano come sono.', updated: '«{}» porta ora l’ultimo Kubushka.', updated_many: 'Aggiornati: {}',
+    new_version: 'È uscito Kubushka {}.', whats_new: 'novità', later: 'più tardi', fetching: 'Scarico Kubushka {} …', ready_restart: 'Kubushka {} è qui. Comincia al prossimo avvio.', restart: 'riavvia ora', ready_file: 'Kubushka {} è nei tuoi download.', update_failed: 'Non è stato possibile scaricare Kubushka {}.', again: 'riprova',
+    new_versions: 'nuove versioni', look_hint: 'Una volta al giorno il programma chiede se c’è un Kubushka più recente. Non viene inviato nulla su di te o sui tuoi quaderni.', look_on: 'controlla', look_off: 'non controllare', look_now: 'controlla ora', version_is: 'Questo è Kubushka {}.', latest: 'Non ce n’è uno più recente.',
   },
   ru: {
     name_of: 'Русский', rtl: false,
@@ -107,6 +125,9 @@ const WORDS = {
     unsaved: '«{}» не сохранён.', unsaved_many: 'Не сохранено: {}', save: 'сохранить', close_anyway: 'всё равно закрыть', stay: 'остаться',
     draft_hint: 'Несохранённое остаётся черновиком на этом компьютере.', close: 'закрыть', start: 'все блокноты',
     exists: 'Блокнот с таким именем уже есть.', bad_name: 'Такое имя не подходит.', not_saved: 'Не удалось сохранить «{}».', more: 'ещё',
+    update: 'обновить', update_all: 'обновить все ({})', update_hint: 'В нём более старая Kubushka. Обновление даёт ему ту, что в этой программе; заметки остаются как есть.', updated: '«{}» теперь с последней Kubushka.', updated_many: 'Обновлены: {}',
+    new_version: 'Вышла Kubushka {}.', whats_new: 'что нового', later: 'позже', fetching: 'Загружается Kubushka {} …', ready_restart: 'Kubushka {} здесь. Она начнёт работать со следующего запуска.', restart: 'перезапустить сейчас', ready_file: 'Kubushka {} лежит в загрузках.', update_failed: 'Не удалось загрузить Kubushka {}.', again: 'ещё раз',
+    new_versions: 'новые версии', look_hint: 'Раз в день программа спрашивает, нет ли более новой Kubushka. Ничего о вас и ваших блокнотах не отправляется.', look_on: 'проверять', look_off: 'не проверять', look_now: 'проверить сейчас', version_is: 'Это Kubushka {}.', latest: 'Более новой нет.',
   },
   ar: {
     name_of: 'العربية', rtl: true,
@@ -122,6 +143,9 @@ const WORDS = {
     unsaved: '«{}» غير محفوظ.', unsaved_many: 'غير محفوظ: {}', save: 'حفظ', close_anyway: 'إغلاق على أي حال', stay: 'بقاء',
     draft_hint: 'ما لم يُحفظ يبقى مسودة على هذا الحاسوب.', close: 'إغلاق', start: 'كل الدفاتر',
     exists: 'يوجد دفتر بهذا الاسم.', bad_name: 'هذا الاسم لا يصلح.', not_saved: 'تعذّر حفظ «{}».', more: 'المزيد',
+    update: 'تحديث', update_all: 'تحديث الكل ({})', update_hint: 'يحمل كوبوشكا أقدم. التحديث يعطيه كوبوشكا هذا البرنامج، وتبقى ملاحظاته كما هي.', updated: '«{}» يحمل الآن أحدث كوبوشكا.', updated_many: 'تم تحديث: {}',
+    new_version: 'صدر كوبوشكا {}.', whats_new: 'ما الجديد', later: 'لاحقًا', fetching: 'جارٍ تنزيل كوبوشكا {} …', ready_restart: 'كوبوشكا {} هنا. يبدأ مع التشغيل القادم.', restart: 'إعادة التشغيل الآن', ready_file: 'كوبوشكا {} موجود في تنزيلاتك.', update_failed: 'تعذّر تنزيل كوبوشكا {}.', again: 'محاولة أخرى',
+    new_versions: 'الإصدارات الجديدة', look_hint: 'مرة في اليوم يسأل البرنامج إن كان هناك كوبوشكا أحدث. لا يُرسَل شيء عنك أو عن دفاترك.', look_on: 'البحث عنها', look_off: 'عدم البحث', look_now: 'البحث الآن', version_is: 'هذا كوبوشكا {}.', latest: 'لا يوجد إصدار أحدث.',
   },
   fa: {
     name_of: 'فارسی', rtl: true,
@@ -137,6 +161,9 @@ const WORDS = {
     unsaved: '«{}» ذخیره نشده است.', unsaved_many: 'ذخیره‌نشده: {}', save: 'ذخیره', close_anyway: 'به هر حال بسته شود', stay: 'ماندن',
     draft_hint: 'آنچه ذخیره نشده به صورت پیش‌نویس روی این رایانه می‌ماند.', close: 'بستن', start: 'همهٔ دفترها',
     exists: 'دفتری با این نام هست.', bad_name: 'این نام شدنی نیست.', not_saved: '«{}» ذخیره نشد.', more: 'بیشتر',
+    update: 'به‌روزرسانی', update_all: 'به‌روزرسانی همه ({})', update_hint: 'کوبوشکای قدیمی‌تری در خود دارد. به‌روزرسانی، کوبوشکای این برنامه را به آن می‌دهد؛ یادداشت‌هایش همان‌طور می‌مانند.', updated: '«{}» اکنون تازه‌ترین کوبوشکا را دارد.', updated_many: 'به‌روز شدند: {}',
+    new_version: 'کوبوشکا {} منتشر شد.', whats_new: 'چه چیزی تازه است', later: 'بعداً', fetching: 'در حال دریافت کوبوشکا {} …', ready_restart: 'کوبوشکا {} اینجاست. با اجرای بعدی آغاز می‌شود.', restart: 'اکنون دوباره اجرا شود', ready_file: 'کوبوشکا {} در بارگیری‌های شماست.', update_failed: 'دریافت کوبوشکا {} ممکن نشد.', again: 'دوباره',
+    new_versions: 'نسخه‌های تازه', look_hint: 'برنامه روزی یک بار می‌پرسد که آیا کوبوشکای تازه‌تری هست. چیزی دربارهٔ شما یا دفترهایتان فرستاده نمی‌شود.', look_on: 'بررسی شود', look_off: 'بررسی نشود', look_now: 'اکنون بررسی شود', version_is: 'این کوبوشکا {} است.', latest: 'نسخهٔ تازه‌تری نیست.',
   },
   he: {
     name_of: 'עברית', rtl: true,
@@ -152,6 +179,9 @@ const WORDS = {
     unsaved: '״{}״ לא נשמרה.', unsaved_many: 'לא נשמרו: {}', save: 'שמירה', close_anyway: 'לסגור בכל זאת', stay: 'להישאר',
     draft_hint: 'מה שלא נשמר נשאר כטיוטה במחשב הזה.', close: 'סגירה', start: 'כל המחברות',
     exists: 'כבר יש מחברת בשם הזה.', bad_name: 'השם הזה לא מתאים.', not_saved: 'לא ניתן היה לשמור את ״{}״.', more: 'עוד',
+    update: 'עדכון', update_all: 'עדכון הכול ({})', update_hint: 'יש בה Kubushka ישן יותר. העדכון נותן לה את זה של התוכנה הזאת; ההערות נשארות כמות שהן.', updated: '״{}״ נושאת עכשיו את ה־Kubushka העדכני.', updated_many: 'עודכנו: {}',
+    new_version: 'Kubushka {} יצא.', whats_new: 'מה חדש', later: 'אחר כך', fetching: 'מוריד את Kubushka {} …', ready_restart: 'Kubushka {} כאן. הוא יתחיל בהפעלה הבאה.', restart: 'להפעיל מחדש עכשיו', ready_file: 'Kubushka {} נמצא בהורדות שלך.', update_failed: 'לא ניתן היה להוריד את Kubushka {}.', again: 'לנסות שוב',
+    new_versions: 'גרסאות חדשות', look_hint: 'פעם ביום התוכנה שואלת אם יש Kubushka חדש יותר. שום דבר עליך או על המחברות שלך לא נשלח.', look_on: 'לבדוק', look_off: 'לא לבדוק', look_now: 'לבדוק עכשיו', version_is: 'זהו Kubushka {}.', latest: 'אין גרסה חדשה יותר.',
   },
   hi: {
     name_of: 'हिन्दी', rtl: false,
@@ -167,6 +197,9 @@ const WORDS = {
     unsaved: '“{}” सहेजी नहीं गई।', unsaved_many: 'सहेजा नहीं गया: {}', save: 'सहेजें', close_anyway: 'फिर भी बंद करें', stay: 'रुकें',
     draft_hint: 'जो सहेजा नहीं गया, वह इस कंप्यूटर पर मसौदे के रूप में रहता है।', close: 'बंद करें', start: 'सभी नोटबुकें',
     exists: 'इस नाम की नोटबुक पहले से है।', bad_name: 'यह नाम नहीं चलेगा।', not_saved: '“{}” सहेजी नहीं जा सकी।', more: 'और',
+    update: 'अपडेट करें', update_all: 'सब अपडेट करें ({})', update_hint: 'इसमें पुराना Kubushka है। अपडेट करने पर इसे इस प्रोग्राम वाला मिलता है; इसके नोट जैसे हैं वैसे रहते हैं।', updated: '“{}” में अब नवीनतम Kubushka है।', updated_many: 'अपडेट हुए: {}',
+    new_version: 'Kubushka {} आ गया है।', whats_new: 'नया क्या है', later: 'बाद में', fetching: 'Kubushka {} लाया जा रहा है …', ready_restart: 'Kubushka {} आ गया। अगली बार खोलने पर यही चलेगा।', restart: 'अभी फिर से शुरू करें', ready_file: 'Kubushka {} आपके डाउनलोड में रखा है।', update_failed: 'Kubushka {} लाया नहीं जा सका।', again: 'फिर कोशिश करें',
+    new_versions: 'नए संस्करण', look_hint: 'दिन में एक बार प्रोग्राम पूछता है कि कोई नया Kubushka है या नहीं। आपके या आपकी नोटबुकों के बारे में कुछ नहीं भेजा जाता।', look_on: 'देखते रहें', look_off: 'न देखें', look_now: 'अभी देखें', version_is: 'यह Kubushka {} है।', latest: 'इससे नया कोई नहीं है।',
   },
   zh: {
     name_of: '中文', rtl: false,
@@ -182,6 +215,9 @@ const WORDS = {
     unsaved: '“{}”尚未保存。', unsaved_many: '未保存：{}', save: '保存', close_anyway: '仍然关闭', stay: '留下',
     draft_hint: '未保存的内容会作为草稿留在这台电脑上。', close: '关闭', start: '所有笔记本',
     exists: '已经有一本同名的笔记本。', bad_name: '这个名称不行。', not_saved: '“{}”未能保存。', more: '更多',
+    update: '更新', update_all: '全部更新（{}）', update_hint: '它带着较旧的 Kubushka。更新后换成本程序的版本，笔记保持原样。', updated: '“{}”现在带着最新的 Kubushka。', updated_many: '已更新：{}',
+    new_version: 'Kubushka {} 已发布。', whats_new: '更新内容', later: '以后再说', fetching: '正在下载 Kubushka {} …', ready_restart: 'Kubushka {} 已就绪，下次启动时生效。', restart: '立即重启', ready_file: 'Kubushka {} 已放在“下载”文件夹里。', update_failed: '无法下载 Kubushka {}。', again: '重试',
+    new_versions: '新版本', look_hint: '程序每天询问一次是否有更新的 Kubushka。不会发送任何关于你或你的笔记本的信息。', look_on: '检查', look_off: '不检查', look_now: '现在检查', version_is: '这是 Kubushka {}。', latest: '没有更新的版本。',
   },
   ja: {
     name_of: '日本語', rtl: false,
@@ -197,6 +233,9 @@ const WORDS = {
     unsaved: '「{}」は保存されていません。', unsaved_many: '未保存：{}', save: '保存', close_anyway: 'そのまま閉じる', stay: '戻る',
     draft_hint: '保存していない内容は、このコンピュータに下書きとして残ります。', close: '閉じる', start: 'すべてのノートブック',
     exists: '同じ名前のノートブックがすでにあります。', bad_name: 'その名前は使えません。', not_saved: '「{}」を保存できませんでした。', more: 'その他',
+    update: '更新', update_all: 'すべて更新（{}）', update_hint: '古い Kubushka が入っています。更新するとこのプログラムのものに替わり、ノートはそのまま残ります。', updated: '「{}」は最新の Kubushka になりました。', updated_many: '更新しました：{}',
+    new_version: 'Kubushka {} が出ました。', whats_new: '新しい点', later: 'あとで', fetching: 'Kubushka {} を取得中 …', ready_restart: 'Kubushka {} の用意ができました。次の起動から使われます。', restart: '今すぐ再起動', ready_file: 'Kubushka {} はダウンロードフォルダにあります。', update_failed: 'Kubushka {} を取得できませんでした。', again: 'もう一度',
+    new_versions: '新しいバージョン', look_hint: '一日に一度、より新しい Kubushka があるかを問い合わせます。あなたやノートブックについては何も送りません。', look_on: '確認する', look_off: '確認しない', look_now: '今すぐ確認', version_is: 'これは Kubushka {} です。', latest: 'これより新しいものはありません。',
   },
   ko: {
     name_of: '한국어', rtl: false,
@@ -212,6 +251,9 @@ const WORDS = {
     unsaved: '“{}”이(가) 저장되지 않았습니다.', unsaved_many: '저장되지 않음: {}', save: '저장', close_anyway: '그래도 닫기', stay: '머무르기',
     draft_hint: '저장하지 않은 내용은 이 컴퓨터에 초안으로 남습니다.', close: '닫기', start: '모든 노트북',
     exists: '같은 이름의 노트북이 이미 있습니다.', bad_name: '쓸 수 없는 이름입니다.', not_saved: '“{}”을(를) 저장하지 못했습니다.', more: '더 보기',
+    update: '업데이트', update_all: '모두 업데이트 ({})', update_hint: '이전 Kubushka가 들어 있습니다. 업데이트하면 이 프로그램의 것으로 바뀌고, 노트는 그대로 남습니다.', updated: '“{}”에 이제 최신 Kubushka가 들어 있습니다.', updated_many: '업데이트됨: {}',
+    new_version: 'Kubushka {} 버전이 나왔습니다.', whats_new: '새로운 점', later: '나중에', fetching: 'Kubushka {} 버전을 받는 중 …', ready_restart: 'Kubushka {} 버전이 준비되었습니다. 다음에 시작할 때부터 쓰입니다.', restart: '지금 다시 시작', ready_file: 'Kubushka {} 버전이 다운로드 폴더에 있습니다.', update_failed: 'Kubushka {} 버전을 받지 못했습니다.', again: '다시 시도',
+    new_versions: '새 버전', look_hint: '하루에 한 번, 더 새로운 Kubushka가 있는지 묻습니다. 사용자나 노트북에 관한 것은 아무것도 보내지 않습니다.', look_on: '확인하기', look_off: '확인하지 않기', look_now: '지금 확인', version_is: '이것은 Kubushka {}입니다.', latest: '더 새로운 것은 없습니다.',
   },
 };
 const CODES = Object.keys(WORDS);

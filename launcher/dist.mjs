@@ -8,11 +8,15 @@
 // wine), the program for a Mac as zip files (a disk image is made on a Mac
 // only), and an AppImage.
 //
+// Beside them it writes dist/SHA256SUMS: publish it with the installers - a
+// launcher that updates itself checks what it fetched against it.
+//
 // Nothing is signed. Windows and macOS warn before they start a program that
 // nobody vouches for; see the README for what that means and how to sign.
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,4 +42,13 @@ for (const os of wish) {
   if (r.status !== 0) { failed++; console.error(`(${os}: not made)`); }
 }
 rmSync(stage, { recursive: true, force: true });
+
+// What a release is made of, and the sum of each file: a launcher that fetches a later
+// one of itself (update.js) uses nothing whose sum is not the one that is named here.
+const out = join(here, 'dist');
+const made = existsSync(out) ? readdirSync(out).filter((n) => /^Kubushka-.*\.(exe|AppImage|zip|dmg)$/.test(n)).sort() : [];
+if (made.length) {
+  writeFileSync(join(out, 'SHA256SUMS'), made.map((n) => createHash('sha256').update(readFileSync(join(out, n))).digest('hex') + '  ' + n + '\n').join(''));
+  console.log(`\nSHA256SUMS: ${made.length} files`);
+}
 process.exit(failed ? 1 : 0);
