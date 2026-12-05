@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubushka: a notebook on a die</title>
+<meta name="description" content="A notebook on a die, and a quine: zoomable, turnable sheets of notes, links and ink in one self-contained HTML file that carries its own program and source.">
+<meta property="og:title" content="Kubushka: a notebook on a die">
+<meta property="og:description" content="Notes, links and ink on the six sides of dice within dice. One HTML file that carries its program, its source and your notes.">
+<meta property="og:image" content="https://kubushka.github.io/Kubushka/assets/notebook.png">
+<meta property="og:type" content="website">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 320'%3E%3Cg fill='none' stroke='%231d2545' stroke-width='9' stroke-linejoin='round'%3E%3Cpath d='M160 34 272 92 272 222 160 286 48 222 48 92Z' fill='%23f1e9d6'/%3E%3Cpath d='M48 92 160 152 272 92M160 152V286'/%3E%3C/g%3E%3Cg fill='%231d2545'%3E%3Cellipse cx='160' cy='92' rx='24' ry='12.5'/%3E%3Cellipse cx='104' cy='189' rx='10.5' ry='20'/%3E%3Cellipse cx='216' cy='189' rx='10.5' ry='20'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --ink: 24, 32, 62;
+  --desk: #ebe5d3;
+  --sheet: #f5edda;
+  --field: #f9f3e3;
+  --red: 196, 52, 43;
+  --blue: 38, 92, 196;
+  --green: 36, 128, 70;
+  --orange: 226, 128, 18;
+  --mark: 255, 205, 60;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, P052, "URW Palladio L", "Book Antiqua", C059, "Liberation Serif", Georgia, serif;
+  --mono: "iA Writer Mono S", "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: 241, 230, 205;
+    --desk: #24272f;
+    --sheet: #2c3039;
+    --field: #1c1f26;
+    --red: 240, 110, 96;
+    --blue: 118, 166, 255;
+    --green: 98, 198, 130;
+    --orange: 244, 162, 70;
+    --mark: 150, 112, 20;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--desk); color: rgb(var(--ink)); font: 19px/1.55 var(--serif); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: inherit; text-decoration-color: rgba(var(--ink), .45); text-underline-offset: 3px; }
+a:hover { text-decoration-color: rgb(var(--ink)); }
+code, pre, kbd { font-family: var(--mono); font-size: .82em; }
+code { background: rgba(var(--ink), .07); padding: .08em .35em; border-radius: 5px; white-space: nowrap; }
+pre code, pre { white-space: pre; }
+kbd { display: inline-block; padding: 0 .45em; border: 1px solid rgba(var(--ink), .45); border-bottom-width: 2.5px; border-radius: 6px; background: var(--field); line-height: 1.5; white-space: nowrap; }
+h1, h2, h3 { font-weight: 700; line-height: 1.12; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: clamp(1.9rem, 4.2vw, 3rem); }
+h3 { font-size: 1.3rem; }
+p { margin: .7em 0; }
+.wrap { width: min(1120px, 100% - 44px); margin-inline: auto; }
+.lead { font-size: 1.18em; max-width: 34em; }
+.small { font-size: .84em; color: rgba(var(--ink), .7); }
+.eyebrow { font: italic 1.02rem var(--serif); color: rgba(var(--ink), .62); margin: 0 0 .5em; display: flex; align-items: center; gap: .6em; }
+.eyebrow i { font-style: normal; display: inline-grid; grid-template-columns: repeat(3, 5px); gap: 3px; }
+.eyebrow i b { width: 5px; height: 5px; border-radius: 50%; background: rgba(var(--ink), .6); }
+.eyebrow i b.o { visibility: hidden; }
+
+/* the rounded buttons of the notebook's tool bar */
+.chip { display: inline-flex; align-items: center; gap: .45em; padding: .34em .95em .4em; border: 1.3px solid rgba(var(--ink), .55); border-radius: 11px; background: var(--field); color: inherit; font: inherit; font-size: .95em; text-decoration: none; cursor: pointer; transition: transform .12s, background .15s, color .15s; -webkit-tap-highlight-color: transparent; }
+.chip:hover { transform: translateY(-1px); }
+.chip:active { transform: translateY(1px); }
+.chip.on { background: rgb(var(--ink)); color: var(--sheet); border-color: rgb(var(--ink)); }
+.chip.big { font-size: 1.08em; padding: .5em 1.2em .56em; border-radius: 13px; }
+.chip small { font: .72em var(--mono); opacity: .65; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------------------------------------------------------------- top */
+header.top { position: relative; min-height: min(100vh, 900px); display: grid; align-items: center; padding: 34px 0 56px; }
+.top .wrap { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); gap: 28px; align-items: center; }
+.top h1 { font-size: clamp(3.4rem, 9vw, 6.6rem); letter-spacing: -.03em; }
+.top .tag { font: italic clamp(1.25rem, 2.6vw, 1.75rem)/1.3 var(--serif); margin: .25em 0 .9em; color: rgba(var(--ink), .78); }
+.top .chips { margin-top: 1.5em; }
+.top .name { margin-top: 1.6em; }
+nav.bar { position: absolute; inset: 18px 0 auto; z-index: 3; }
+nav.bar .wrap { display: flex; align-items: center; gap: 18px; grid-template-columns: none; }
+nav.bar .mark { display: flex; align-items: center; gap: 9px; font-weight: 700; text-decoration: none; margin-inline-end: auto; }
+nav.bar .mark svg { width: 30px; height: 30px; }
+nav.bar a { font-size: .92em; text-decoration: none; }
+nav.bar a:not(.mark):hover { text-decoration: underline; }
+
+/* the die */
+.stage { position: relative; height: clamp(360px, 62vmin, 620px); display: grid; place-items: center; perspective: 2600px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.stage.held { cursor: grabbing; }
+.tilt { transform-style: preserve-3d; transform: rotateX(-22deg) rotateY(-31deg); }
+.cube { position: relative; width: var(--a); height: var(--a); transform-style: preserve-3d; }
+.face { position: absolute; inset: 0; background: var(--sheet); border: 2px solid rgb(var(--ink)); transform-style: preserve-3d; backface-visibility: hidden; display: grid; place-items: center; }
+.face.f1 { transform: translateZ(calc(var(--a) / 2)); }
+.face.f6 { transform: rotateY(180deg) translateZ(calc(var(--a) / 2)); }
+.face.f2 { transform: rotateY(90deg) translateZ(calc(var(--a) / 2)); }
+.face.f5 { transform: rotateY(-90deg) translateZ(calc(var(--a) / 2)); }
+.face.f3 { transform: rotateX(90deg) translateZ(calc(var(--a) / 2)); }
+.face.f4 { transform: rotateX(-90deg) translateZ(calc(var(--a) / 2)); }
+.face > .cube { transform: translateZ(calc(var(--a) / 2)); }
+.cube.l1 .face { border-width: 1.5px; }
+.cube.l2 .face { border-width: 1px; }
+.face .pips { position: absolute; top: 7%; left: 7%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18%; width: 11%; aspect-ratio: 1; }
+.face .pips b { border-radius: 50%; background: rgb(var(--ink)); aspect-ratio: 1; }
+.face .pips b.o { visibility: hidden; }
+.face .word { position: absolute; top: 5.5%; left: 24%; font: 700 calc(var(--a) * .09)/1 var(--serif); }
+.face .lines { position: absolute; inset: 24% 9% 8% 9%; pointer-events: none; }
+.face .lines s { position: absolute; height: 2.6%; min-height: 2px; border-radius: 2px; background: rgba(var(--ink), .32); }
+.face .lines s.h { background: rgba(var(--ink), .8); height: 4.4%; }
+.face .lines s.u { background: rgba(var(--blue), .75); }
+.stage .hint { position: absolute; bottom: 0; inset-inline: 0; text-align: center; font: italic .88rem var(--serif); color: rgba(var(--ink), .55); pointer-events: none; }
+
+/* ---------------------------------------------------------------- bands */
+section.band { padding: clamp(64px, 10vw, 128px) 0; position: relative; }
+section.band.paper { background: var(--sheet); border-block: 1.3px solid rgba(var(--ink), .22); }
+.two { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(26px, 5vw, 70px); align-items: center; }
+.two.flip > :first-child { order: 2; }
+.figure { position: relative; background: var(--sheet); border: 1.6px solid rgb(var(--ink)); border-radius: 4px; box-shadow: 7px 8px 0 rgba(var(--ink), .1); }
+.band.paper .figure { background: var(--desk); }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: .45em 1em; margin: 1.2em 0 0; font-size: .92em; align-items: baseline; }
+.keys dt { white-space: nowrap; }
+.keys dd { margin: 0; color: rgba(var(--ink), .82); }
+
+/* counts */
+.counts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; border-block: 1.3px solid rgba(var(--ink), .3); }
+.counts div { padding: 26px 10px; text-align: center; border-inline-start: 1.3px solid rgba(var(--ink), .18); }
+.counts div:first-child { border: 0; }
+.counts b { display: block; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1; font-variant-numeric: lining-nums; }
+.counts span { font: italic .92rem var(--serif); color: rgba(var(--ink), .7); }
+
+/* zoom */
+#zoom { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 3px; }
+.figure .ctl { position: absolute; inset: auto 10px 10px auto; display: flex; gap: 6px; }
+.figure .ctl .chip { font-size: .8em; padding: .2em .7em .26em; }
+
+/* threads */
+.desk { position: relative; aspect-ratio: 16 / 11; }
+.desk svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.desk path { fill: none; stroke: rgba(var(--ink), .5); stroke-width: 1.3; stroke-linecap: round; transition: stroke .2s, stroke-width .2s; }
+.desk circle { fill: var(--sheet); stroke: rgba(var(--ink), .6); stroke-width: 1.2; }
+.desk path.hot { stroke: rgb(var(--ink)); stroke-width: 2.1; }
+.note { position: absolute; font-size: clamp(.62rem, 1.35vw, .9rem); line-height: 1.38; transition: background .25s, box-shadow .25s; border-radius: 4px; padding: .3em .5em; }
+.note h4 { margin: 0 0 .12em; font-size: 1.45em; line-height: 1.15; }
+.note p { margin: 0; }
+.note a { cursor: pointer; text-decoration: underline; text-decoration-color: rgba(var(--ink), .5); }
+.note.hot { background: rgba(var(--mark), .32); box-shadow: 0 0 0 3px rgba(var(--mark), .32); }
+.note .back { position: absolute; top: -.4em; inset-inline-end: -.4em; transform: translateY(-100%); display: none; gap: 4px; font-size: .82em; white-space: nowrap; }
+.note.hot .back { display: flex; }
+.note .back span { padding: .08em .6em .14em; border: 1px solid rgba(var(--ink), .5); border-radius: 8px; background: var(--field); }
+.note .back span:first-child { background: rgb(var(--ink)); color: var(--sheet); font-style: italic; }
+
+/* a note that is written in */
+.writing { padding: clamp(18px, 3vw, 30px); min-height: 14.5em; font-size: clamp(.95rem, 1.7vw, 1.12rem); }
+.writing h4 { margin: 0 0 .3em; font-size: 1.5em; }
+.writing .text { position: relative; white-space: pre-wrap; min-height: 3.2em; }
+.writing .dim { color: rgba(var(--ink), .38); }
+.writing .lk { text-decoration: underline; text-decoration-color: rgba(var(--ink), .5); text-underline-offset: 3px; }
+.caret { display: inline-block; width: 1.5px; height: 1.15em; background: rgb(var(--ink)); vertical-align: text-bottom; margin-inline: 0 -1.5px; animation: blink 1.06s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.offer { position: absolute; display: grid; gap: 4px; justify-items: start; z-index: 2; }
+.offer .chip { font-size: .8em; padding: .14em .75em .2em; box-shadow: 2px 3px 0 rgba(var(--ink), .08); cursor: default; }
+.frame { margin: .5em 0 0; padding: .1em 0 .1em .85em; border-inline-start: 2px solid rgba(var(--ink), .45); }
+.frame h5 { margin: 0; font-size: 1.25em; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.pair .figure { min-height: 0; }
+
+/* ink */
+#ink { display: block; width: 100%; aspect-ratio: 16 / 10; touch-action: none; cursor: crosshair; border-radius: 3px; }
+.pens { position: absolute; inset: 10px auto auto 10px; display: flex; gap: 6px; }
+.pens button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--sheet); outline: 1.3px solid rgba(var(--ink), .5); cursor: pointer; padding: 0; }
+.pens button.on { outline: 2.4px solid rgb(var(--ink)); }
+
+/* the file */
+.file { padding: 0; overflow: hidden; font-size: .95em; }
+.file .tab { display: flex; align-items: center; gap: .6em; padding: .55em 1em; border-bottom: 1.3px solid rgba(var(--ink), .35); font: .8em var(--mono); }
+.file .part { display: grid; grid-template-columns: 2.2em 1fr auto; gap: .2em .8em; padding: .8em 1em; border-bottom: 1.3px dashed rgba(var(--ink), .3); align-items: baseline; }
+.file .part:last-of-type { border-bottom: 0; }
+.file .part b { font-size: 1.1em; }
+.file .part span { grid-column: 2; font-size: .9em; color: rgba(var(--ink), .75); }
+.file .part em { font: normal .78em var(--mono); color: rgba(var(--ink), .6); grid-row: 1; grid-column: 3; }
+.file .part i { font-style: italic; font-size: 1.15em; grid-row: 1 / 3; color: rgba(var(--ink), .55); }
+.loop { display: flex; align-items: center; gap: .8em; padding: .7em 1em; background: rgba(var(--ink), .06); font-style: italic; font-size: .92em; }
+.loop svg { width: 34px; height: 34px; flex: none; }
+.seen .loop svg { animation: turn 5s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+pre { margin: 1.1em 0 0; padding: .9em 1.1em; background: rgba(var(--ink), .07); border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+pre i { color: rgba(var(--ink), .5); font-style: normal; }
+
+/* the notebook, alive */
+.window { padding: 0; overflow: hidden; }
+.window .strip { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1.3px solid rgba(var(--ink), .4); font-size: .82em; background: var(--desk); }
+.window .strip b { font-weight: 700; }
+.window .strip a { margin-inline-start: auto; }
+.window .strip a + a { margin-inline-start: 0; }
+.window .room { position: relative; aspect-ratio: 16 / 10; min-height: 420px; background: var(--sheet); }
+.window iframe, .window img.still { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+.window img.still { object-fit: cover; object-position: top center; filter: saturate(.9); opacity: .55; }
+.window .ask { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: .7em; text-align: center; padding: 20px; background: radial-gradient(closest-side, var(--sheet) 30%, transparent 100%); }
+.langs { margin-top: 18px; justify-content: center; }
+.langs .chip { font-size: .86em; padding: .2em .8em .26em; }
+
+/* pictures */
+.shots { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; align-items: start; }
+.shots figure { margin: 0; }
+.shots img { display: block; width: 100%; height: auto; border: 1.6px solid rgb(var(--ink)); border-radius: 4px; box-shadow: 6px 7px 0 rgba(var(--ink), .1); background: var(--sheet); }
+.shots figcaption { font: italic .86rem var(--serif); color: rgba(var(--ink), .7); margin-top: .7em; }
+.shots .w7 { grid-column: span 7; } .shots .w5 { grid-column: span 5; } .shots .w6 { grid-column: span 6; } .shots .w4 { grid-column: span 4; } .shots .w3 { grid-column: span 3; } .shots .w9 { grid-column: span 9; }
+
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 2em; }
+.card { padding: 1.1em 1.25em 1.2em; border: 1.3px solid rgba(var(--ink), .4); border-radius: 12px; background: var(--field); }
+.card h3 { margin-bottom: .35em; }
+.card p { margin: 0; font-size: .93em; color: rgba(var(--ink), .85); }
+.card code { font-size: .78em; }
+
+footer { padding: 46px 0 60px; font-size: .9em; color: rgba(var(--ink), .7); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; }
+footer .motto { margin-inline-end: auto; font-style: italic; }
+
+/* what comes into view comes in softly */
+.rise { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s ease; }
+.seen .rise, .rise.seen { opacity: 1; transform: none; }
+
+@media (max-width: 860px) {
+  body { font-size: 17.5px; }
+  .top .wrap, .two { grid-template-columns: 1fr; }
+  .two.flip > :first-child { order: 0; }
+  header.top { padding-top: 76px; min-height: 0; }
+  nav.bar a:not(.mark):not(.keep) { display: none; }
+  .counts { grid-template-columns: repeat(2, 1fr); }
+  .counts div { border-inline-start: 0; border-top: 1.3px solid rgba(var(--ink), .18); }
+  .counts div:last-child { grid-column: span 2; }
+  .cards { grid-template-columns: 1fr; }
+  .pair { grid-template-columns: 1fr; }
+  .shots > figure { grid-column: span 12 !important; }
+  .shots > figure.w3 { grid-column: 3 / span 8 !important; }
+  .window .room { aspect-ratio: 3 / 4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .rise { opacity: 1; transform: none; transition: none; }
+  .seen .loop svg, .caret { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <nav class="bar"><div class="wrap">
+    <a class="mark" href="#top" aria-label="Kubushka">
+      <svg viewBox="0 0 320 320" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round"><path d="M160 34 272 92 272 222 160 286 48 222 48 92Z" fill="var(--sheet)"/><path d="M48 92 160 152 272 92M160 152V286"/></g><g fill="currentColor"><ellipse cx="160" cy="92" rx="24" ry="12.5"/><ellipse cx="104" cy="189" rx="10.5" ry="20"/><ellipse cx="216" cy="189" rx="10.5" ry="20"/></g></svg>
+      Kubushka</a>
+    <a href="#mechanics">Mechanics</a>
+    <a href="#try">Try it</a>
+    <a href="#launcher">Launcher</a>
+    <a href="#get">Get it</a>
+    <a class="keep" href="https://github.com/Kubushka/Kubushka">GitHub</a>
+  </div></nav>
+  <div class="wrap" id="top">
+    <div>
+      <h1>Kubushka</h1>
+      <p class="tag">A notebook on a die — and a quine.</p>
+      <p class="lead">Every side of the die is a sheet of paper. Click anywhere and write, draw on it, link one note to another. In the middle of every sheet lies a smaller die, with six sheets of its own.</p>
+      <p class="lead">All of it — the notes, the program, the program's source — is <b>one HTML file</b> that saves itself.</p>
+      <div class="chips">
+        <a class="chip big on" href="#try">Open the notebook</a>
+        <a class="chip big" href="kubushka.html" download="kubushka.html">Download <small>kubushka.html</small></a>
+        <a class="chip big" href="https://github.com/Kubushka/Kubushka">Source</a>
+      </div>
+      <p class="small name"><i>Kub</i>, a cube — that holds cubes the way a <i>matryoshka</i> holds dolls.</p>
+    </div>
+    <div class="stage" id="stage" role="img" aria-label="A die whose six sides are sheets of paper; on every sheet lies a smaller die. Drag to turn it.">
+      <div class="tilt"><div class="cube l0" id="die"></div></div>
+      <p class="hint">drag to turn the die</p>
+    </div>
+  </div>
+</header>
+
+<div class="wrap"><div class="counts rise" data-see>
+  <div><b>1</b><span>file, and nothing beside it</span></div>
+  <div><b>0</b><span>dependencies</span></div>
+  <div><b>6</b><span>sheets to a die</span></div>
+  <div><b>∞</b><span>dice within dice</span></div>
+  <div><b>14</b><span>languages</span></div>
+</div></div>
+
+<main id="mechanics">
+
+<section class="band"><div class="wrap two" data-see>
+  <div class="rise">
+    <p class="eyebrow"><i><b class="o"></b><b class="o"></b><b class="o"></b><b class="o"></b><b></b><b class="o"></b><b class="o"></b><b class="o"></b><b class="o"></b></i> one</p>
+    <h2>Dice within dice</h2>
+    <p class="lead">A sheet always fills the window. It never scrolls and is never upside down. When it is full, you do not get a longer page — you go <em>into</em> it.</p>
+    <p>The small die in the middle of a sheet has six sheets of its own, each with a die in its middle. And the die you are on lies on a sheet of a larger one. A project gets a die; its parts get the dice on its sheets.</p>
+    <dl class="keys">
+      <dt><kbd>Ctrl</kbd> + drag</dt><dd>turn the die, squarely, to the sheet next door</dd>
+      <dt><kbd>Ctrl</kbd> + wheel</dt><dd>into the die in the middle — or out, to the one this die lies on</dd>
+      <dt><kbd>Alt</kbd> + wheel</dt><dd>a magnifying glass for small print</dd>
+      <dt>two fingers</dt><dd>turn; a pinch goes in and out</dd>
+    </dl>
+  </div>
+  <div class="figure rise">
+    <canvas id="zoom" aria-label="An endless zoom: each sheet has a smaller sheet in its middle"></canvas>
+    <div class="ctl"><button class="chip on" id="zin">into the die</button><button class="chip" id="zout">out again</button></div>
+  </div>
+</div></section>
+
+<section class="band paper"><div class="wrap two flip" data-see>
+  <div class="rise">
+    <p class="eyebrow"><i><b></b><b class="o"></b><b class="o"></b><b class="o"></b><b class="o"></b><b class="o"></b><b class="o"></b><b class="o"></b><b></b></i> two</p>
+    <h2>Every link is a thread</h2>
+    <p class="lead">Write <code>[[Name]]</code> and the words lead to the note of that name. If there is none yet, following the link begins it.</p>
+    <p>A link is also drawn: a thread from the word to its note, to click and travel along. Put the caret into a note, and the notes that link <em>to</em> it are listed at its corner. Rename a heading, and every link to it follows.</p>
+    <p class="small">Point at a link in the picture. Click it to go there.</p>
+  </div>
+  <div class="figure rise"><div class="desk" id="desk">
+    <svg aria-hidden="true"></svg>
+    <div class="note" data-name="Kubushka" style="left:6%;top:7%;width:60%"><h4>Kubushka</h4><p>Each side is a sheet of paper. Markdown works, and so do <a data-to="Links">Links</a>, backlinks and transclusion. The <a data-to="Motto">Motto</a> is on every die.</p></div>
+    <div class="note" data-name="Links" style="left:55%;top:45%;width:40%"><h4>Links</h4><p><code>[[Name]]</code> leads to the note whose heading is <i>Name</i>. Click a thread to travel along it.</p><div class="back"><span>linked from</span><span>Kubushka</span></div></div>
+    <div class="note" data-name="Motto" style="left:9%;top:68%;width:38%"><h4>Motto</h4><p><i>Alea iacta est</i> — the die is cast.</p><div class="back"><span>linked from</span><span>Kubushka</span></div></div>
+  </div></div>
+</div></section>
+
+<section class="band"><div class="wrap two" data-see>
+  <div class="rise">
+    <p class="eyebrow"><i><b></b><b class="o"></b><b class="o"></b><b class="o"></b><b></b><b class="o"></b><b class="o"></b><b class="o"></b><b></b></i> three</p>
+    <h2>Names come to you</h2>
+    <p class="lead">Type <code>[[</code> and the notes there are to link to are offered under the caret. Go on typing and the list narrows.</p>
+    <dl class="keys">
+      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>go through the names</dd>
+      <dt><kbd>Enter</kbd> or <kbd>Tab</kbd></dt><dd>writes one out and closes the brackets</dd>
+      <dt><kbd>Esc</kbd></dt><dd>sends them away</dd>
+      <dt>a tap</dt><dd>does the same, on a phone</dd>
+    </dl>
+    <p>A note is Markdown. While the caret is in it the markup shows; when you leave, it turns into type.</p>
+  </div>
+  <div class="figure writing rise" id="suggest" aria-label="A note being written: after two brackets, names are offered">
+    <h4>Writing</h4>
+    <div class="text"></div>
+  </div>
+</div></section>
+
+<section class="band paper"><div class="wrap two flip" data-see>
+  <div class="rise">
+    <p class="eyebrow"><i><b></b><b class="o"></b><b></b><b class="o"></b><b class="o"></b><b class="o"></b><b></b><b class="o"></b><b></b></i> four</p>
+    <h2>The note itself, alive</h2>
+    <p class="lead"><code>![[Name]]</code> does not point at a note. It shows it — inside this one, as it is right now.</p>
+    <p>Change the note in one place and it has changed in every place it is shown. The same goes for lists: <code>{{list: is:todo #urgent}}</code> shows whatever the filter lets through, and keeps itself up to date. Boards, sums, cards to review and talks are made of the same stuff.</p>
+  </div>
+  <div class="pair rise" id="mirror">
+    <div class="figure writing"><h4>Motto</h4><div class="text"></div></div>
+    <div class="figure writing"><h4>Colophon</h4><div class="text static">Under every sheet stands:</div><div class="frame"><h5>Motto</h5><div class="copy"></div></div></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap two" data-see>
+  <div class="rise">
+    <p class="eyebrow"><i><b></b><b class="o"></b><b></b><b class="o"></b><b></b><b class="o"></b><b></b><b class="o"></b><b></b></i> five</p>
+    <h2>Ink</h2>
+    <p class="lead">Pick <b>draw</b> and the pointer is a pen — with the same ink the notes are written in, as heavy as you press.</p>
+    <p>Throw a lasso around a drawing and give it a name. Now it is a note like any other: <code>[[spiral]]</code> leads to it, and <code>![[spiral]]</code> shows it.</p>
+    <p class="small">The paper on the right takes ink. Try it.</p>
+  </div>
+  <div class="figure rise">
+    <canvas id="ink" aria-label="A sheet to draw on"></canvas>
+    <div class="pens" role="group" aria-label="ink"></div>
+    <div class="ctl"><button class="chip" id="wipe">a fresh sheet</button></div>
+  </div>
+</div></section>
+
+<section class="band paper"><div class="wrap two flip" data-see>
+  <div class="rise">
+    <p class="eyebrow"><i><b></b><b class="o"></b><b></b><b></b><b class="o"></b><b></b><b></b><b class="o"></b><b></b></i> six</p>
+    <h2>A file that carries itself</h2>
+    <p class="lead">A notebook is one HTML file. In it: the program, the complete source of that program, and your notes.</p>
+    <p><b>Save</b> writes the file out again, itself included. An untouched copy saves itself byte for byte. No server, no account, no installation — copy it, mail it, keep it for twenty years.</p>
+    <p>And because the source travels along, any notebook can be taken apart and built again:</p>
+    <pre><i># the source tree, the program, the notes</i>
+weave --unweave kubushka.html dir
+<i># a new program around old notes</i>
+./build.sh --notes old.html</pre>
+  </div>
+  <div class="figure file rise">
+    <div class="tab"><span>kubushka.html</span><span style="margin-inline-start:auto">3.9 MB</span></div>
+    <div class="part"><i>I</i><b>The program</b><em>1.5 MB of WebAssembly</em><span>Rust, compiled. It paints every sheet on one canvas.</span></div>
+    <div class="part"><i>II</i><b>Its source</b><em>36 files</em><span>Everything it was built from — tests and manual too.</span></div>
+    <div class="part"><i>III</i><b>Your notes</b><em>and their history</em><span>Words, ink, pictures and files, with the earlier versions.</span></div>
+    <div class="loop"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6a14 14 0 1 1-13 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M2 12l5.500 4.500L11 10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>save</b> writes all three out again — the notebook is its own installer, backup and build system.</span></div>
+  </div>
+</div></section>
+
+</main>
+
+<section class="band" id="try"><div class="wrap" data-see>
+  <div class="rise" style="text-align:center; margin-bottom: 1.6em">
+    <h2>This is the notebook</h2>
+    <p class="lead" style="margin-inline:auto">Not a recording. The file itself, running in this page — write in it, turn it, go into its dice. What you write is kept as a draft in your browser.</p>
+  </div>
+  <div class="figure window rise">
+    <div class="strip"><b>kubushka.html</b><span class="small" id="said"></span><a href="kubushka.html" target="_blank" rel="noopener" id="own">in a tab of its own ↗</a><a href="kubushka.html" download="kubushka.html">download</a></div>
+    <div class="room" id="room">
+      <img class="still" src="assets/notebook.png" alt="" loading="lazy">
+      <div class="ask"><button class="chip big on" id="open">Open the notebook here</button><span class="small">3.9 MB, once — then it needs nothing from the net</span></div>
+    </div>
+  </div>
+  <div class="chips langs rise" id="langs" role="group" aria-label="language of the notebook"></div>
+</div></section>
+
+<section class="band paper" id="launcher"><div class="wrap" data-see>
+  <div class="two">
+    <div class="rise">
+      <h2>A desk for many notebooks</h2>
+      <p class="lead">A notebook needs nothing but a browser. For a desk where notebooks are opened every day there is the launcher: a window with nothing of a browser's about it.</p>
+      <p>Its first page is an overview of your notebooks — a picture of each as you left it. A notebook opens in a tab and saves into its file, in place.</p>
+      <p>Mark any notebook as a <b>template</b>, and new notebooks can begin as copies of it.</p>
+      <p class="small">Linux, Windows and macOS. The notebooks stay what they are: single files in a folder.</p>
+    </div>
+    <figure class="rise" style="margin:0"><img src="assets/launcher.png" alt="The launcher: an overview of notebooks as cards, with a tab strip above" loading="lazy" style="display:block;width:100%;border:1.6px solid rgb(var(--ink));border-radius:4px;box-shadow:7px 8px 0 rgba(var(--ink),.1)"></figure>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap" data-see>
+  <div class="rise" style="margin-bottom:1.8em"><h2>On every kind of paper</h2></div>
+  <div class="shots">
+    <figure class="w6 rise"><img src="assets/turning.png" alt="The die in mid-turn: two sheets seen at an angle" loading="lazy"><figcaption>Turning to the sheet next door</figcaption></figure>
+    <figure class="w6 rise"><img src="assets/dark.png" alt="A sheet on dark paper, in Arabic, set from the right" loading="lazy"><figcaption>Dark paper — and Arabic, Persian and Hebrew set from the right</figcaption></figure>
+    <figure class="w9 rise"><img src="assets/map.png" alt="The overview: all dice of a notebook and their sheets" loading="lazy"><figcaption>The overview: every die that carries something, and of it the sheets that do</figcaption></figure>
+    <figure class="w3 rise"><img src="assets/phone.png" alt="A notebook on a phone" loading="lazy"><figcaption>The same file on a phone, worked by touch</figcaption></figure>
+  </div>
+  <div class="cards rise">
+    <div class="card"><h3>It keeps its history</h3><p>Every save keeps an earlier version, to look at, play back like a film, or return to. A notebook can be locked with a password — then the file is written in cipher.</p></div>
+    <div class="card"><h3>It can carry a program</h3><p>Modules and plugins are written in the notebook itself: macros, widgets, filters, commands. They run in a closed room, and only with your leave.</p></div>
+    <div class="card"><h3>It is tested like a tool</h3><p>Some two hundred checks drive a real browser through writing, links, ink, saving, phones, locks and all fourteen languages.</p></div>
+  </div>
+</div></section>
+
+<section class="band paper" id="get"><div class="wrap two" data-see>
+  <div class="rise">
+    <h2>Get it</h2>
+    <p class="lead">Download the file and open it. That is the whole installation.</p>
+    <div class="chips" style="margin:1.2em 0">
+      <a class="chip big on" href="kubushka.html" download="kubushka.html">Download <small>kubushka.html</small></a>
+      <a class="chip big" href="https://github.com/Kubushka/Kubushka">GitHub</a>
+      <a class="chip big" href="https://github.com/Kubushka/Kubushka/blob/main/docs/MANUAL.md">The manual</a>
+    </div>
+    <p class="small">Chrome, Edge and other Chromium browsers save over the file in place. Firefox and Safari hand it back as a download.</p>
+  </div>
+  <div class="rise">
+    <h3>Or build it yourself</h3>
+    <p>Rust with the WebAssembly target. No crates, no JavaScript libraries.</p>
+    <pre>rustup target add wasm32-unknown-unknown
+git clone https://github.com/Kubushka/Kubushka.git
+cd Kubushka
+./build.sh                <i># → kubushka.html</i>
+launcher/kubushka         <i># the launcher, if you like</i></pre>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <span class="motto">Alea iacta est — the die is cast.</span>
+  <a href="https://github.com/Kubushka/Kubushka">github.com/Kubushka/Kubushka</a>
+  <a href="#top">to the top ↑</a>
+</div></footer>
+
+<script>
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const ink = (a = 1) => `rgba(${css('--ink')}, ${a})`;
+
+// what comes into view comes in softly - and what moves, moves only while it is seen
+const inView = new Set();
+const watch = new IntersectionObserver((list) => {
+  for (const e of list) {
+    if (e.isIntersecting) { e.target.classList.add('seen'); inView.add(e.target); } else inView.delete(e.target);
+    e.target.dispatchEvent(new CustomEvent('view', { detail: e.isIntersecting }));
+  }
+}, { threshold: 0.18 });
+document.querySelectorAll('[data-see]').forEach((e) => watch.observe(e));
+const seen = (node) => { const host = node.closest('[data-see]'); return !host || inView.has(host); };
+
+// ------------------------------------------------------------ the die
+{
+  const stage = $('#stage'), die = $('#die');
+  const WORDS = ['Write', 'Link', 'Draw', 'Zoom', 'Save', 'Share'];
+  const PIPS = ['000010000', '100000001', '100010001', '101000101', '101010101', '101101101'];
+  // (lines of writing, as a sheet seen from afar has them: where they begin, how long they are)
+  const LINES = [[0, 0, 46, 'h'], [0, 11, 78], [0, 19, 62], [0, 27, 71, 'u'], [58, 44, 40, 'h'], [58, 54, 36], [58, 62, 28], [0, 72, 34, 'h'], [0, 82, 48], [0, 90, 30]];
+  function cube(level, n) {
+    const c = n == null ? die : el('div', 'cube l' + level);
+    for (let f = 1; f <= 6; f++) {
+      const face = el('div', 'face f' + f);
+      if (level === 0) {
+        const p = el('div', 'pips');
+        for (const ch of PIPS[f - 1]) p.append(el('b', ch === '1' ? '' : 'o'));
+        const lines = el('div', 'lines');
+        LINES.forEach(([x, y, w, k], i) => { const s = el('s', k || ''); s.style.cssText = `left:${x}%;top:${y}%;width:${(w * (0.82 + ((f * 7 + i * 3) % 5) / 14)).toFixed(0) * (x ? 0.9 : 1)}%`; lines.append(s); });
+        face.append(p, el('div', 'word', WORDS[f - 1]), lines);
+      }
+      if (level < 2) { const kid = cube(level + 1, f); kid.style.setProperty('--a', level === 0 ? 'calc(var(--side) * .2)' : 'calc(var(--side) * .044)'); face.append(kid); }
+      c.append(face);
+    }
+    return c;
+  }
+  const size = () => { const a = Math.round(Math.min(stage.clientWidth * 0.52, stage.clientHeight * 0.56)); die.style.setProperty('--side', a + 'px'); die.style.setProperty('--a', a + 'px'); };
+  cube(0);
+  size();
+  addEventListener('resize', size);
+
+  // the die turns squarely, as the notebook's does: by hand as far as it is dragged, and then to rest
+  const mul = (a, b) => { const o = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push(a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c]); return o; };
+  const rx = (t) => [1, 0, 0, 0, Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos(t)];
+  const ry = (t) => [Math.cos(t), 0, Math.sin(t), 0, 1, 0, -Math.sin(t), 0, Math.cos(t)];
+  let M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const show = (slow) => {
+    die.style.transition = slow ? `transform ${slow}ms cubic-bezier(.3, .75, .2, 1)` : 'none';
+    die.style.transform = `matrix3d(${M[0]},${M[3]},${M[6]},0,${M[1]},${M[4]},${M[7]},0,${M[2]},${M[5]},${M[8]},0,0,0,0,1)`;
+  };
+  // (the nearest way of lying squarely: every axis of the die on an axis of the room)
+  const square = (m) => {
+    const out = [0, 0, 0, 0, 0, 0, 0, 0, 0], rows = new Set();
+    for (const c of [0, 1]) {
+      let best = -1, at = 0;
+      for (let r = 0; r < 3; r++) if (!rows.has(r) && Math.abs(m[r * 3 + c]) > best) { best = Math.abs(m[r * 3 + c]); at = r; }
+      rows.add(at);
+      out[at * 3 + c] = Math.sign(m[at * 3 + c]) || 1;
+    }
+    const col = (c) => [out[c], out[3 + c], out[6 + c]], a = col(0), b = col(1);
+    const z = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    out[2] = z[0]; out[5] = z[1]; out[8] = z[2];
+    return out;
+  };
+  let held = null, touched = 0, turn = 0;
+  stage.addEventListener('pointerdown', (e) => { held = { x: e.clientX, y: e.clientY }; stage.setPointerCapture(e.pointerId); stage.classList.add('held'); touched = performance.now(); $('.hint', stage).style.opacity = 0; });
+  stage.addEventListener('pointermove', (e) => {
+    if (!held) return;
+    const k = 0.0105;
+    M = mul(ry((e.clientX - held.x) * k), mul(rx(-(e.clientY - held.y) * k), M));
+    held = { x: e.clientX, y: e.clientY };
+    touched = performance.now();
+    show(0);
+  });
+  const rest = () => { if (!held) return; held = null; stage.classList.remove('held'); M = square(M); show(650); touched = performance.now(); };
+  stage.addEventListener('pointerup', rest);
+  stage.addEventListener('pointercancel', rest);
+  show(0);
+  // left alone, it turns by itself: a quarter, about one axis, then about another
+  if (!still) setInterval(() => {
+    if (held || performance.now() - touched < 5200 || document.hidden || scrollY > innerHeight) return;
+    M = mul([ry(Math.PI / 2), rx(Math.PI / 2), ry(Math.PI / 2), rx(-Math.PI / 2)][turn++ % 4], M);
+    M = square(M);
+    show(1500);
+  }, 3400);
+}
+
+// ------------------------------------------------------------ dice within dice
+{
+  const cv = $('#zoom'), g = cv.getContext('2d');
+  const R = 0.2;      // the die in the middle, measured against its sheet
+  let t = 0, dir = 1, last = 0, W = 0, H = 0;
+  const fit = () => { const d = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); };
+  // (the notes of a sheet: left, top, width, and how many lines)
+  const NOTES = [[0.07, 0.09, 0.4, 4], [0.6, 0.12, 0.31, 3], [0.06, 0.6, 0.3, 3], [0.62, 0.64, 0.3, 4], [0.36, 0.84, 0.3, 1]];
+  const THREADS = [[0.33, 0.21, 0.6, 0.15], [0.2, 0.3, 0.12, 0.6], [0.78, 0.33, 0.74, 0.64]];
+  function sheet(k, pips) {
+    const w = W * 0.86 * k, h = H * 0.86 * k, x = (W - w) / 2, y = (H - h) / 2;
+    if (w < 3) return;
+    const a = Math.min(1, w / 26);
+    g.fillStyle = css('--sheet');
+    g.strokeStyle = ink(0.9 * a);
+    g.lineWidth = Math.min(1.8, 0.6 + w / 500);
+    g.beginPath(); g.rect(x, y, w, h); g.fill(); g.stroke();
+    if (w < 60) return;
+    const fine = Math.min(1, (w - 60) / 240);
+    g.fillStyle = ink(0.85 * fine);
+    for (let i = 0; i < pips; i++) { g.beginPath(); g.arc(x + w * (0.03 + (i % 3) * 0.016), y + h * (0.045 + Math.floor(i / 3) * 0.026), Math.max(0.7, w * 0.0052), 0, 7); g.fill(); }
+    g.lineCap = 'round';
+    for (const [a0, b0, a1, b1] of THREADS) {
+      g.strokeStyle = ink(0.4 * fine); g.lineWidth = Math.max(0.6, w * 0.0016);
+      g.beginPath(); g.moveTo(x + a0 * w, y + b0 * h); g.quadraticCurveTo(x + (a0 + a1) / 2 * w + 0.05 * w, y + (b0 + b1) / 2 * h - 0.06 * h, x + a1 * w, y + b1 * h); g.stroke();
+    }
+    for (const [nx, ny, nw, n] of NOTES) {
+      g.fillStyle = ink(0.86 * fine);
+      g.fillRect(x + nx * w, y + ny * h, nw * 0.52 * w, Math.max(1, h * 0.022));
+      g.fillStyle = ink(0.3 * fine);
+      for (let i = 0; i < n; i++) g.fillRect(x + nx * w, y + (ny + 0.05 + i * 0.034) * h, nw * w * (0.72 + ((i * 5 + nx * 40) % 3) * 0.12), Math.max(0.8, h * 0.011));
+    }
+  }
+  function draw(now) {
+    requestAnimationFrame(draw);
+    const dt = Math.min(50, now - last); last = now;
+    if (!seen(cv) || document.hidden) return;
+    if (!still) t = (t + dir * dt / 5200 + 1) % 1;
+    g.clearRect(0, 0, W, H);
+    // (eased, so that each die is rested on for a moment)
+    const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const s = Math.pow(1 / R, e);
+    for (let k = -1; k < 5; k++) sheet(s * Math.pow(R, k), ((k + 60) % 6) + 1);
+  }
+  fit();
+  addEventListener('resize', fit);
+  requestAnimationFrame(draw);
+  const way = (d) => { dir = d; $('#zin').classList.toggle('on', d > 0); $('#zout').classList.toggle('on', d < 0); };
+  $('#zin').onclick = () => way(1);
+  $('#zout').onclick = () => way(-1);
+}
+
+// ------------------------------------------------------------ threads
+{
+  const desk = $('#desk'), svg = $('svg', desk), NS = 'http://www.w3.org/2000/svg';
+  const note = (name) => $(`.note[data-name="${name}"]`, desk);
+  function lay() {
+    const box = desk.getBoundingClientRect();
+    svg.replaceChildren();
+    svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+    desk.querySelectorAll('.note a[data-to]').forEach((a) => {
+      const from = a.getBoundingClientRect(), to = $('h4', note(a.dataset.to)).getBoundingClientRect();
+      const x0 = from.left + from.width / 2 - box.left, y0 = from.bottom - box.top + 1;
+      const below = to.top > from.bottom;
+      const x1 = to.left - box.left + Math.min(to.width / 2, 40), y1 = (below ? to.top - 4 : to.bottom + 2) - box.top;
+      const bend = (below ? 1 : -1) * Math.max(28, Math.abs(y1 - y0) * 0.5);
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', `M${x0} ${y0} C${x0} ${y0 + bend} ${x1} ${y1 - bend} ${x1} ${y1}`);
+      const len = Math.hypot(x1 - x0, y1 - y0) * 1.5;
+      if (!still) { p.style.strokeDasharray = len; p.style.strokeDashoffset = desk.classList.contains('drawn') ? 0 : len; p.style.transition = 'stroke-dashoffset 1.4s ease, stroke .2s, stroke-width .2s'; }
+      const knot = (x, y) => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 2.6); return c; };
+      svg.append(p, knot(x0, y0), knot(x1, y1));
+      a._thread = p;
+    });
+  }
+  const hot = (a, on) => { if (a._thread) a._thread.classList.toggle('hot', on); note(a.dataset.to).classList.toggle('hot', on); };
+  desk.querySelectorAll('.note a[data-to]').forEach((a) => {
+    a.addEventListener('pointerenter', () => hot(a, true));
+    a.addEventListener('pointerleave', () => hot(a, false));
+    a.addEventListener('click', () => { desk.querySelectorAll('.note.hot').forEach((n) => n.classList.remove('hot')); hot(a, true); setTimeout(() => hot(a, false), 1600); });
+  });
+  lay();
+  addEventListener('resize', lay);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
+  desk.closest('[data-see]').addEventListener('view', (e) => { if (e.detail && !desk.classList.contains('drawn')) { desk.classList.add('drawn'); svg.querySelectorAll('path').forEach((p) => { p.style.strokeDashoffset = 0; }); } });
+}
+
+// ------------------------------------------------------------ names come to you
+{
+  const box = $('#suggest .text');
+  const NAMES = ['Backlinks', 'Cards', 'Colophon', 'Dice within dice', 'Drawing', 'Links', 'Motto', 'Writing'];
+  const like = (q) => { const l = q.toLowerCase(); return NAMES.filter((n) => n.toLowerCase().startsWith(l)).concat(NAMES.filter((n) => !n.toLowerCase().startsWith(l) && n.toLowerCase().includes(l))).slice(0, 5); };
+  let pick = 0;
+  function paint(text, offer, typed) {
+    box.replaceChildren();
+    if (typed) {
+      // (the caret has left: the markup has turned into type)
+      const m = /^(.*)\[\[(.+?)\]\](.*)$/s.exec(text);
+      box.append(m[1], el('span', 'lk', m[2]), m[3]);
+      return;
+    }
+    const at = text.lastIndexOf('[[');
+    if (at < 0) box.append(text);
+    else box.append(text.slice(0, at), el('span', 'dim', '[['), text.slice(at + 2).replace(']]', ''), text.includes(']]') ? el('span', 'dim', ']]') : '');
+    const caret = el('span', 'caret');
+    box.append(caret);
+    if (offer && offer.length) {
+      const list = el('div', 'offer');
+      offer.forEach((n, i) => list.append(el('span', 'chip' + (i === pick ? ' on' : ''), n)));
+      list.style.left = Math.max(0, Math.min(caret.offsetLeft - 8, box.clientWidth - 150)) + 'px';
+      list.style.top = caret.offsetTop + caret.offsetHeight + 6 + 'px';
+      box.append(list);
+    }
+  }
+  async function play() {
+    const PLAYS = [['More about ink in ', 'dr', 0, '.'], ['Every note can show another: see ', 'in', 1, '.'], ['The pips count the sheets, says ', '', 3, '.']];
+    if (still) return paint('More about ink in [[Drawing]].', null, true);
+    for (let n = 0; ; n++) {
+      const [lead, q, down, tail] = PLAYS[n % PLAYS.length];
+      let text = '';
+      const wait = async (ms) => { await sleep(ms); while (!seen(box) || document.hidden) await sleep(300); };
+      pick = 0;
+      for (const ch of lead) { text += ch; paint(text); await wait(34 + Math.random() * 40); }
+      for (const ch of '[[') { text += ch; paint(text, ch === '[' && text.endsWith('[[') ? like('') : null); await wait(160); }
+      await wait(900);
+      for (const ch of q) { text += ch; paint(text, like(text.slice(text.lastIndexOf('[[') + 2))); await wait(380); }
+      const offer = like(q);
+      for (let i = 0; i < down; i++) { await wait(520); pick = i + 1; paint(text, offer); }
+      await wait(850);
+      text = text.slice(0, text.lastIndexOf('[[') + 2) + offer[pick] + ']]';
+      paint(text);
+      await wait(420);
+      for (const ch of tail) { text += ch; paint(text); await wait(120); }
+      await wait(1100);
+      paint(text, null, true);
+      await wait(2600);
+    }
+  }
+  play();
+}
+
+// ------------------------------------------------------------ the note itself, alive
+{
+  const from = $('#mirror .text:not(.static)'), copy = $('#mirror .copy');
+  const paint = (text, caret) => {
+    const say = (node, c) => { node.replaceChildren(); const m = /^(\*?)([^*]*)(\*?)(.*)$/s.exec(text); if (c) node.append(el('span', 'dim', m[1]), Object.assign(el('i'), { textContent: m[2] }), el('span', 'dim', m[3]), m[4], el('span', 'caret')); else node.append(Object.assign(el('i'), { textContent: m[2] }), m[4]); };
+    say(from, caret);
+    say(copy, false);
+  };
+  async function play() {
+    const base = '*Alea iacta est* — the die is cast', ENDS = ['.', ', and cast again.', ', and it lands on six.', '.'];
+    if (still) return paint(base + '.', false);
+    let text = base + '.';
+    paint(text, false);
+    for (let n = 1; ; n++) {
+      const wait = async (ms) => { await sleep(ms); while (!seen(from) || document.hidden) await sleep(300); };
+      await wait(2400);
+      paint(text, true);
+      await wait(700);
+      while (text.length > base.length) { text = text.slice(0, -1); paint(text, true); await wait(42); }
+      for (const ch of ENDS[n % ENDS.length]) { text += ch; paint(text, true); await wait(60 + Math.random() * 50); }
+      await wait(900);
+      paint(text, false);
+    }
+  }
+  play();
+}
+
+// ------------------------------------------------------------ ink
+{
+  const cv = $('#ink'), g = cv.getContext('2d'), pens = $('.pens');
+  const INKS = ['--ink', '--red', '--blue', '--green', '--orange'];
+  let colour = INKS[0], strokes = [], cur = null, own = false;
+  const fit = () => { const d = Math.min(devicePixelRatio || 1, 2); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; g.setTransform(d, 0, 0, d, 0, 0); paint(); };
+  function paint() {
+    const W = cv.clientWidth, H = cv.clientHeight;
+    g.clearRect(0, 0, W, H);
+    g.lineCap = g.lineJoin = 'round';
+    for (const s of strokes) {
+      g.strokeStyle = `rgb(${css(s.c)})`;
+      for (let i = 1; i < s.p.length; i++) {
+        const a = s.p[i - 1], b = s.p[i];
+        g.lineWidth = (a[2] + b[2]) * 0.5 * Math.max(1, W / 420);
+        g.beginPath(); g.moveTo(a[0] * W, a[1] * H); g.lineTo(b[0] * W, b[1] * H); g.stroke();
+      }
+    }
+    if (!own) { g.fillStyle = ink(0.5); g.font = `italic ${Math.max(13, W * 0.03)}px ${css('--serif')}`; g.textAlign = 'center'; g.fillText('spiral', W * 0.5, H * 0.9); }
+  }
+  // (what lies there to begin with: a spiral, as the first notebook has one)
+  function spiral() {
+    const p = [];
+    for (let i = 0; i <= 220; i++) { const a = i * 0.118, r = 0.012 + i * 0.00125; p.push([0.5 + Math.cos(a) * r * 0.62, 0.45 + Math.sin(a) * r, 1.1 + 2.2 * Math.abs(Math.sin(i * 0.045))]); }
+    return [{ c: '--ink', p }];
+  }
+  const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  cv.addEventListener('pointerdown', (e) => {
+    if (!own) { own = true; strokes = []; }
+    cv.setPointerCapture(e.pointerId);
+    cur = { c: colour, p: [[...at(e), e.pressure && e.pointerType === 'pen' ? 0.6 + e.pressure * 4 : 2.2]], t: performance.now() };
+    strokes.push(cur);
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!cur) return;
+    const q = at(e), last = cur.p[cur.p.length - 1], now = performance.now();
+    const far = Math.hypot((q[0] - last[0]) * cv.clientWidth, (q[1] - last[1]) * cv.clientHeight);
+    if (far < 1.5) return;
+    // (a real pen says how hard it is pressed; a mouse or a finger draws finer the faster it goes)
+    const w = e.pressure && e.pointerType === 'pen' ? 0.6 + e.pressure * 4 : Math.max(0.9, Math.min(3.6, 3.8 - far / Math.max(1, now - cur.t) * 1.5));
+    cur.p.push([q[0], q[1], last[2] * 0.6 + w * 0.4]);
+    cur.t = now;
+    paint();
+  });
+  const up = () => { cur = null; };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  INKS.forEach((c, i) => { const b = el('button', i ? '' : 'on'); b.style.background = `rgb(var(${c}))`; b.setAttribute('aria-label', 'ink ' + (i + 1)); b.onclick = () => { colour = c; pens.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); }; pens.append(b); });
+  $('#wipe').onclick = () => { own = true; strokes = []; paint(); };
+  strokes = spiral();
+  fit();
+  addEventListener('resize', fit);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint);
+}
+
+// ------------------------------------------------------------ the notebook, alive
+{
+  const LANGS = [['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['pt', 'Português'], ['it', 'Italiano'], ['ru', 'Русский'], ['ar', 'العربية'], ['fa', 'فارسی'], ['he', 'עברית'], ['hi', 'हिन्दी'], ['zh', '中文'], ['ja', '日本語'], ['ko', '한국어']];
+  const room = $('#room'), row = $('#langs');
+  const mine = (navigator.language || 'en').slice(0, 2).toLowerCase();
+  let lang = LANGS.some((l) => l[0] === mine) ? mine : 'en', frame = null;
+  const address = () => 'kubushka.html?lang=' + lang;
+  function open() {
+    if (!frame) { frame = el('iframe'); frame.title = 'A Kubushka notebook'; frame.allow = 'fullscreen; clipboard-read; clipboard-write'; room.replaceChildren(frame); }
+    frame.src = address();
+    $('#own').href = address();
+    frame.focus();
+  }
+  $('#open').onclick = open;
+  for (const [code, name] of LANGS) {
+    const b = el('button', 'chip' + (code === lang ? ' on' : ''), name);
+    b.lang = code;
+    b.onclick = () => { lang = code; row.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === b)); $('#own').href = address(); if (frame) open(); };
+    row.append(b);
+  }
+  $('#own').href = address();
+}
+</script>
+</body>
+</html>
