@@ -715,23 +715,55 @@ the above its style changes, for as long as it is in sight.
 A sheet that moves is painted anew many times a second, as long as it is in
 view - which a sheet that stands still is not, and which a battery notices.
 
+**The writing takes its type from the style sheet too.** `font-family`,
+`font-style`, `font-weight`, `font-stretch`, `font-variant-caps`,
+`font-kerning`, `font-size`, `line-height`, `letter-spacing`, `word-spacing`,
+`text-transform` and `text-align` (left, center, right) decide how a note is
+laid out: its words are measured in that type, its lines broken for it, and
+the caret stands where the letters are. `text-shadow`, `text-decoration`
+(under, over and through; solid, double, dotted, dashed, wavy) and
+`-webkit-text-stroke` are painted over that. What is written as code keeps
+its own type.
+
+    ```css
+    .note[data-tag="poster"] {
+      font: italic 700 28px/1.2 "Helvetica Neue", Arial, sans-serif;
+      letter-spacing: .04em; text-transform: uppercase; text-align: center;
+      text-shadow: 2px 2px 0 gold;
+    }
+    ```
+
+A font of your own comes with `@font-face`; its file is one the notebook keeps
+(drop it on the paper, then `src: url("its name.woff2")`), one on the web, or
+written out as `url("data:…")`. `@import` fetches a style sheet from the web,
+wherever in the notebook it is written. A picture is addressed the same way:
+`background: url("its name.png")` for a file the notebook keeps. One on the
+web is fetched if its keeper lets it be read from elsewhere - the paper must
+stay readable, for saving and for the small pictures of sheets - and is not
+shown otherwise.
+
+`backdrop-filter` works on what lies behind the note on its sheet.
+
 What a style sheet does not decide:
 
 - **where a note lies and how large it is** - `width`, `margin`, `position`,
-  `display`, `transform`: the notebook lays notes out, and zooms them;
-- **the writing itself** - of `font`, `text-shadow`, `letter-spacing` and
-  their kind only `color` is taken: the notebook sets its own type;
-- **what happens under a pointer** - `:hover`, `transition`, `cursor`:
-  nothing here changes its state;
-- pictures from the net: a picture in a style sheet has to be in it
-  (`url("data:…")`), as everything of a notebook is in its one file. And what
-  `::before` and `::after` write is set in the type the device has;
-- `backdrop-filter`.
+  `display`, `transform` on a note or a sheet: the notebook lays notes out,
+  moves and zooms them, and has to know where a click falls. (What a note says
+  `::before` and `::after` may be placed and turned as you like.)
+- **what happens under a pointer** - `:hover`, `:focus`, `transition`,
+  `cursor`: nothing here changes its state, so there is nothing to pass from
+  and to.
+- of the writing: `text-align: justify`, `text-indent`, `hyphens`,
+  `white-space`, `writing-mode`, columns and `font-feature-settings`.
+- what `::before` and `::after` write is set in the fonts the device has, or
+  in one whose file the style sheet names; a font fetched with `@import` does
+  not reach there.
 
-Lengths are in the note's own measure (16px is the height of its writing), so
-a styled note looks the same at every zoom. The style sheet cannot reach
-outside the notes and sheets: not the page, not the tools. Where a browser
-will not hand out pictures of boxes, the notebook paints what it can itself.
+Lengths are in the note's own measure (16px is the height of its writing,
+unless the style sheet makes it another), so a styled note looks the same at
+every zoom. The style sheet cannot reach outside the notes and sheets: not the
+page, not the tools. Where a browser will not hand out pictures of boxes, the
+notebook paints what it can itself.
 
 A sheet stands before the style sheet too, as
 `<div class="sheet" data-tag="…" data-tags="all its tags" data-die="…" data-face="1…6">`,

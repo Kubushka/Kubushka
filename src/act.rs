@@ -327,8 +327,10 @@ impl App {
                     }
                 }
             }
+            self.type_of(d, f, bi);
             let meas = &mut self.meas;
             let (off, item) = mark::hit(&lay, (a - bx) / unit, ly, &mut |bt, p, s| meas.raw(bt, p, s));
+            self.type_off();
             let (mut link, mut check, mut media) = (None, None, None);
             if let Some(it) = item.map(|i| &lay.items[i]) {
                 if let Kind::Media { id: mid, what, h } = it.kind {
@@ -413,8 +415,12 @@ impl App {
         let sn = self.seen(d, f, bi, lay.h);
         let bl = &self.store.dice[d].faces[f].blocks[bi];
         let unit = bl.size / EM;
+        let (lx, ly) = ((a - bl.x) / unit, ((b - bl.y) / unit).clamp(0.0, sn.h) + sn.at);
+        self.type_of(d, f, bi);
         let meas = &mut self.meas;
-        mark::hit(&lay, (a - bl.x) / unit, ((b - bl.y) / unit).clamp(0.0, sn.h) + sn.at, &mut |bt, p, s| meas.raw(bt, p, s)).0 as usize
+        let at = mark::hit(&lay, lx, ly, &mut |bt, p, s| meas.raw(bt, p, s)).0 as usize;
+        self.type_off();
+        at
     }
 
     /// The bar of a long note under a point of its sheet: the note.
@@ -1743,8 +1749,10 @@ impl App {
         let head = ed.head() as u32;
         let li = mark::line_of(&lay, head);
         let Some(line) = lay.lines.get(li) else { return };
+        self.type_of(ed.die, ed.face, bi);
         let meas = &mut self.meas;
         let cx = mark::caret_x(&lay, li, head, &mut |b, p, s| meas.raw(b, p, s));
+        self.type_off();
         // (in a long note, the note is wound on first)
         self.show_part(ed.die, ed.face, bi, lay.h, line.top, line.h);
         let sn = self.seen(ed.die, ed.face, bi, lay.h);
@@ -1774,6 +1782,7 @@ impl App {
         let len = self.store.dice[ed.die].faces[ed.face].blocks[bi].text.len();
         let head = ed.head() as u32;
         let li = mark::line_of(&lay, head);
+        self.type_of(ed.die, ed.face, bi);
         let meas = &mut self.meas;
         let x = ed.goal_x.unwrap_or_else(|| mark::caret_x(&lay, li, head, &mut |b, p, s| meas.raw(b, p, s)));
         let nl = li as i32 + dir;
@@ -1785,6 +1794,7 @@ impl App {
             let l = &lay.lines[nl as usize];
             mark::hit(&lay, x, l.top + l.h * 0.5, &mut |b, p, s| meas.raw(b, p, s)).0 as usize
         };
+        self.type_off();
         let (s, e, back) = if shift { order(ed.anchor(), to) } else { (to, to, false) };
         if let Some(ed) = &mut self.edit {
             ed.s = s;

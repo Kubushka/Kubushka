@@ -173,7 +173,7 @@ A block fenced with three backticks and `css` is a style sheet for the whole not
 }
 ```
 
-Whatever CSS says about a box is painted: gradients in layers, borders that are images, outlines, `::before` and `::after` — and an `animation` runs.",
+Whatever CSS says about a box is painted: gradients in layers, borders that are images, outlines, `::before` and `::after` — and an `animation` runs. The writing follows as well: its font, its size, the room between letters and lines, shadows, where the lines stand.",
         styled: "This note carries the tag #Motto — and the style sheet beside it paints it.",
         media: "## Pictures, sound, film
 `![a caption](address)` on a line of its own shows what is at the address: a picture, a film, a sound, a PDF, a web page. Addresses on the web work, and so do files next to this one. Or drop a file on the paper — **attach** does the same — and it travels inside the notebook.

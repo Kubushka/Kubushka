@@ -83,6 +83,8 @@ mod sys {
         pub fn h_style_box(h: u32, x: f64, y: f64, w: f64, hh: f64);
         pub fn h_style_sheet(h: u32, x: f64, y: f64, w: f64, hh: f64);
         pub fn h_style_on(h: u32);
+        pub fn h_face(h: u32) -> u32;
+        pub fn h_face_num(which: u32) -> f64;
         pub fn h_style_off();
         pub fn h_dpr() -> f64;
         pub fn h_layer_begin(id: u32, w: u32, h: u32);
@@ -213,6 +215,12 @@ mod sys {
     pub unsafe fn h_style_box(h: u32, x: f64, y: f64, w: f64, hh: f64) {}
     pub unsafe fn h_style_sheet(h: u32, x: f64, y: f64, w: f64, hh: f64) {}
     pub unsafe fn h_style_on(h: u32) {}
+    pub unsafe fn h_face(h: u32) -> u32 {
+        0
+    }
+    pub unsafe fn h_face_num(which: u32) -> f64 {
+        0.0
+    }
     pub unsafe fn h_style_off() {}
     pub unsafe fn h_dpr() -> f64 {
         1.0
@@ -735,6 +743,16 @@ pub fn style_sheet(h: u32, x: f64, y: f64, w: f64, hh: f64) {
         return;
     }
     unsafe { sys::h_style_sheet(h, x, y, w, hh) }
+}
+/// The type a style sheet gives a note's writing is in force - for measuring and for painting -
+/// until this is called with 0. Returns the number of its face (0: the notebook's own).
+pub fn face(h: u32) -> u32 {
+    unsafe { sys::h_face(h) }
+}
+/// Of the type in force: 0 how many times larger its writing is, 1 how far apart its lines
+/// are (0: as ever), 2 whether there is anything to it at all.
+pub fn face_num(which: u32) -> f64 {
+    unsafe { sys::h_face_num(which) }
 }
 /// Everything painted between these two takes the note's opacity, filter and blending.
 pub fn style_on(h: u32) {

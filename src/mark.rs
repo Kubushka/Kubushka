@@ -395,6 +395,49 @@ pub struct Layout {
     pub cols: Vec<(f64, f64, f64, f64, u32, u16)>,
 }
 
+impl Layout {
+    /// The same, k times as large: writing a style sheet has given a size of its own.
+    pub fn scale(&mut self, k: f64) {
+        for it in &mut self.items {
+            it.x *= k;
+            it.y *= k;
+            it.w *= k;
+            it.px *= k;
+            match &mut it.kind {
+                Kind::Bar { h } | Kind::Surd { h } | Kind::Fence { h } | Kind::Block { h, .. } | Kind::Media { h, .. } => *h *= k,
+                Kind::Seg { dx, dy, .. } => {
+                    *dx *= k;
+                    *dy *= k;
+                }
+                Kind::Sketch { k: sk, h, .. } => {
+                    *sk *= k;
+                    *h *= k;
+                }
+                _ => {}
+            }
+        }
+        for l in &mut self.lines {
+            l.top *= k;
+            l.h *= k;
+            l.x *= k;
+        }
+        for d in &mut self.decos {
+            d.x *= k;
+            d.y *= k;
+            d.w *= k;
+            d.h *= k;
+        }
+        for h in &mut self.heads {
+            *h = (h.0 * k, h.1 * k, h.2 * k, h.3 * k, h.4);
+        }
+        for c in &mut self.cols {
+            *c = (c.0 * k, c.1 * k, c.2 * k, c.3 * k, c.4, c.5);
+        }
+        self.w *= k;
+        self.h *= k;
+    }
+}
+
 /// What a transclusion resolves to.
 pub enum Embed {
     Text(String),
@@ -2119,7 +2162,22 @@ struct Flow<'a> {
 }
 
 const HEAD_PX: [f64; 6] = [28.0, 23.0, 19.5, 17.0, 16.0, 16.0];
-const LEADING: f64 = 1.42;
+thread_local! {
+    /// How far apart lines are, in heights of their writing - unless a style sheet says otherwise.
+    static LEAD: std::cell::Cell<f64> = const { std::cell::Cell::new(1.42) };
+}
+thread_local! {
+    /// Where a style sheet puts the lines: 0 where the writing begins, 1 left, 2 in the middle, 3 right.
+    static ALIGN: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+/// A style sheet sets the lines of what is laid out next so far apart (0: as ever), and puts them there.
+pub fn set_leading(v: f64, align: u8) {
+    LEAD.with(|l| l.set(if v > 0.0 { v } else { 1.42 }));
+    ALIGN.with(|a| a.set(align));
+}
+fn leading() -> f64 {
+    LEAD.with(|l| l.get())
+}
 
 pub fn layout(text: &str, o: &Opts, cx: &mut dyn Ctx) -> Layout {
     let mut f = Flow { o, cx, out: Layout::default(), y: 0.0, trail: Vec::new(), rtl: o.rtl, guest: 0 };
@@ -2385,7 +2443,7 @@ impl<'a> Flow<'a> {
                     says = says.chars().take(keep.saturating_sub(1)).collect::<String>() + "…";
                     cw = self.cx.width(bits, cpx, &says);
                 }
-                let lh = cpx * LEADING;
+                let lh = cpx * leading();
                 let reads_back = reads_rtl(&says).unwrap_or(from_right);
                 let cx0 = if from_right { right - cw } else { x0 };
                 self.out.items.push(Item {
@@ -2538,7 +2596,7 @@ impl<'a> Flow<'a> {
                 LineKind::Blank => {
                     self.out.lines.push(Line {
                         top: self.y,
-                        h: EM * LEADING * 0.6,
+                        h: EM * leading() * 0.6,
                         x: x0,
                         s: ls as u32,
                         e: le as u32,
@@ -2546,7 +2604,7 @@ impl<'a> Flow<'a> {
                         i1: self.out.items.len() as u32,
                         rtl: false,
                     });
-                    self.y += EM * LEADING * 0.6;
+                    self.y += EM * leading() * 0.6;
                     first = false;
                     continue;
                 }
@@ -2562,7 +2620,7 @@ impl<'a> Flow<'a> {
                     if edit {
                         toks.push(marker(ind, le, 0));
                     } else {
-                        let lh = EM * LEADING;
+                        let lh = EM * leading();
                         let (s, e) = anchor.map(|a| (a.0, a.1)).unwrap_or((ls as u32, le as u32));
                         self.out.items.push(Item {
                             x: x0,
@@ -2813,6 +2871,28 @@ impl<'a> Flow<'a> {
                 }
             }
             x = row.lo + row.hi - x;
+        }
+        // (a style sheet may put the line elsewhere in its stretch: in the middle, or at the other side)
+        let how = ALIGN.with(|a| a.get());
+        if (how == 2 || how == 3 && !self.rtl || how == 1 && self.rtl) && self.out.items.len() > row.i0 && row.hi.is_finite() {
+            let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
+            for it in &self.out.items[row.i0..] {
+                // (a blank at the end of the line takes no room)
+                let w = if it.kind == Kind::Text && it.text.trim().is_empty() { 0.0 } else { it.w };
+                a = a.min(if w > 0.0 || it.kind != Kind::Text { it.x } else { f64::INFINITY });
+                b = b.max(if w > 0.0 || it.kind != Kind::Text { it.x + it.w } else { f64::NEG_INFINITY });
+            }
+            let by = match how {
+                1 => row.lo - a,
+                2 => (row.lo + row.hi - a - b) / 2.0,
+                _ => row.hi - b,
+            };
+            if by.is_finite() && by.abs() > 0.01 {
+                for it in &mut self.out.items[row.i0..] {
+                    it.x += by;
+                }
+                x += by;
+            }
         }
         if row.up > 0.0 {
             for it in &mut self.out.items[row.i0..] {
@@ -3091,7 +3171,7 @@ impl<'a> Flow<'a> {
         let room = (right - x0).max(40.0);
         let small = (room / want).clamp(0.62, 1.0);
         let px = EM * small;
-        let lh = px * LEADING;
+        let lh = px * leading();
         let total: f64 = wide.iter().map(|w| w * small + 2.0 * pad).sum();
         self.y += 3.0;
         let top = self.y;
@@ -3145,7 +3225,7 @@ impl<'a> Flow<'a> {
     /// Lay out one line of source: wrap its tokens between `x0` and `right`.
     #[allow(clippy::too_many_arguments)]
     fn para(&mut self, t: &str, toks: &[Tok], ls: usize, le: usize, x0: f64, right: f64, px: f64, depth: u8, anchor: Option<(u32, u32, u16)>) {
-        let lh = px * LEADING;
+        let lh = px * leading();
         let edit = self.o.edit;
         let mut row = Row { x: x0, hang: x0, line_x: x0, i0: self.out.items.len(), s: ls, has_word: false, lo: x0, hi: right, up: 0.0, down: 0.0, boxes: Vec::new() };
         // a paragraph reads the way its first letter does; code always from the left

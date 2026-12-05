@@ -173,7 +173,7 @@ Un bloque entre tres acentos graves con `css` es una hoja de estilo para todo el
 }
 ```
 
-Todo lo que CSS dice de una caja se pinta: degradados en capas, bordes hechos de imágenes, contornos, `::before` y `::after` — y una `animation` se mueve.",
+Todo lo que CSS dice de una caja se pinta: degradados en capas, bordes hechos de imágenes, contornos, `::before` y `::after` — y una `animation` se mueve. La escritura también obedece: su fuente, su tamaño, el espacio entre letras y líneas, las sombras, dónde quedan las líneas.",
         styled: "Esta nota lleva la etiqueta #Lema, y la hoja de estilo de al lado la colorea.",
         media: "## Imágenes, sonido, cine
 `![un pie de foto](dirección)` en una línea propia muestra lo que hay en la dirección: una imagen, un vídeo, un sonido, un PDF, una página web. Sirven las direcciones de la web y también los archivos que estén junto a este. O suelta un archivo sobre el papel — **adjuntar** hace lo mismo — y viajará dentro del cuaderno.

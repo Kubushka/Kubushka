@@ -873,7 +873,7 @@ impl App {
             if style != 0 {
                 host::style_box(style, 0.0, top, lay.w.max(EM), tall);
                 INK.store(host::style_color(style), Ordering::Relaxed);
-                host::style_on(style);
+                host::style_on(style);                self.type_on(style);
             }
             if px * EM < 1.1 {
                 // too small to tell lines apart: a grey smudge where the text is
@@ -882,6 +882,7 @@ impl App {
                 host::fill(ink(0.22));
                 if style != 0 {
                     host::style_off();
+                    self.type_off();
                     INK.store(SHEET_INK.load(Ordering::Relaxed), Ordering::Relaxed);
                 }
                 continue;
@@ -930,6 +931,7 @@ impl App {
             }
             if style != 0 {
                 host::style_off();
+                    self.type_off();
                 INK.store(SHEET_INK.load(Ordering::Relaxed), Ordering::Relaxed);
             }
             if editing {
@@ -1802,8 +1804,10 @@ impl App {
         let head = ed.head() as u32;
         let li = mark::line_of(&lay, head);
         let (top, h) = lay.lines.get(li).map(|l| (l.top, l.h))?;
+        self.type_of(ed.die, ed.face, bi);
         let meas = &mut self.meas;
         let cx = mark::caret_x(&lay, li, head, &mut |b, p, s| meas.raw(b, p, s));
+        self.type_off();
         let sn = self.seen(ed.die, ed.face, bi, lay.h);
         let b = &self.store.dice[ed.die].faces[ed.face].blocks[bi];
         let unit = b.size / EM;

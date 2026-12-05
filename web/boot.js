@@ -57,12 +57,113 @@
   const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, P052, "URW Palladio L", "Book Antiqua", C059, "Liberation Serif", Georgia, serif';
   const MONO = '"iA Writer Mono S", "JetBrains Mono", "JetBrainsMono Nerd Font", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace';
   const fonts = new Map();
+  // The type a style sheet gives a note (see `typeOf`): `curFace` is what tells how wide its
+  // words are - family, weight, spacing and the like -, `curType` all of it, with what is only
+  // painted (shadows, lines, an outline of the letters). Both are null for the notebook's own type.
+  const faces = [null], faceIds = new Map();
+  let curFace = null, curType = null, fontPx = 16, fontBits = 0;
+  // The room a style sheet puts between words: so much for every blank in these words, set so large.
+  const gaps = (s, bits, px) => {
+    if (!curFace || !curFace.ws || bits & 4) return 0;
+    let n = 0;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c === 32 || c === 160) n++; }
+    return n * curFace.ws * px / 16;
+  };
   const fontOf = (bits, px) => {
-    const key = bits * 100000 + px;
+    const F = curFace && !(bits & 4) ? curFace : null;
+    const key = (F ? F.id * 1e7 : 0) + (bits & 7) * 100000 + px;
     let f = fonts.get(key);
-    if (!f) fonts.set(key, (f = (bits & 2 ? 'italic ' : '') + (bits & 1 ? '700 ' : '400 ') + px + 'px ' + (bits & 4 ? MONO : SERIF)));
+    if (!f) {
+      // (bold in a note that is bold already is bolder still)
+      f = F ? (F.italic || bits & 2 ? 'italic ' : '') + (bits & 1 ? (F.weight >= 600 ? 900 : 700) : F.weight) + ' ' + (F.stretch ? F.stretch + ' ' : '') + px + 'px ' + F.family
+        : (bits & 2 ? 'italic ' : '') + (bits & 1 ? '700 ' : '400 ') + px + 'px ' + (bits & 4 ? MONO : SERIF);
+      if (fonts.size > 4000) fonts.clear();
+      fonts.set(key, f);
+    }
     return f;
   };
+  // … set on a canvas, with what a font alone does not say. (`was`: what was set last, to set it only when it changes.)
+  const setType = (c, bits, px, was) => {
+    const key = (curFace ? curFace.id : 0) + '/' + bits + '/' + px;
+    if (key === was) return key;
+    c.font = fontOf(bits, px);
+    if (faces.length > 1 && 'letterSpacing' in c) {
+      const F = curFace && !(bits & 4) ? curFace : null, k = px / 16;
+      // (the room between words is not left to the canvas, which is not to be relied on there: see `gaps`)
+      c.letterSpacing = (F ? F.ls * k : 0) + 'px';
+      c.fontKerning = F ? F.kerning : 'auto';
+      c.fontVariantCaps = F ? F.caps : 'normal';
+      c.textRendering = F ? F.rendering : 'auto';
+    }
+    return key;
+  };
+  // (capitals, small letters, or a capital at the head of every word)
+  const cased = (s, how) => (how === 'uppercase' ? s.toUpperCase() : how === 'lowercase' ? s.toLowerCase()
+    : how === 'capitalize' ? s.replace(/(^|[^\p{L}\p{N}\p{M}'’])(\p{L})/gu, (_, a, l) => a + l.toUpperCase()) : s);
+  // Words painted in the type a style sheet gives: their shadows, the outline of their letters, and the lines under, over and through them.
+  function typed(s, x, y, fill) {
+    const T = curType;
+    if (T.transform !== 'none') s = cased(s, T.transform);
+    // word by word where there is room between words to add; `whole` is how wide it all is
+    let parts = [[s, 0]], whole = 0;
+    const extra = gaps(s, fontBits, fontPx);
+    if (extra) {
+      const each = extra / (s.split(/[ \u00a0]/).length - 1), wide = (t) => ctx.measureText(t).width + (t.split(/[ \u00a0]/).length - 1) * each;
+      whole = wide(s);
+      parts = [];
+      for (const m of s.matchAll(/[^ \u00a0]+/g)) {
+        const before = wide(s.slice(0, m.index));
+        // (what reads from the right begins at the right)
+        parts.push([m[0], dir === 'rtl' ? whole - before - ctx.measureText(m[0]).width : before]);
+      }
+    }
+    const each = (put) => { for (const [t, dx] of parts) put(t, x + dx); };
+    if (T.shadows.length) {
+      const m = ctx.getTransform(), scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+      for (let i = T.shadows.length - 1; i >= 0; i--) {
+        const sh = T.shadows[i];
+        ctx.save();
+        ctx.shadowColor = sh.color;
+        ctx.shadowBlur = sh.blur * scale;
+        ctx.shadowOffsetX = sh.x * scale;
+        ctx.shadowOffsetY = sh.y * scale;
+        ctx.fillStyle = fill;
+        each((t, at) => ctx.fillText(t, at, y));
+        ctx.restore();
+      }
+    }
+    if (T.stroke) {
+      ctx.save();
+      ctx.lineWidth = T.stroke.w * 2;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = T.stroke.color;
+      each((t, at) => ctx.strokeText(t, at, y));
+      ctx.restore();
+    }
+    ctx.fillStyle = fill;
+    each((t, at) => ctx.fillText(t, at, y));
+    if (T.lines.length) {
+      const w = whole || ctx.measureText(s).width, px = fontPx, thick = T.thick || Math.max(0.6, px / 15);
+      ctx.save();
+      ctx.strokeStyle = T.lineColor || fill;
+      ctx.lineWidth = thick;
+      if (T.lineStyle === 'dashed') ctx.setLineDash([thick * 3, thick * 2]); else if (T.lineStyle === 'dotted') ctx.setLineDash([thick, thick]); else ctx.setLineDash([]);
+      const line = (at) => {
+        ctx.beginPath();
+        if (T.lineStyle === 'wavy') {
+          const step = thick * 2.2;
+          ctx.moveTo(x, at);
+          for (let i = 0, cx = x; cx < x + w; i++, cx += step) ctx.quadraticCurveTo(cx + step / 2, at + (i % 2 ? step : -step) * 0.7, Math.min(x + w, cx + step), at);
+        } else {
+          ctx.moveTo(x, at); ctx.lineTo(x + w, at);
+          if (T.lineStyle === 'double') { ctx.moveTo(x, at + thick * 2); ctx.lineTo(x + w, at + thick * 2); }
+        }
+        ctx.stroke();
+      };
+      for (const l of T.lines) line(l === 'underline' ? y + px * 0.13 : l === 'overline' ? y - px * 0.84 : y - px * 0.27);
+      ctx.restore();
+    }
+  }
 
   const layers = new Map();
   const env = {
@@ -129,17 +230,19 @@
     c_clip() { ctx.clip(); },
     c_dash(a, b) { ctx.setLineDash(a > 0 ? [a, b] : []); },
     c_font(bits, px) {
-      const f = fontOf(bits, px);
-      if (f !== font) ctx.font = font = f;
+      font = setType(ctx, bits, px, font);
+      fontPx = px;
+      fontBits = bits;
       // bit 8: the text reads from right to left. It is still placed by its left edge.
       const d = bits & 8 ? 'rtl' : 'ltr';
       if (d !== dir) ctx.direction = dir = d;
     },
-    c_text(p, n, x, y, c) { ctx.fillStyle = col(c); ctx.fillText(str(p, n), x, y); },
+    c_text(p, n, x, y, c) { if (curType) typed(str(p, n), x, y, col(c)); else { ctx.fillStyle = col(c); ctx.fillText(str(p, n), x, y); } },
     c_measure(bits, px, p, n) {
-      const f = fontOf(bits, px);
-      if (f !== mfont) mctx.font = mfont = f;
-      return mctx.measureText(str(p, n)).width;
+      mfont = setType(mctx, bits, px, mfont);
+      let s = str(p, n);
+      if (curFace && curFace.transform !== 'none') s = cased(s, curFace.transform);
+      return mctx.measureText(s).width + gaps(s, bits, px);
     },
 
     h_log(p, n) { console.log(str(p, n)); },
@@ -322,6 +425,16 @@
     },
     h_css(p, n) { setCss(str(p, n)); },
     h_style(p, n) { return styleFor(str(p, n)); },
+    // The type of a styled note is in force from here on, for measuring and for painting, until this is
+    // called with 0. Returns the number of its face: what is laid out in one face fits no other.
+    h_face(h) {
+      const st = styleList[h];
+      curType = st && st.type ? st.type : null;
+      curFace = curType && curType.id ? faces[curType.id] : null;
+      return curFace ? curFace.id : 0;
+    },
+    // (of the type in force: how many times larger its writing is, how far apart its lines, and whether there is anything to it at all)
+    h_face_num(which) { return !curType ? 0 : which === 0 ? curType.k : which === 1 ? curType.leading : which === 3 ? curType.align : 1; },
     h_style_color(h) { const st = styleList[h]; used(h); return st ? st.color : ink(); },
     h_style_box(h, x, y, w, hh) { const st = styleList[h]; used(h); if (st) styleBox(st, x, y, w, hh); },
     h_style_sheet(h, x, y, w, hh) {
@@ -607,7 +720,9 @@
   // over it gradients of every kind in layers - with their size, position,
   // repeat and blend mode), border, border-image, border-radius, padding, box-shadow,
   // opacity, filter, mix-blend-mode - and all of it as an animation makes it at the
-  // moment. What else CSS says about a box, the browser paints itself (see `pictured`). Lengths are in the note's own measure: 16px is the
+  // moment. What else CSS says about a box, the browser paints itself (see `pictured`).
+  // And the writing takes its type from the style: font, size, spacing, capitals,
+  // shadows, lines, where its lines stand (see `typeOf`). Lengths are in the note's own measure: 16px is the
   // height of its writing.
   // The ink where no style names one: dark on light paper, light on dark.
   const DAY_INK = 0x18203eff, NIGHT_INK = 0xf1e6cdff;
@@ -626,7 +741,57 @@
     'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor',
     // (what only the browser itself can paint: see `beyond`)
     'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius', 'outlineStyle', 'outlineWidth', 'outlineColor', 'outlineOffset',
-    'clipPath', 'maskImage', 'webkitMaskImage', 'backgroundClip', 'backgroundOrigin', 'backgroundAttachment', 'pseudoBefore', 'pseudoAfter'];
+    'clipPath', 'maskImage', 'webkitMaskImage', 'backgroundClip', 'backgroundOrigin', 'backgroundAttachment', 'backdropFilter', 'webkitBackdropFilter', 'pseudoBefore', 'pseudoAfter',
+    // (the writing: see `typeOf`)
+    'fontFamily', 'fontStyle', 'fontWeight', 'fontStretch', 'fontVariantCaps', 'fontKerning', 'fontSize', 'lineHeight', 'letterSpacing', 'wordSpacing', 'textTransform', 'textRendering', 'textAlign',
+    'textShadow', 'textDecorationLine', 'textDecorationColor', 'textDecorationStyle', 'textDecorationThickness', 'webkitTextStrokeWidth', 'webkitTextStrokeColor'];
+  const TYPE = WATCH.slice(WATCH.indexOf('fontFamily'));
+  // The type a style sheet gives a note's writing, or null if it leaves it as it is: family,
+  // slant, weight, width, small capitals, size, the room between letters, words and lines,
+  // capitals - which decide how the note is laid out -, and shadows, lines and outlines.
+  function typeOf(cs, plain) {
+    // (the colour of a line is the colour of the writing unless it is said: so it does not count by itself)
+    if (!TYPE.some((k) => k !== 'textDecorationColor' && k !== 'webkitTextStrokeColor' && cs[k] !== plain[k])) return null;
+    const px = (v) => parseFloat(v) || 0, size = px(cs.fontSize) || 16;
+    const wide = { 50: 'ultra-condensed', 62.5: 'extra-condensed', 75: 'condensed', 87.5: 'semi-condensed', 112.5: 'semi-expanded', 125: 'expanded', 150: 'extra-expanded', 200: 'ultra-expanded' };
+    const F = {
+      family: cs.fontFamily === plain.fontFamily ? SERIF : cs.fontFamily + ', ' + SERIF,
+      italic: !!cs.fontStyle && cs.fontStyle !== 'normal',
+      weight: Math.max(1, Math.min(1000, Math.round(parseFloat(cs.fontWeight)) || 400)),
+      stretch: wide[parseFloat(cs.fontStretch)] || (/^[a-z-]+$/.test(cs.fontStretch || '') && cs.fontStretch !== 'normal' ? cs.fontStretch : ''),
+      caps: cs.fontVariantCaps || 'normal',
+      kerning: cs.fontKerning || 'auto',
+      rendering: cs.textRendering || 'auto',
+      k: Math.max(0.05, Math.min(40, size / 16)),
+      leading: cs.lineHeight && cs.lineHeight !== 'normal' ? Math.max(0.3, Math.min(10, px(cs.lineHeight) / size)) : 0,
+      ls: px(cs.letterSpacing) / size * 16,
+      ws: px(cs.wordSpacing) / size * 16,
+      transform: /^(uppercase|lowercase|capitalize)$/.test(cs.textTransform) ? cs.textTransform : 'none',
+      // (1 to the left, 2 in the middle, 3 to the right; 0: where the writing begins)
+      align: /center/.test(cs.textAlign) ? 2 : /^(right|end|-webkit-right)$/.test(cs.textAlign) ? 3 : /^(left|-webkit-left)$/.test(cs.textAlign) ? 1 : 0,
+    };
+    const same = F.family === SERIF && !F.italic && F.weight === 400 && !F.stretch && F.caps === 'normal' && F.kerning === 'auto' && F.rendering === 'auto' && F.k === 1 && !F.leading && !F.ls && !F.ws && F.transform === 'none' && !F.align;
+    let id = 0;
+    if (!same) {
+      // (a face keeps its number for as long as the page is open: what was laid out in it stays right)
+      const key = JSON.stringify(F);
+      id = faceIds.get(key);
+      if (!id) { id = faces.length; faceIds.set(key, id); faces.push({ ...F, id }); }
+    }
+    const lines = words(cs.textDecorationLine || 'none').filter((l) => l === 'underline' || l === 'overline' || l === 'line-through');
+    const strokeW = px(cs.webkitTextStrokeWidth);
+    const T = {
+      ...F,
+      id,
+      shadows: shadows(cs.textShadow),
+      lines,
+      lineColor: cs.textDecorationColor && cs.textDecorationColor !== cs.color ? cs.textDecorationColor : null,
+      lineStyle: cs.textDecorationStyle || 'solid',
+      thick: px(cs.textDecorationThickness),
+      stroke: strokeW > 0 ? { w: strokeW, color: cs.webkitTextStrokeColor || cs.color } : null,
+    };
+    return id || T.shadows.length || T.lines.length || T.stroke ? T : null;
+  }
   function shadow() {
     const el = document.createElement('div');
     el.setAttribute('aria-hidden', 'true');
@@ -762,7 +927,14 @@
       plainStyle = read(plainRoot, {}, {});
       plainSheet = read(plainRoot, {}, null);
     }
-    userStyle.textContent = text;
+    // (@import has to come first: what the notes say is one style sheet, in whatever note it is said)
+    const imports = [];
+    text = text.replace(/@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;/g, (rule) => { imports.push(rule); return ''; });
+    userStyle.textContent = imports.join('\n') + (imports.length ? '\n' : '') + text;
+    // (what is fetched arrives later: then everything is asked anew)
+    userStyle.onload = imports.length ? () => { still(); styleIds.clear(); styleList.length = 1; pictureCss = null; adoptFonts(); if (ex) ex.styles_changed(1, now()); } : null;
+    pictureCss = null;
+    adoptFonts();
     still();
     styleIds.clear();
     styleList.length = 1;
@@ -1078,6 +1250,66 @@
     };
     img.src = svgUrl(4, 4, '<div style="width:4px;height:4px;background:rgb(0,255,0)"></div>');
   }
+  // ---- Addresses in a style sheet: url(…). A picture of a box is a world of its own, into
+  // which nothing is fetched: what an address leads to is written into the style sheet the
+  // picture is made from. A file the notebook keeps is there already; one on the web is
+  // fetched - where its keeper lets it be read from elsewhere (the paper must stay readable).
+  const urlData = new Map();
+  const URLS = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]+))\s*\)/g;
+  let pictureCss = null;
+  function fetched(src) {
+    if (urlData.has(src)) return urlData.get(src);
+    urlData.set(src, '');
+    const done = (data) => {
+      urlData.set(src, data || '');
+      if (!data) return;
+      pictureCss = null;
+      for (const st of styleList) if (st && st.hold) st.hold.pics.clear();
+      repaintSoon();
+    };
+    const to = resolve(src);
+    if (!to || !to.url) return '';
+    fetch(to.url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('none'))))
+      .then((blob) => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); }))
+      .then(done, () => done(''));
+    return '';
+  }
+  // The style sheet as a picture of a box is made from it. (A note with several tags answers to each of them.)
+  function cssForPictures() {
+    if (pictureCss === null) {
+      pictureCss = (userStyle ? userStyle.textContent : '').replace(/\[\s*data-tag\s*=\s*/g, '[data-tag~=').replace(URLS, (all, a, b, c) => {
+        const src = (a !== undefined ? a : b !== undefined ? b : c || '').trim();
+        if (!src || /^(data:|#)/i.test(src)) return all;
+        return 'url("' + (fetched(src) || 'data:,') + '")';
+      });
+    }
+    return pictureCss;
+  }
+  // The fonts a style sheet brings along - @font-face, also in a style sheet it fetches with
+  // @import - are made known to the page, for the paper is written on with the page's fonts.
+  let ownFonts = [], fontsDue = 0;
+  function adoptFonts() {
+    for (const f of ownFonts) { try { document.fonts.delete(f); } catch (_) { /* gone already */ } }
+    ownFonts = [];
+    if (!userStyle || !userStyle.sheet || typeof FontFace !== 'function' || !document.fonts) return;
+    const arrived = () => { if (!fontsDue) fontsDue = requestAnimationFrame(() => { fontsDue = 0; if (ex) ex.styles_changed(0, now()); }); };
+    const walk = (sheet) => {
+      let rules;
+      try { rules = sheet.cssRules; } catch (_) { return; }
+      for (const r of rules) {
+        if (r.type === 5) {
+          const family = r.style.getPropertyValue('font-family').trim().replace(/^["']|["']$/g, ''), src = r.style.getPropertyValue('src');
+          if (!family || !src) continue;
+          const from = src.replace(URLS, (all, a, b, c) => { const to = resolve((a !== undefined ? a : b !== undefined ? b : c || '').trim()); return to && to.url ? 'url("' + to.url + '")' : all; });
+          const says = {};
+          for (const [k, name] of [['style', 'font-style'], ['weight', 'font-weight'], ['stretch', 'font-stretch'], ['unicodeRange', 'unicode-range'], ['featureSettings', 'font-feature-settings']]) { const v = r.style.getPropertyValue(name); if (v) says[k] = v; }
+          try { const ff = new FontFace(family, from, says); document.fonts.add(ff); ownFonts.push(ff); ff.load().then(arrived, () => {}); } catch (_) { /* not a font the browser takes */ }
+        } else if (r.type === 3) { if (r.styleSheet) walk(r.styleSheet); }
+        else if (r.cssRules && r.type !== 1) walk(r);
+      }
+    };
+    walk(userStyle.sheet);
+  }
   // Does the style say something the painters do not know?
   function beyond(cs) {
     const sides = ['Top', 'Right', 'Bottom', 'Left'], none = (v) => !v || v === 'none';
@@ -1114,7 +1346,7 @@
       if (A.before) rules += '[data-k="e"]::before{' + held(A.before) + '}';
       if (A.after) rules += '[data-k="e"]::after{' + held(A.after) + '}';
       // (a note with several tags answers to each of them)
-      const css = baseCss() + '\n' + (userStyle ? userStyle.textContent : '').replace(/\[\s*data-tag\s*=\s*/g, '[data-tag~=') + '\n' + rules;
+      const css = baseCss() + '\n' + cssForPictures() + '\n' + rules;
       const inner = '<style>' + xml(css) + '</style>' + (P.note
         ? '<div class="sheet" data-k="s"' + attrs(P.sheet) + ' style="' + bare + held(A.sheet) + '"><div class="note" data-k="e"' + attrs(P.note) + ' style="' + box + held(A.el) + '"></div></div>'
         : '<div class="sheet" data-k="e"' + attrs(P.sheet) + ' style="' + box + held(A.el) + '"></div>');
@@ -1233,13 +1465,14 @@
     const sheetAttrs = { 'data-tags': sheetTags, 'data-die': die, 'data-face': face };
     const noteAttrs = isSheet ? null : { 'data-tags': tags, 'data-title': title, 'data-die': die, 'data-face': face, id: 'n' + id };
     // without a tag of its own first; then what each tag (of the sheet, of the note) adds to that
-    const cs = ask(n++, sheetAttrs, noteAttrs);
+    const cs = ask(n++, sheetAttrs, noteAttrs), bare = { ...cs };
     const sheetTagList = [''].concat(sheetTags ? sheetTags.split(' ') : []);
     const noteTagList = [''].concat(!isSheet && tags ? tags.split(' ') : []);
     for (const st of sheetTagList) for (const nt of noteTagList) {
       if (!st && !nt) continue;
       const tagged = ask(n++, st ? { ...sheetAttrs, 'data-tag': st } : sheetAttrs, noteAttrs && (nt ? { ...noteAttrs, 'data-tag': nt } : noteAttrs));
-      for (const k of WATCH) if (tagged[k] !== cs[k]) cs[k] = tagged[k];
+      // (what a tag changes, it changes; what it leaves alone stays as another tag has made it)
+      for (const k of WATCH) if (tagged[k] !== bare[k]) cs[k] = tagged[k];
       if (tagged.moves) cs.anim = tagged.anim;
       cs.moves = cs.moves || tagged.moves;
     }
@@ -1270,12 +1503,14 @@
         opacity: Math.max(0, Math.min(1, parseFloat(cs.opacity))),
         filter: cs.filter && cs.filter !== 'none' ? cs.filter : null,
         blend: cs.mixBlendMode && cs.mixBlendMode !== 'normal' ? cs.mixBlendMode : null,
+        backdrop: [cs.backdropFilter, cs.webkitBackdropFilter].find((v) => v && v !== 'none') || null,
         radius: px('borderTopLeftRadius'),
         pad: [px('paddingTop'), px('paddingRight'), px('paddingBottom'), px('paddingLeft')],
         border: ['Top', 'Right', 'Bottom', 'Left'].map(side),
         shadows: shadows(cs.boxShadow),
         pic: null,
         hold: null,
+        type: isSheet ? null : typeOf(cs, plain),
       };
       if (beyond(cs)) {
         // something only the browser can paint: it paints a picture of the whole box (see `pictured`)
@@ -1321,6 +1556,24 @@
       if (ctx.roundRect && radius > 0) ctx.roundRect(l - grow, t - grow, r - l + 2 * grow, b - t + 2 * grow, Math.max(0, radius + grow));
       else ctx.rect(l - grow, t - grow, r - l + 2 * grow, b - t + 2 * grow);
     };
+    if (st.backdrop) {
+      // what lies behind the box, seen through a filter: that part of the paper, painted onto itself
+      const m = ctx.getTransform(), k = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+      const xs = [l, r, l, r].map((x, i) => m.a * x + m.c * (i < 2 ? t : b) + m.e), ys = [l, r, l, r].map((x, i) => m.b * x + m.d * (i < 2 ? t : b) + m.f);
+      const room = 3 * Math.max(0, ...(st.backdrop.match(/blur\((-?[\d.]+)px\)/g) || []).map((v) => parseFloat(v.slice(5)) * k)) + 2;
+      const x0 = Math.max(0, Math.floor(Math.min(...xs) - room)), y0 = Math.max(0, Math.floor(Math.min(...ys) - room));
+      const x1 = Math.min(ctx.canvas.width, Math.ceil(Math.max(...xs) + room)), y1 = Math.min(ctx.canvas.height, Math.ceil(Math.max(...ys) + room));
+      if (x1 > x0 && y1 > y0) {
+        ctx.save();
+        box(0);
+        ctx.clip();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        // (its lengths are the note's: as large as the note is seen)
+        ctx.filter = st.backdrop.replace(/(-?(?:\d+\.?\d*|\.\d+))px/g, (_, n) => (+n * k) + 'px');
+        try { ctx.drawImage(ctx.canvas, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); } catch (_) { /* then it is seen as it is */ }
+        ctx.restore();
+      }
+    }
     ctx.save();
     ctx.globalAlpha *= st.opacity;
     if (st.filter) ctx.filter = st.filter;

@@ -25,11 +25,30 @@ pub const REST_MS: f64 = 380.0;
 
 #[derive(Default)]
 pub struct Meas {
-    cache: HashMap<(u8, u32), HashMap<String, f64>>,
+    cache: HashMap<(u32, u8, u32), HashMap<String, f64>>,
     n: usize,
+    /// The face that is in force (see `App::type_on`): words are as wide as it makes them.
+    pub face: u32,
+}
+
+/// The type a style sheet gives a note's writing: the number of its face (0: the notebook's
+/// own), how many times larger it is, how far apart its lines are (0: as ever), and whether
+/// there is anything to it at all - shadows and lines change no width.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Face {
+    pub id: u32,
+    pub k: f64,
+    pub leading: f64,
+    /// Where its lines stand: 0 where the writing begins, 1 left, 2 in the middle, 3 right.
+    pub align: u8,
+    pub any: bool,
 }
 
 impl Meas {
+    pub fn clear(&mut self) {
+        self.cache.clear();
+        self.n = 0;
+    }
     /// Measured large and scaled down, so that rounding to pixels cannot creep in.
     pub fn raw(&mut self, bits: u8, px: f64, s: &str) -> f64 {
         if s.is_empty() {
@@ -39,7 +58,7 @@ impl Meas {
         }
     }
     pub fn width(&mut self, bits: u8, px: f64, s: &str) -> f64 {
-        let key = (bits, (px * 64.0) as u32);
+        let key = (self.face, bits, (px * 64.0) as u32);
         if let Some(w) = self.cache.get(&key).and_then(|m| m.get(s)) {
             return *w;
         }
@@ -111,7 +130,7 @@ impl<'a> Ctx for Cx<'a> {
 }
 
 struct Cached {
-    key: (u32, u64),
+    key: (u32, u64, u32),
     epoch: u32,
     lay: Rc<Layout>,
     /// The frame it was last asked for in.
@@ -627,6 +646,8 @@ pub struct App {
     pub dpr: f64,
     /// Counts the changes of the notebook's style sheet.
     pub css_gen: u32,
+    /// The style whose type is in force (0: none; see `type_on`).
+    pub typed: u32,
     cache: HashMap<(u32, bool), Cached>,
     /// How many layouts are kept before those that are no longer looked at are let go.
     cache_room: usize,
@@ -683,6 +704,8 @@ pub struct App {
     pub css: String,
     pub css_epoch: u32,
     pub styles: std::collections::HashMap<(usize, usize, u32), u32>,
+    /// The type of each style that has one (see `face_of`); asked anew when styles change.
+    pub faces: std::collections::HashMap<u32, Face>,
     /// Is the overview of all dice open, and how far is it scrolled?
     pub map: bool,
     pub map_scroll: f64,
@@ -781,6 +804,7 @@ impl App {
             soft: false,
             dpr: 1.0,
             css_gen: 0,
+            typed: 0,
             cache: HashMap::new(),
             cache_room: 4000,
             frame_no: 0,
@@ -820,6 +844,7 @@ impl App {
             css: String::new(),
             css_epoch: u32::MAX,
             styles: std::collections::HashMap::new(),
+            faces: std::collections::HashMap::new(),
             playing: false,
             map: false,
             map_scroll: 0.0,
@@ -1936,6 +1961,7 @@ impl App {
         }
         self.css_epoch = self.store.epoch;
         self.styles.clear();
+        self.faces.clear();
         let mut css = String::new();
         for b in self.store.all_blocks() {
             if !b.text.contains("```") {
@@ -2271,10 +2297,59 @@ impl App {
         self.edit.as_ref().map(|e| e.id == id).unwrap_or(false)
     }
 
+    /// The type the style sheet gives the writing of whatever has this style.
+    pub fn face_of(&mut self, style: u32) -> Face {
+        if style == 0 {
+            return Face::default();
+        }
+        if let Some(fc) = self.faces.get(&style) {
+            return *fc;
+        }
+        let id = host::face(style);
+        let any = host::face_num(2) > 0.0;
+        let fc = if any { Face { id, k: host::face_num(0).clamp(0.05, 40.0), leading: host::face_num(1), align: host::face_num(3) as u8, any } } else { Face::default() };
+        host::face(0);
+        self.faces.insert(style, fc);
+        fc
+    }
+
+    fn face_of_known(&self, style: u32) -> u32 {
+        self.faces.get(&style).map(|f| f.id).unwrap_or(0)
+    }
+
+    /// From here to `type_off`, words are measured and painted in the type of this style.
+    pub fn type_on(&mut self, style: u32) -> Face {
+        let fc = self.face_of(style);
+        if fc.any {
+            host::face(style);
+            self.meas.face = fc.id;
+            self.typed = style;
+        }
+        fc
+    }
+
+    /// … and in the type of this note.
+    pub fn type_of(&mut self, d: usize, f: usize, bi: usize) -> Face {
+        let style = self.note_style(d, f, bi);
+        self.type_on(style)
+    }
+
+    pub fn type_off(&mut self) {
+        if self.typed != 0 {
+            host::face(0);
+            self.meas.face = 0;
+            self.typed = 0;
+        }
+    }
+
     pub fn layout_for(&mut self, d: usize, f: usize, bi: usize, edit: bool) -> Rc<Layout> {
+        // (the type a style sheet gives the note decides how wide its words are, and how large)
+        let style = self.note_style(d, f, bi);
+        let fc = self.face_of(style);
+        let k = if fc.any { fc.k } else { 1.0 };
         let b = &self.store.dice[d].faces[f].blocks[bi];
         let wlp = b.w / b.size * EM;
-        let key = (b.rev, wlp.to_bits());
+        let key = (b.rev, wlp.to_bits(), fc.id ^ ((fc.any as u32) << 31));
         let rtl = self.rtl();
         let frame_no = self.frame_no;
         if let Some(c) = self.cache.get_mut(&(b.id, edit)) {
@@ -2283,8 +2358,26 @@ impl App {
                 return c.lay.clone();
             }
         }
+        // (laid out in its own type, whatever is in force just now)
+        let was = self.typed;
+        if was != 0 || fc.id != 0 {
+            host::face(if fc.id != 0 { style } else { 0 });
+            self.meas.face = fc.id;
+        }
+        mark::set_leading(fc.leading, fc.align);
+        let b = &self.store.dice[d].faces[f].blocks[bi];
         let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: (d, f, b.id) };
-        let lay = Rc::new(mark::layout(&b.text, &Opts { width: wlp, edit, unit: b.size / EM, rtl }, &mut cx));
+        let mut lay = mark::layout(&b.text, &Opts { width: wlp / k, edit, unit: b.size / EM * k, rtl }, &mut cx);
+        if k != 1.0 {
+            lay.scale(k);
+        }
+        mark::set_leading(0.0, 0);
+        if was != 0 || fc.id != 0 {
+            // (what was in force before - nothing, as a rule - is in force again)
+            host::face(was);
+            self.meas.face = if was != 0 { self.face_of_known(was) } else { 0 };
+        }
+        let lay = Rc::new(lay);
         if self.cache.len() > self.cache_room {
             // what was not looked at in this frame or the one before goes; what is in
             // sight stays, however much that is

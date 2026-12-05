@@ -1876,6 +1876,56 @@ try {
       JSON.stringify([mailTop, mailLeft, mailMiddle, canPicture, sealEdge, sealMoving, sealThen, sealNow, p.logs]));
     await p.close();
 
+    // the writing takes its type from the style sheet too: how large it is, the room between its
+    // letters, shadows under it, where its lines stand - and the note is laid out for it
+    p = await launch(origin + '/kubushka.html?lang=en');
+    await p.settle();
+    await p.click(60, 150);
+    await p.type('# Same\nlarge words here, #big');
+    await p.key('Escape');
+    await p.settle();
+    await p.click(60, 600);
+    await p.type('# Side\nii, #far');
+    await p.key('Escape');
+    await p.settle();
+    const sameThen = await p.loc('Same'), sideBox = await p.loc('Side');
+    const darkIn = (box, from, to) => p.eval(`(() => { const c = document.getElementById('paper'), k = c.width / c.clientWidth, x = c.getContext('2d'); let n = 0, pink = 0;
+      const b = ${JSON.stringify(box)}, d = x.getImageData(Math.round((b[0] + b[2] * ${from}) * k), Math.round(b[1] * k), Math.max(1, Math.round(b[2] * ${to - from} * k)), Math.max(1, Math.round(b[3] * k))).data;
+      for (let i = 0; i < d.length; i += 4) { if (d[i] < 90 && d[i + 1] < 90 && d[i + 2] < 120) n++; if (d[i] > 200 && d[i + 1] < 80 && d[i + 2] > 200) pink++; }
+      return [n, pink]; })()`);
+    const sideThen = sideBox ? [await darkIn(sideBox, 0, 0.4), await darkIn(sideBox, 0.6, 1)] : null;
+    await p.click(1120, 470);
+    await p.type('```css\n.note[data-tag="big"] { font-size: 32px; letter-spacing: 4px; text-shadow: 4px 4px 0 rgb(255, 0, 255); }\n.note[data-tag="far"] { text-align: right; }\n```');
+    await p.key('Escape');
+    await p.settle();
+    await p.tick(3);
+    const sameNow = await p.loc('Same'), sideAfter = await p.loc('Side'), sideNow = sideAfter ? [await darkIn(sideAfter, 0, 0.4), await darkIn(sideAfter, 0.6, 1)] : null;
+    const pinkNow = sameNow ? await darkIn(sameNow, 0, 1) : null;
+    // a font the style sheet brings along (here: one the device has, under a name of its own), and a
+    // style sheet fetched by another - said in a later note, and still at the head of them all
+    await p.click(60, 380);
+    await p.type('# Own\niiiiiiiiii mmmmmmmmmm, #own #lent');
+    await p.key('Escape');
+    await p.settle();
+    const ownThen = await p.loc('Own');
+    await p.click(700, 480);
+    await p.type('```css\n@font-face { font-family: Brought; src: local("DejaVu Sans Mono"), local("Liberation Mono"), local("Menlo"), local("Consolas"), local("Courier New"); }\n.note[data-tag="own"] { font-family: Brought, serif; }\n@import url("data:text/css,.note%5Bdata-tag%3D%22lent%22%5D%7Bbackground-color%3Argb(0%2C200%2C255)%7D");\n```');
+    await p.key('Escape');
+    await p.settle();
+    await sleep(500);
+    await p.tick(3);
+    const ownNow = await p.loc('Own');
+    const brought = await p.eval(`[...document.fonts].filter((f) => f.family.replace(/"/g, '') === 'Brought').map((f) => f.status).join()`);
+    const lent = ownNow ? await p.eval(`(() => { const c = document.getElementById('paper'), k = c.width / c.clientWidth, d = c.getContext('2d').getImageData(Math.round(${ownNow[0] + ownNow[2] - 2} * k), Math.round(${ownNow[1] + 3} * k), 1, 1).data; return [d[0], d[1], d[2]]; })()`) : null;
+    check('a style sheet sets the type of a note - its size, the room between letters, a shadow, where the lines stand, a font it brings along - and the note is laid out for it',
+      !!sameThen && !!sameNow && !!sideThen && !!sideNow && !!pinkNow &&
+      sameNow[3] > sameThen[3] * 1.3 && sameNow[2] > sameThen[2] * 2 && pinkNow[1] > 40 &&
+      // (the lines of the other stood at the left of the room the note has, and stand at its right now)
+      sideThen[0][0] > 20 && sideAfter[2] > sideBox[2] * 2 && sideNow[0][0] === 0 && sideNow[1][0] > 20 &&
+      brought === 'loaded' && !!ownThen && !!ownNow && Math.abs(ownNow[2] - ownThen[2]) > 8 && !!lent && lent[0] < 30 && lent[1] > 170 && lent[2] > 220 && p.logs.length === 0,
+      JSON.stringify([sameThen, sameNow, pinkNow, sideBox, sideAfter, sideThen, sideNow, brought, ownThen, ownNow, lent, p.logs]));
+    await p.close();
+
     // in a language that reads from the right, and on a phone
     p = await launch(origin + '/kubushka.html?lang=ar', { width: 412, height: 915, phone: true });
     await p.settle();

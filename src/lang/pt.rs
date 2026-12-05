@@ -173,7 +173,7 @@ Um bloco delimitado por três acentos graves, com `css`, é uma folha de estilo 
 }
 ```
 
-Tudo o que o CSS diz sobre uma caixa é pintado: gradientes em camadas, bordas feitas de imagens, contornos, `::before` e `::after` — e uma `animation` anda.",
+Tudo o que o CSS diz sobre uma caixa é pintado: gradientes em camadas, bordas feitas de imagens, contornos, `::before` e `::after` — e uma `animation` anda. A escrita também obedece: a fonte, o tamanho, o espaço entre letras e linhas, as sombras, o lugar das linhas.",
         styled: "Esta nota leva a etiqueta #Lema — e é a folha de estilo ao lado que a pinta.",
         media: "## Imagens, som, filme
 `![uma legenda](endereço)` sozinho numa linha mostra o que há no endereço: uma imagem, um filme, um som, um PDF, uma página da web. Valem endereços da web, e também arquivos que estejam ao lado deste. Ou solte um arquivo sobre o papel — **anexar** faz o mesmo — e ele passa a viajar dentro do caderno.
