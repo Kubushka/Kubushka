@@ -1177,6 +1177,25 @@ impl Term {
         }
     }
 
+    /// Does the filter ask - and not deny - for something of the kind `of` names?
+    fn asks(&self, of: &dyn Fn(&Term) -> bool) -> bool {
+        match self {
+            Term::Not(_) => false,
+            Term::And(v) | Term::Or(v) => v.iter().any(|t| t.asks(of)),
+            t => of(t),
+        }
+    }
+
+    /// … and is one of those things true of this one? (What a list finds when no kind is
+    /// named has to be spoken of itself: see `list`.)
+    fn says(&self, it: &Item, here: (usize, usize), of: &dyn Fn(&Term) -> bool) -> bool {
+        match self {
+            Term::Not(_) => false,
+            Term::And(v) | Term::Or(v) => v.iter().any(|t| t.says(it, here, of)),
+            t => of(t) && t.lets(it, here, true),
+        }
+    }
+
     pub fn lets(&self, it: &Item, here: (usize, usize), plain: bool) -> bool {
         match self {
             Term::Tag(t) => it.tags.iter().any(|x| x == t),
@@ -1409,7 +1428,18 @@ pub fn list(store: &Store, filter: &str, here: (usize, usize, u32), facts: &RefC
     let mut facts = facts.borrow_mut();
     facts.sync(store);
     let laid = &facts.laid;
-    let (sheets, tasks, drawings, cards) = (wants(Kind::Sheet), wants(Kind::Task(false)), wants(Kind::Drawing), wants(Kind::Card));
+    // With no `is:` at all a list holds notes - and sheets too, each for what is its own:
+    // a sheet is found where the filter asks for something a sheet carries itself (the tags
+    // given to it, when it was begun or changed, and by whom) and that is true of it; and a
+    // note is not found merely for the sheet it lies on - `creator:ada` finds Ada's sheets,
+    // not every note on them (`is:note creator:ada` finds those). Whoever asks for notes as
+    // such (a module: `things`) is given notes, as ever.
+    let free = plain && COLLECT.with(|c| c.borrow().is_none());
+    let of_sheet = |t: &Term| matches!(t, Term::Tag(_) | Term::Stamp(..) | Term::Who(..));
+    let kept_by_sheet = |t: &Term| matches!(t, Term::Stamp(..) | Term::Who(..));
+    let of_note = |t: &Term| !matches!(t, Term::Stamp(..) | Term::Who(..) | Term::Is(_));
+    let sheets_only_where_said = free && f.term.asks(&kept_by_sheet);
+    let (sheets, tasks, drawings, cards) = (wants(Kind::Sheet) || free, wants(Kind::Task(false)), wants(Kind::Drawing), wants(Kind::Card));
     // (the day that counts, the number, the line - and how the day comes round again, from which day on)
     let mut out: Vec<(Option<i32>, Option<f64>, String, Option<(i32, Every)>)> = Vec::new();
     let today = facts.today;
@@ -1430,7 +1460,7 @@ pub fn list(store: &Store, filter: &str, here: (usize, usize, u32), facts: &RefC
             }
             if sheets && !face.is_empty() {
                 let it = Item { kind: Kind::Sheet, die: di, face: fi, facts: &laid[di][fi], tags: sheet_tags, sheet_tags, meta, today };
-                if f.term.lets(&it, spot, plain) {
+                if f.term.lets(&it, spot, plain) && (!free || f.term.says(&it, spot, &of_sheet)) {
                     let head = face.blocks.iter().find(|b| b.text.starts_with('#')).or(face.blocks.first());
                     let mut name = head.map(|b| label(b.text.lines().next().unwrap_or(""), 60)).unwrap_or_else(|| "—".to_string());
                     // (a sheet without a heading is known by its tags)
@@ -1463,7 +1493,7 @@ pub fn list(store: &Store, filter: &str, here: (usize, usize, u32), facts: &RefC
                 let one = std::slice::from_ref(known);
                 let it = Item { kind: Kind::Note, die: di, face: fi, facts: one, tags: &known.tags, sheet_tags, meta, today };
                 // (with no `is:` at all, a list holds notes; with one, a note has to be let in like anything else)
-                if !own && f.term.lets(&it, spot, plain) {
+                if !own && f.term.lets(&it, spot, plain) && (!sheets_only_where_said || f.term.says(&it, spot, &of_note)) {
                     let row = if f.embed {
                         format!("![[^b{}]]", b.id)
                     } else {
@@ -2027,6 +2057,46 @@ mod tests {
         let by = l("is:sheet sort:created");
         assert!(at(&by, "loose") < at(&by, "Plan") && at(&by, "Plan") < at(&by, "Old"), "{by}");
         assert_eq!(l("is:sheet modified:week as:count"), "2");
+        // with no kind named, a list holds notes - and the sheets the filter speaks of: one that
+        // carries the tag asked for, or was begun or changed then, or by them
+        s.add_block(0, 3, 0.1, 0.1, 0.3, 0.02, "# Chorus
+sung twice, tidy");
+        s.add_block(0, 3, 0.1, 0.5, 0.3, 0.02, "a verse, marked #shed");
+        s.dice[0].faces[3].tags = "Song".into();
+        s.dice[0].faces[3].meta = Meta { created: day(-1), modified: day(0), creator: "Simon".into(), modifier: "Ada".into() };
+        let facts = RefCell::new(Facts::new());
+        facts.borrow_mut().today = 20789;
+        let l = |f: &str| list(&s, f, (0, 5, 0), &facts).replace('\n', " | ");
+        let rows = |f: &str| -> Vec<String> { let got = l(f); if got == "—" { Vec::new() } else { got.split(" | ").map(|r| r.split('|').nth(1).unwrap_or(r).trim_end_matches("]]").to_string()).collect() } };
+        // (a tag: the notes that say it, and the sheets it was given to - the sheet first, as it lies)
+        assert_eq!(rows("#song"), ["▢ Chorus"]);
+        assert_eq!(rows("#shed"), ["▢ loose words about seeds · shed · tidy", "a verse, marked #shed"]);
+        assert_eq!(rows("is:note #shed"), ["a verse, marked #shed"]);
+        assert_eq!(rows("is:sheet #shed"), ["▢ loose words about seeds · shed · tidy"]);
+        // (who began a sheet, who changed it, and when: the sheets - not every note that lies on them)
+        assert_eq!(rows("creator:simon"), ["▢ Chorus"]);
+        assert_eq!(rows("modifier:ada"), ["▢ Chorus"]);
+        assert_eq!(rows("creator:ada"), ["▢ Plan"]);
+        assert_eq!(rows("created:>=-3"), ["▢ loose words about seeds · shed · tidy", "▢ Chorus"]);
+        assert_eq!(rows("is:note creator:simon"), ["Chorus", "a verse, marked #shed"]);
+        assert_eq!(rows("creator:simon -#song"), Vec::<String>::new());
+        assert_eq!(rows("creator:bo -#song"), ["▢ loose words about seeds · shed · tidy"]);
+        // (… but a note that is asked for by something of its own is found there as before)
+        // (and the sheet with it, if what is asked is true of the sheet as a whole)
+        assert_eq!(rows("creator:simon \"verse\""), ["▢ Chorus", "a verse, marked #shed"]);
+        assert_eq!(rows("modified:today #garden"), ["Plan"]);
+        assert_eq!(rows("#song | \"spade\""), ["Tools", "▢ Chorus"]);
+        // (what does not speak of a sheet finds none: words, places, and what is denied)
+        assert_eq!(rows("tidy"), ["Chorus"]);
+        assert!(!l("sheet:#song").contains('▢') && l("sheet:#song").contains("Chorus") && l("sheet:#song").contains("verse"), "{}", l("sheet:#song"));
+        assert!(!l("-#garden").contains('▢') && !l("").contains('▢'));
+        assert_eq!(l("#song as:count"), "1");
+        assert_eq!(l("creator:any as:count"), "3");
+        // (a module that asks for notes is given notes)
+        let got = crate::json::parse(&things(&s, "#shed", (9, 9, 0), &facts)).unwrap();
+        assert_eq!(got.arr().len(), 1);
+        let got = crate::json::parse(&things(&s, "creator:simon", (9, 9, 0), &facts)).unwrap();
+        assert_eq!(got.arr().len(), 2);
     }
 
     fn lines(s: &Store, f: &str) -> Vec<String> {

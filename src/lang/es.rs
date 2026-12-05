@@ -189,7 +189,7 @@ Mientras no se escribe en ninguna nota — **Esc** sale de ella — cada herrami
 
 {{list: is:todo}}
 
-Un filtro se compone de `#etiqueta`, `[[Nombre]]` (enlaza allí), una palabra o `\"varias palabras\"` (las contiene), `sheet:here`, `die:here`, `sheet:#etiqueta`, y `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Un espacio significa *y*, `|` significa *o*, `-` significa *no*, los paréntesis agrupan, `limit:5` acorta la lista.",
+Un filtro se compone de `#etiqueta`, `[[Nombre]]` (enlaza allí), una palabra o `\"varias palabras\"` (las contiene), `sheet:here`, `die:here`, `sheet:#etiqueta`, y `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Un espacio significa *y*, `|` significa *o*, `-` significa *no*, los paréntesis agrupan, `limit:5` acorta la lista. Sin `is:`, una lista contiene notas — y las hojas que llevan la etiqueta pedida, o que se empezaron o cambiaron cuando, o por quien, ella pregunta.",
         sheets: "## Hojas
 Una hoja lleva etiquetas propias: haz clic en los puntos de su esquina o pulsa **#**. Esta lleva *noche*, y la hoja de estilo de abajo la alcanza como `.sheet`:
 

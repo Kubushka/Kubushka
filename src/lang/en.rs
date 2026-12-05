@@ -189,7 +189,7 @@ When no note is being written in — **Esc** leaves one — every tool has its k
 
 {{list: is:todo}}
 
-A filter is made of `#tag`, `[[Name]]` (links there), a word or `\"some words\"` (contains them), `sheet:here`, `die:here`, `sheet:#tag`, and `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. A blank means *and*, `|` means *or*, `-` means *not*, brackets group, `limit:5` cuts the list short.",
+A filter is made of `#tag`, `[[Name]]` (links there), a word or `\"some words\"` (contains them), `sheet:here`, `die:here`, `sheet:#tag`, and `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. A blank means *and*, `|` means *or*, `-` means *not*, brackets group, `limit:5` cuts the list short. Without `is:` a list holds notes — and the sheets that carry the tag asked for, or were begun or changed when, or by whom, it asks.",
         sheets: "## Sheets
 A sheet carries tags of its own: click the pips in its corner, or press **#**. This one is tagged *night*, and the style sheet below reaches it as `.sheet`:
 

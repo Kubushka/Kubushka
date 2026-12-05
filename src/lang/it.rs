@@ -189,7 +189,7 @@ Quando non stai scrivendo in nessuna nota — **Esc** ti fa uscire — ogni stru
 
 {{list: is:todo}}
 
-Un filtro è fatto di `#etichetta`, `[[Nome]]` (rimanda lì), una parola o `\"alcune parole\"` (le contiene), `sheet:here`, `die:here`, `sheet:#etichetta`, e `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Uno spazio significa *e*, `|` significa *o*, `-` significa *non*, le parentesi raggruppano, `limit:5` tronca l’elenco.",
+Un filtro è fatto di `#etichetta`, `[[Nome]]` (rimanda lì), una parola o `\"alcune parole\"` (le contiene), `sheet:here`, `die:here`, `sheet:#etichetta`, e `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Uno spazio significa *e*, `|` significa *o*, `-` significa *non*, le parentesi raggruppano, `limit:5` tronca l’elenco. Senza `is:` un elenco contiene note — e i fogli che portano l’etichetta richiesta, o che sono stati iniziati o modificati quando, o da chi, esso chiede.",
         sheets: "## Fogli
 Un foglio porta etichette proprie: fai clic sui puntini nel suo angolo, oppure premi **#**. Questo ha l’etichetta *notte*, e il foglio di stile qui sotto lo raggiunge come `.sheet`:
 

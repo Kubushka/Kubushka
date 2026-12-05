@@ -189,7 +189,7 @@ Tant qu'on n'écrit dans aucune note — **Échap** la quitte — chaque outil a
 
 {{list: is:todo}}
 
-Un filtre se compose de `#étiquette`, `[[Nom]]` (y renvoie), un mot ou `\"quelques mots\"` (les contient), `sheet:here`, `die:here`, `sheet:#étiquette`, et `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Un espace veut dire *et*, `|` veut dire *ou*, `-` veut dire *sauf*, les parenthèses regroupent, `limit:5` raccourcit la liste.",
+Un filtre se compose de `#étiquette`, `[[Nom]]` (y renvoie), un mot ou `\"quelques mots\"` (les contient), `sheet:here`, `die:here`, `sheet:#étiquette`, et `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Un espace veut dire *et*, `|` veut dire *ou*, `-` veut dire *sauf*, les parenthèses regroupent, `limit:5` raccourcit la liste. Sans `is:`, une liste contient des notes — et les feuilles qui portent l’étiquette demandée, ou qui ont été commencées ou modifiées quand, ou par qui, elle le demande.",
         sheets: "## Feuilles
 Une feuille porte ses propres étiquettes : cliquez sur les points dans son coin, ou appuyez sur **#**. Celle-ci porte *nuit*, et la feuille de style ci-dessous l'atteint par `.sheet` :
 

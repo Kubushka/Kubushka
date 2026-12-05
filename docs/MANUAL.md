@@ -508,7 +508,8 @@ or in the note.
     sheet:here         lies on the sheet the list is on      die:here   on its die
     sheet:#tag         lies on a sheet that carries the tag
     is:note  is:task  is:todo  is:done  is:sheet  is:drawing  is:card
-                       what kind of thing it is (without one: notes)
+                       what kind of thing it is (without one: notes - and
+                       sheets, see below)
     a b                a and b
     a | b              a or b
     -a                 not a
@@ -529,9 +530,23 @@ or in the note.
 
     {{list: #urgent -#done}}              notes tagged urgent but not done
     {{list: is:todo sheet:here}}          the open tasks on this sheet
-    {{list: is:sheet #project}}           the sheets tagged project
+    {{list: #song}}                       the notes that say #song, and the sheets tagged song
+    {{list: is:sheet #project}}           only the sheets tagged project
+    {{list: creator:ada}}                 the sheets Ada began
+    {{list: is:note modifier:me}}         the notes on the sheets I changed last
     {{list: [[Kubushka]] | "the die"}}        what links to Kubushka, or says "the die"
     {{list: is:drawing}}                  every named drawing
+
+**With no `is:` a list holds notes - and sheets, each for what is its own.** A
+sheet is found where the filter asks for something a sheet carries itself -
+the tags given to it, when it was begun or changed, and by whom - and that is
+true of it: `#song` finds the notes that say `#song` and the sheets tagged
+`song` (a sheet stands before its notes, marked ▢); `creator:ada` and
+`modified:week` find sheets. A note is not found merely for the sheet it lies
+on - Ada's sheets, not every note on them -, but it is as soon as the filter
+asks for something of the note as well (`modified:week #idea`), or for notes
+by name (`is:note creator:ada`). Words, links and places (`sheet:here`,
+`sheet:#tag`) speak of notes alone and find no sheet by themselves.
 
 ### Talks
 
@@ -617,13 +632,16 @@ Lists ask for all of it:
     creator:none                 by nobody who said a name
     sort:modified  sort:created  the latest first; what is not known, last
 
-    {{list: is:sheet modified:week sort:modified}}   what was worked on lately
+    {{list: modified:week sort:modified}}            the sheets worked on lately
+    {{list: creator:ada}}                            the sheets Ada began
     {{list: is:todo modifier:me}}                    open tasks on sheets I changed last
-    {{count: is:sheet created:month}}                how many sheets are new
+    {{count: created:month}}                         how many sheets are new
 
-Whatever lies on a sheet — a note, a task, a card, a drawing — is found by
-what is known of its sheet: the times and names are the sheet's, not each
-note's.
+The times and names are the sheet's, not each note's: asked for by themselves
+they find sheets. Whatever lies on a sheet — a note, a task, a card, a
+drawing — is found by what is known of its sheet as soon as the filter names
+its kind (`is:note creator:ada`) or asks for something of its own as well
+(`#idea modified:week`).
 
 ### Styles
 

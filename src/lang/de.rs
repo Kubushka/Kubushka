@@ -189,7 +189,7 @@ Solange in keiner Notiz geschrieben wird — **Esc** verlässt sie — hat jedes
 
 {{list: is:todo}}
 
-Ein Filter besteht aus `#Schlagwort`, `[[Name]]` (verweist dorthin), einem Wort oder `\"mehreren Wörtern\"` (enthält sie), `sheet:here`, `die:here`, `sheet:#Schlagwort` und `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Ein Leerzeichen heißt *und*, `|` heißt *oder*, `-` heißt *nicht*, Klammern fassen zusammen, `limit:5` kürzt die Liste.",
+Ein Filter besteht aus `#Schlagwort`, `[[Name]]` (verweist dorthin), einem Wort oder `\"mehreren Wörtern\"` (enthält sie), `sheet:here`, `die:here`, `sheet:#Schlagwort` und `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Ein Leerzeichen heißt *und*, `|` heißt *oder*, `-` heißt *nicht*, Klammern fassen zusammen, `limit:5` kürzt die Liste. Ohne `is:` enthält eine Liste Notizen — und die Blätter, die das gefragte Schlagwort tragen oder dann, oder von dem, begonnen oder geändert wurden, wonach sie fragt.",
         sheets: "## Blätter
 Ein Blatt trägt eigene Schlagwörter: klick auf die Augen in seiner Ecke oder drück **#**. Dieses hier trägt *nacht*, und das Stylesheet darunter erreicht es als `.sheet`:
 

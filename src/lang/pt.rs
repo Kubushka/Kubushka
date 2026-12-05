@@ -189,7 +189,7 @@ Quando nenhuma nota está em edição — **Esc** sai da nota — cada ferrament
 
 {{list: is:todo}}
 
-Um filtro é feito de `#etiqueta`, `[[Nome]]` (com link para lá), uma palavra ou `\"algumas palavras\"` (contém essas palavras), `sheet:here`, `die:here`, `sheet:#etiqueta`, e `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Um espaço significa *e*, `|` significa *ou*, `-` significa *não*, parênteses agrupam, `limit:5` encurta a lista.",
+Um filtro é feito de `#etiqueta`, `[[Nome]]` (com link para lá), uma palavra ou `\"algumas palavras\"` (contém essas palavras), `sheet:here`, `die:here`, `sheet:#etiqueta`, e `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Um espaço significa *e*, `|` significa *ou*, `-` significa *não*, parênteses agrupam, `limit:5` encurta a lista. Sem `is:`, uma lista contém notas — e as folhas que têm a etiqueta pedida, ou que foram começadas ou alteradas quando, ou por quem, ela pergunta.",
         sheets: "## Folhas
 Uma folha tem etiquetas próprias: clique nas pintas do canto, ou pressione **#**. Esta leva a etiqueta *noite*, e a folha de estilo abaixo chega até ela como `.sheet`:
 
