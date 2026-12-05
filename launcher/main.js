@@ -172,18 +172,28 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /// A small picture of a notebook as it is right now, for the overview. Never of one
 /// that is under lock: its picture would lie in the open.
 async function snap(t) {
-  if (!t.book.lib || t.loading || !t.ready || active !== t.key || Date.now() - t.snapped < 4000 || !win || win.isMinimized()) return;
-  t.snapped = Date.now();
+  if (!t.book.lib || t.loading || !t.ready) return;
   try {
-    if (t.locked || (await ask_page(t, LOCKED)) !== false) {
+    // (asked every time, and before anything else: a notebook that was locked a moment ago
+    // must lose the picture it has, however lately that was taken)
+    const sealed = async () => t.locked || (await ask_page(t, LOCKED)) !== false;
+    const file = lib.thumbOf(t.book.id);
+    if (await sealed()) {
       t.locked = true;
-      await fsp.rm(lib.thumbOf(t.book.id), { force: true });
+      await fsp.rm(file, { force: true });
       return;
     }
+    if (active !== t.key || Date.now() - t.snapped < 4000 || !win || win.isMinimized()) return;
+    t.snapped = Date.now();
     const img = await t.view.webContents.capturePage();
     if (img.isEmpty()) return;
-    const file = lib.thumbOf(t.book.id);
     await writeAtomic(file, img.resize({ width: 720, quality: 'good' }).toJPEG(84));
+    // (locked while the picture was being taken: then it is not kept)
+    if (await sealed()) {
+      t.locked = true;
+      await fsp.rm(file, { force: true });
+      return;
+    }
     tell('thumb', t.book.file, pathToFileURL(file).href + '?' + Date.now());
   } catch (_) { /* no picture, then */ }
 }

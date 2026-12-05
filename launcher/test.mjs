@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
+/// The number of the launcher that is tested.
+const MINE = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')).version;
 const root = resolve(here, '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const electron = [process.env.ELECTRON, join(here, 'node_modules/.bin/electron'), 'electron', 'electron43', 'electron42', 'electron41', 'electron40']
@@ -606,7 +608,10 @@ try {
   await shell.press('#tabs .home');
   await atStart();
   const hadPicture = (await card('Journal.html'))[2];
-  const pictures = readdirSync(join(dirs.data, 'thumbs')).length;
+  // (a picture that is still being taken would be counted too late: wait until none comes or goes any more)
+  const thumbs = () => readdirSync(join(dirs.data, 'thumbs')).length;
+  for (let was = -1, calm = 0; calm < 4; ) { const n = thumbs(); calm = n === was ? calm + 1 : 0; was = n; await sleep(400); }
+  const pictures = thumbs();
   await shell.press('.book[data-file="Journal.html"] .cover');
   const journal = await book('Journal.html');
   await until(async () => (await probe(journal)).blocks > 20, 15000);
@@ -637,6 +642,7 @@ try {
   await atStart();
   await sleep(600);
   const still = await card('Journal.html');
+  await until(() => thumbs() === pictures - 1, 4000);
   check('a notebook under lock has no picture in the overview and nothing is told of what is in it; opened again it asks for its password, in its tab',
     hadPicture && sealed && !!under && !/notes \d/.test(under[1]) && !readFileSync(join(dirs.lib, 'Journal.html'), 'utf8').includes('a second thought') && wants && opens && !still[2] && readdirSync(join(dirs.data, 'thumbs')).length === pictures - 1,
     JSON.stringify([hadPicture, sealed, under, wants, opens, still, existsSync(join(dirs.data, 'thumbs')) && readdirSync(join(dirs.data, 'thumbs'))]));
@@ -729,7 +735,7 @@ try {
   const left = await until(() => third.exitCode !== null, 15000);
   const begun = await until(() => existsSync(join(tmp, 'begun')) && readFileSync(join(tmp, 'begun'), 'utf8'), 8000);
   check('a later launcher is told of on the overview - with what is new, and a way to put it off -, fetched from there and put in the place of the one that runs; "restart now" leaves, and begins the new one when the old one is gone. Whoever is asked learns the program\'s name and number, nothing else',
-    !!offer && offer[0] === 'found' && offer[1] === 'Kubushka 9.9.9 is out.' && offer[2] === 'update|what is new|later' && /0\.1\.0/.test(offer[3]) && /Kubushka 0\.1\.0/.test(mineShown) && quiet && keptOff === false && !!againU &&
+    !!offer && offer[0] === 'found' && offer[1] === 'Kubushka 9.9.9 is out.' && offer[2] === 'update|what is new|later' && offer[3].includes(MINE) && mineShown.includes('Kubushka ' + MINE) && quiet && keptOff === false && !!againU &&
     askedOnce.length === 1 && /^Kubushka-launcher\/\d+\.\d+\.\d+$/.test(askedOnce[0][1]) && feedAsked.every((x) => x[2] === '') && !!ready && /Kubushka 9\.9\.9 is here/.test(ready[1]) && /^restart now/.test(ready[2]) && replaced && notYet && left && /^begun/.test(begun || ''),
     JSON.stringify([offer, mineShown, quiet, keptOff, againU, feedAsked, ready, replaced, notYet, left, begun]));
   feedServer.close();

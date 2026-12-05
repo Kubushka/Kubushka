@@ -319,6 +319,8 @@ class Library {
       const e = this.entry(file);
       if (!e.id) e.id = crypto.randomBytes(6).toString('hex');
       Object.assign(e, { mtime, size: st.size, info });
+      // (a notebook that is under lock now: the picture taken of it before does not stay in the open)
+      if (info.locked) await fsp.rm(this.thumbOf(e.id), { force: true }).catch(() => {});
       found.add(file);
     };
     // (a few at a time: the files are large)
