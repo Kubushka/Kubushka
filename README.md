@@ -4,7 +4,7 @@
 
 ![A sheet of a Kubushka notebook: notes, links drawn as threads, and the smaller die in the middle](docs/screenshots/notebook.png)
 
-[Website and live notebook](https://kubushka.github.io/Kubushka/) · [The manual](docs/MANUAL.md)
+[Website and live notebook](https://kubushka.github.io/Kubushka/) · [Downloads](https://github.com/Kubushka/Kubushka/releases/latest) · [The manual](docs/MANUAL.md)
 
 ## About
 
@@ -180,9 +180,14 @@ and saves into its file, in place.
 
 ![A new notebook in the launcher, about to be made as a copy of the template "Recipes"](docs/screenshots/launcher-new.png)
 
-Installers — Windows (`.exe`), macOS (`.dmg` or `.zip`), Linux (`.AppImage`):
+Installers — Windows (`.exe`), macOS (`.dmg` or `.zip`), Linux (`.AppImage`) —
+are with every [release](https://github.com/Kubushka/Kubushka/releases/latest),
+beside `kubushka.html` and the sums to check them by. To make them yourself:
 
     cd launcher && npm install && node dist.mjs      # → launcher/dist/
+
+Pushing a tag — `git tag v0.1.0 && git push origin v0.1.0` — lets GitHub build
+them all and publish them as a release.
 
 They are not signed, so Windows and macOS warn before they start the program;
 the [manual](docs/MANUAL.md#installers) says what that means and how to sign.
@@ -215,6 +220,7 @@ minutes.
 | `tests/` | the browser suite, the language check, and a notebook with a program of its own to test against |
 | `launcher/` | the desktop program, its tests and its installers |
 | `docs/` | the manual and the screenshots |
+| `.github/workflows/release.yml` | a pushed tag like `v0.1.0` builds the notebook and the installers and publishes them as a release |
 | branch `gh-pages` | the website |
 
 ## Troubleshooting

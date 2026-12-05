@@ -1,0 +1,107 @@
+# A release: push a tag like v0.1.0, and this builds the notebook, packs the
+# launcher for Linux, Windows and macOS, and publishes all of it - with the sums
+# a launcher checks before it takes a later one of itself (launcher/update.js).
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# The tag has to be the number in Cargo.toml and in launcher/package.json.
+#
+# Run by hand (Actions -> release -> Run workflow) it builds and packs all of it
+# the same way and publishes nothing: what was made is kept with the run.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notebook:
+    name: the notebook
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is the number of what is built
+        if: github.ref_type == 'tag'
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "^version = \"$v\"" Cargo.toml || { echo "Cargo.toml is not version $v"; exit 1; }
+          grep -q "\"version\": \"$v\"" launcher/package.json || { echo "launcher/package.json is not version $v"; exit 1; }
+      - name: Rust, with WebAssembly
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+      - name: Unit tests
+        run: cargo test --release
+      - name: Build kubushka.html
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notebook
+          path: kubushka.html
+          if-no-files-found: error
+
+  installers:
+    name: the launcher (${{ matrix.what }})
+    needs: notebook
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, what: linux }
+          - { os: windows-latest, what: win }
+          - { os: macos-latest, what: mac }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # (new notebooks begin as the one that was just built: it is packed with the launcher)
+      - uses: actions/download-artifact@v4
+        with:
+          name: notebook
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: launcher/package-lock.json
+      - name: What packs it
+        working-directory: launcher
+        run: npm ci
+      - name: Pack
+        working-directory: launcher
+        run: node dist.mjs ${{ matrix.what }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.what }}
+          path: |
+            launcher/dist/Kubushka-*.AppImage
+            launcher/dist/Kubushka-*.exe
+            launcher/dist/Kubushka-*.dmg
+            launcher/dist/Kubushka-*.zip
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    if: github.ref_type == 'tag'
+    needs: [notebook, installers]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: The sum of every file
+        working-directory: out
+        run: |
+          sha256sum Kubushka-* kubushka.html > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "Kubushka ${GITHUB_REF_NAME#v}" --generate-notes

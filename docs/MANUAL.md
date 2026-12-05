@@ -982,9 +982,17 @@ from the environment (`CSC_LINK`, `CSC_KEY_PASSWORD`; `APPLE_ID`,
 
 **A release** is a number, and the files under it. Give the notebook and the
 launcher the same new number (`version` in `Cargo.toml` and in
-`launcher/package.json`), build (`./build.sh`), make the installers, and
-publish them on GitHub under the tag `v` + the number - together with
-`dist/SHA256SUMS`, which `node dist.mjs` writes beside them. Keep the names of
+`launcher/package.json`), commit, and push a tag of that number:
+
+    git tag v0.2.0 && git push origin v0.2.0
+
+GitHub then does the rest (`.github/workflows/release.yml`): it runs the unit
+tests, builds `kubushka.html`, packs the launcher on Linux, on Windows and on
+a Mac - with that notebook as the one new ones begin as -, and publishes all of
+it as the release of that tag, together with `SHA256SUMS`. A tag that is not
+the number in both files is refused. By hand it is the same: build
+(`./build.sh`), make the installers, and publish them under the tag `v` + the
+number with `dist/SHA256SUMS`, which `node dist.mjs` writes beside them. Keep the names of
 the files as they are: a launcher that looks for a later one finds its own kind
 by them (`…-linux-x86_64.AppImage`, `…-windows-x64-setup.exe`,
 `…-windows-arm64-setup.exe`, `…-mac-x64.zip`, `…-mac-arm64.zip`). Drafts and
