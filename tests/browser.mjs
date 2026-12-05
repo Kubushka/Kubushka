@@ -1715,6 +1715,50 @@ try {
     check('a notice is said to the reader, and a card gone through is there as words', told.length > 3 && card.length > 3 && grades.length >= 1 && p.logs.length === 0, JSON.stringify([told, card, grades, p.logs]));
     await p.close();
 
+    // what is written ==so== is marked on the paper itself, under the writing, in a yellow the paper
+    // shows through - and the words that lie over the sheet unseen paint nothing of their own there
+    // (a browser gives a <mark> a ground of solid yellow, and an <hr> a line)
+    p = await launch(origin + '/kubushka.html?lang=en');
+    await p.settle();
+    await p.click(1120, 470);
+    await p.type('before ==marked words here== after\n\n---\n\nbelow the rule');
+    await p.key('Escape');
+    await p.settle();
+    await mirror();
+    const marked = await p.eval(`(() => {
+      const m = document.querySelector('#mirror mark'), hr = document.querySelector('#mirror hr');
+      if (!m || !hr) return null;
+      const r = m.getBoundingClientRect(), c = document.getElementById('paper'), k = c.width / c.clientWidth, x = c.getContext('2d');
+      const at = (px, py) => [...x.getImageData(Math.round(px * k), Math.round(py * k), 1, 1).data].slice(0, 3);
+      // (a row of points through the marked words: those that are not on a letter are the ground)
+      const row = []; for (let i = 1; i < 24; i++) row.push(at(r.x + r.width * i / 24, r.y + r.height * 0.5));
+      return { words: m.textContent, ground: getComputedStyle(m).backgroundColor, rule: getComputedStyle(hr).borderTopWidth, row, paper: at(r.x + r.width / 2, r.y - 14) };
+    })()`);
+    const yellow = marked ? marked.row.filter((c) => c[0] > 195 && c[1] > 175 && c[2] > 85 && c[2] < 175) : [];
+    check('marked words are marked on the paper, in a yellow it shows through; the words that lie over them unseen paint no ground and no line of their own',
+      !!marked && marked.words.startsWith('marked words') && /rgba\(0, 0, 0, 0\)/.test(marked.ground) && marked.rule === '0px' && yellow.length >= 8 && marked.paper[2] > 200 && p.logs.length === 0,
+      JSON.stringify(marked));
+    // while a note is written in: a second click at the same place takes the word there, a third
+    // all that the note says; and a click after a while is a first one again
+    const spot = await p.eval(`(() => { const r = document.querySelector('#mirror mark').getBoundingClientRect(); return [r.x + 22, r.y + r.height / 2]; })()`);
+    await p.click(...spot);
+    await sleep(600);
+    await p.click(...spot);
+    await p.click(...spot);
+    const twice = (await p.probe()).edit;
+    await p.click(...spot);
+    const thrice = (await p.probe()).edit;
+    await sleep(600);
+    await p.click(...spot);
+    const once = (await p.probe()).edit;
+    await p.key('Escape');
+    const word = twice ? twice.text.slice(twice.s, twice.e) : '';
+    check('in a note that is written in, a second click takes the word, a third the whole note, and a later one sets the caret again',
+      !!twice && /^[a-z]+$/.test(word) && twice.text.includes(word) && !/[a-z]/.test(twice.text[twice.s - 1] || ' ') && !/[a-z]/.test(twice.text[twice.e] || ' ') &&
+      !!thrice && thrice.s === 0 && thrice.e === thrice.text.length && thrice.e > 20 && !!once && once.s === once.e && p.logs.length === 0,
+      JSON.stringify([word, twice && [twice.s, twice.e], thrice && [thrice.s, thrice.e, thrice.text.length], once && [once.s, once.e]]));
+    await p.close();
+
     // in a language that reads from the right, and on a phone
     p = await launch(origin + '/kubushka.html?lang=ar', { width: 412, height: 915, phone: true });
     await p.settle();

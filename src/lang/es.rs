@@ -154,7 +154,7 @@ Haz clic en papel vacío y escribe. Haz clic en una nota para cambiarla: mientra
 
 Las letras tienen el tamaño con que se veían cuando empezaste la nota. Acércate y escribirás pequeño — en el margen de una palabra, si quieres.",
         selecting: "## Seleccionar
-Arrastra sobre las palabras para seleccionarlas. O empieza en papel vacío y lanza un **lazo** alrededor de palabras y tinta; la herramienta *lazo* lo hace en cualquier parte, y también el botón derecho del ratón.
+Arrastra sobre las palabras para seleccionarlas. Un doble clic toma la palabra, un tercer clic toda la nota. O empieza en papel vacío y lanza un **lazo** alrededor de palabras y tinta; la herramienta *lazo* lo hace en cualquier parte, y también el botón derecho del ratón.
 
 Aparece una fila de herramientas. **N** *K* ~~T~~ ==R== `código` hacen lo que dicen, **[[ ]]** convierte las palabras en un enlace, **conectar** pregunta a qué deben apuntar, **extraer** las lleva a una nota propia.
 

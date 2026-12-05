@@ -58,6 +58,15 @@ fn found_ink() -> u32 {
         0xffc400a0
     }
 }
+/// What is written ==so== is marked the way a marker marks: in yellow that the paper
+/// shows through, laid under the writing (thinner on dark paper, where the writing is light).
+fn marked_ink() -> u32 {
+    if night() {
+        0xf6c81450
+    } else {
+        0xf6c81478
+    }
+}
 /// One pixel of a style sheet, on a sheet of paper: as large as in a note written
 /// at the size the sheet is first seen in.
 const SHEET_PX: f64 = 1.0 / 800.0;
@@ -1129,9 +1138,13 @@ impl App {
                             }
                         }
                         if it.style & MARK != 0 {
+                            // (as a marker does it: yellow that the paper shows through, under the writing)
+                            // (not the blank a line ends with)
+                            let last = std::ptr::eq(it, &lay.items[line.i1 as usize - 1]);
+                            let mw = if last && it.text.ends_with(' ') { self.meas.raw(bits, it.px, it.text.trim_end()) } else { it.w };
                             host::begin();
-                            host::rect(it.x, it.y - it.px * 0.84, it.w, it.px * 1.12);
-                            host::fill(ink(0.15));
+                            host::rect(if it.rtl { it.x + it.w - mw } else { it.x }, it.y - it.px * 0.84, mw, it.px * 1.12);
+                            host::fill(marked_ink());
                         } else if it.style & MONO != 0 && (it.style & DIM == 0 || it.style & ITAL != 0) && it.px > 13.5 && !lay.decos.iter().any(|d| d.kind == DecoKind::Code && it.y > d.y && it.y < d.y + d.h) {
                             // (a block of code has its ground already: only code within a line gets one)
                             host::begin();

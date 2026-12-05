@@ -154,7 +154,7 @@ Clique no papel em branco e escreva. Clique numa nota para alterá-la: enquanto 
 
 As letras ficam do tamanho que aparentavam quando a nota foi iniciada. Aproxime-se e a escrita sai miúda — na margem de uma palavra, se quiser.",
         selecting: "## Selecionar
-Arraste sobre as palavras para selecioná-las. Ou comece no papel em branco e lance um **laço** em volta de palavras e tinta; a ferramenta *laço* faz isso em qualquer lugar, e o botão direito do mouse também.
+Arraste sobre as palavras para selecioná-las. Um duplo clique apanha a palavra, um terceiro clique a nota inteira. Ou comece no papel em branco e lance um **laço** em volta de palavras e tinta; a ferramenta *laço* faz isso em qualquer lugar, e o botão direito do mouse também.
 
 Aparece uma fileira de ferramentas. **N** *I* ~~R~~ ==M== `código` fazem o que dizem, **[[ ]]** transforma as palavras num link, **conectar** pede um clique naquilo para onde elas devem apontar, **extrair** transfere tudo para uma nota própria.
 

@@ -154,7 +154,7 @@ Cliquez sur du papier vide et écrivez. Cliquez dans une note pour la modifier :
 
 Les lettres ont la taille qu’elles avaient à l’écran quand vous avez commencé la note. Zoomez et vous écrivez petit — dans la marge d’un mot, si le cœur vous en dit.",
         selecting: "## Sélectionner
-Glissez sur des mots pour les sélectionner. Ou partez du papier vide et lancez un **lasso** autour de mots et d’encre ; l’outil *lasso* le fait partout, le bouton droit de la souris aussi.
+Glissez sur des mots pour les sélectionner. Un double clic prend le mot, un troisième clic toute la note. Ou partez du papier vide et lancez un **lasso** autour de mots et d’encre ; l’outil *lasso* le fait partout, le bouton droit de la souris aussi.
 
 Une rangée d’outils apparaît. **G** *I* ~~B~~ ==S== `code` font ce qu’ils disent, **[[ ]]** fait des mots un lien, **relier** demande vers quoi ils doivent pointer, **extraire** les déplace dans une note à eux.
 

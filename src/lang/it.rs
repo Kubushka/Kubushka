@@ -154,7 +154,7 @@ Fai clic sulla carta vuota e scrivi. Fai clic dentro una nota per modificarla: f
 
 Le lettere sono grandi come apparivano quando hai iniziato la nota. Avvicinati con lo zoom e scrivi in piccolo — nel margine di una parola, se ti va.",
         selecting: "## Selezionare
-Trascina sulle parole per selezionarle. Oppure parti dalla carta vuota e lancia un **lazo** attorno a parole e inchiostro; lo strumento *lazo* lo fa ovunque, e così il tasto destro del mouse.
+Trascina sulle parole per selezionarle. Un doppio clic prende la parola, un terzo clic l'intera nota. Oppure parti dalla carta vuota e lancia un **lazo** attorno a parole e inchiostro; lo strumento *lazo* lo fa ovunque, e così il tasto destro del mouse.
 
 Compare una fila di strumenti. **G** *C* ~~B~~ ==E== `codice` fanno quello che dicono, **[[ ]]** trasforma le parole in un link, **collega** ti chiede di fare clic su ciò a cui devono rimandare, **estrai** le sposta in una nota tutta loro.
 

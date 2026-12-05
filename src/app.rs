@@ -657,6 +657,9 @@ pub struct App {
     pub hot: Option<usize>,
     /// The pen beside a note that the pointer is on: die, side, note.
     pub pen_hot: Option<(usize, usize, u32)>,
+    /// The last click into the words of a note: the note, where, when, and the how-manieth
+    /// in a row it was - a second one takes the word, a third the whole note.
+    pub clicks: (u32, f64, f64, f64, u8),
     /// What is offered for the link that is being written; the link it is offered for
     /// since something was typed there (a caret that only passes through a link is
     /// offered nothing); and the one for which Esc has said: no.
@@ -806,6 +809,7 @@ impl App {
             hover: (-1.0, -1.0),
             hot: None,
             pen_hot: None,
+            clicks: (0, 0.0, 0.0, 0.0, 0),
             suggest: None,
             suggest_live: None,
             suggest_off: None,

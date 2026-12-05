@@ -21,6 +21,7 @@ itself included. An untouched copy saves itself byte for byte.
 | Click into a note, or on the small pen beside it | write in that note |
 | Drag a note, a picture, a drawing | move it |
 | Drag inside the note you are writing in | select words |
+| A second click at the same place, in the note you are writing in | selects the word there; a third click, all that the note says |
 | Drag on empty paper, or the **lasso** tool | throw a lasso around notes and ink |
 | **Ctrl + drag**, or two fingers moving together | turn the die: always squarely, about one axis |
 | **Ctrl + arrow keys** | turn to the neighbouring sheet |
@@ -287,6 +288,9 @@ work: the key counts, not the letter.
     question :: answer   a card to learn by heart (see *Cards*)
     @2027-03-01          the day something is due (see *Dates*)
     $a^2 + b^2 = c^2$    a formula
+
+What is written `==so==` is marked as a marker marks: in yellow that the paper
+shows through, laid under the words, thinner on dark paper.
 
 Every link is also a thread, drawn from the word to its note. If the note is on
 another sheet, a short thread sets off the way it lies. Click a thread, anywhere

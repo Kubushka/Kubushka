@@ -154,7 +154,7 @@ Click on empty paper and write. Click into a note to change it: while the caret 
 
 Letters are as large as they looked when you began the note. Zoom in and you write small — in the margin of a word, if you like.",
         selecting: "## Selecting
-Drag across words to select them. Or start on empty paper and throw a **lasso** around words and ink; the *lasso* tool does that everywhere, and so does the right mouse button.
+Drag across words to select them. A second click takes the word, a third the whole note. Or start on empty paper and throw a **lasso** around words and ink; the *lasso* tool does that everywhere, and so does the right mouse button.
 
 A row of tools appears. **B** *I* ~~S~~ ==H== `code` do what they say, **[[ ]]** makes the words a link, **connect** asks you to click what they should point to, **extract** moves them into a note of their own.
 

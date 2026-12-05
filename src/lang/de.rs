@@ -154,7 +154,7 @@ Klick auf leeres Papier und schreib. Klick in eine Notiz, um sie zu ändern: Sol
 
 Die Buchstaben sind so groß, wie sie aussahen, als du die Notiz begonnen hast. Zoom hinein und du schreibst klein — an den Rand eines Wortes, wenn du magst.",
         selecting: "## Auswählen
-Zieh über Wörter, um sie auszuwählen. Oder beginne auf leerem Papier und wirf ein **Lasso** um Wörter und Tinte; das *Lasso*-Werkzeug tut das überall, die rechte Maustaste ebenso.
+Zieh über Wörter, um sie auszuwählen. Ein Doppelklick nimmt das Wort, ein dritter Klick die ganze Notiz. Oder beginne auf leerem Papier und wirf ein **Lasso** um Wörter und Tinte; das *Lasso*-Werkzeug tut das überall, die rechte Maustaste ebenso.
 
 Eine Reihe von Werkzeugen erscheint. **F** *K* ~~D~~ ==M== `Code` tun, was sie sagen, **[[ ]]** macht die Wörter zum Verweis, **verbinden** fragt, worauf sie zeigen sollen, **auslagern** gibt ihnen eine eigene Notiz.
 

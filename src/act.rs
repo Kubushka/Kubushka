@@ -55,6 +55,54 @@ pub fn toggle_wrap(t: &mut String, s: usize, e: usize, open: &str, close: &str) 
     (s + ol, e + ol)
 }
 
+/// The word a second click takes: the letters and digits around the place clicked at
+/// (the word after it, or else the one before it) - or, where no word is, what stands
+/// there instead: the run of blanks, or the one sign.
+pub fn word_at(text: &str, at: usize) -> (usize, usize) {
+    let mut at = at.min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    // (what holds a word together: letters, digits, the marks that belong to a letter, `_`, and
+    // an apostrophe or a hyphen with a letter on either side)
+    let wordy = |c: char| c.is_alphanumeric() || c == '_' || ('\u{300}'..='\u{36f}').contains(&c) || ('\u{64b}'..='\u{65f}').contains(&c) || ('\u{591}'..='\u{5c7}').contains(&c) || ('\u{900}'..='\u{903}').contains(&c) || ('\u{93a}'..='\u{94f}').contains(&c);
+    let joins = |c: char| matches!(c, '\'' | '\u{2019}' | '-');
+    let (next, prev) = (text[at..].chars().next(), text[..at].chars().next_back());
+    let class = |c: char| if wordy(c) { 2 } else if c == '\n' { 3 } else if c.is_whitespace() { 1 } else { 0 };
+    let kind = match (next, prev) {
+        (Some(c), _) if wordy(c) => 2,
+        (_, Some(c)) if wordy(c) => 2,
+        (Some(c), _) => class(c),
+        (None, Some(c)) => class(c),
+        (None, None) => return (0, 0),
+    };
+    if kind == 0 || kind == 3 {
+        // one sign (or the end of a line: nothing but the place itself)
+        return match next {
+            Some(c) if kind == 0 => (at, at + c.len_utf8()),
+            _ if kind == 0 => (at - prev.map(|c| c.len_utf8()).unwrap_or(0), at),
+            _ => (at, at),
+        };
+    }
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let here = chars.partition_point(|(i, _)| *i < at);
+    let fits = |i: usize| -> bool {
+        let c = chars[i].1;
+        if kind == 1 {
+            return c != '\n' && c.is_whitespace();
+        }
+        wordy(c) || (joins(c) && i > 0 && i + 1 < chars.len() && wordy(chars[i - 1].1) && wordy(chars[i + 1].1))
+    };
+    let (mut a, mut b) = (here, here);
+    while a > 0 && fits(a - 1) {
+        a -= 1;
+    }
+    while b < chars.len() && fits(b) {
+        b += 1;
+    }
+    (chars.get(a).map(|c| c.0).unwrap_or(text.len()), chars.get(b).map(|c| c.0).unwrap_or(text.len()))
+}
+
 /// The parts of a text that carry words (not markers), line by line.
 pub fn content_ranges(text: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
@@ -1040,7 +1088,19 @@ impl App {
                     } else if let Some(off) = check {
                         self.toggle_check(die, face, id, off as usize);
                     } else {
-                        self.focus_block(die, face, id, anchor as usize, anchor as usize);
+                        // one click sets the caret; a second one at the same place takes the word
+                        // there, a third all that the note says (a fourth is a first again)
+                        let (was, cx, cy, t, n) = self.clicks;
+                        let slack = if ptype == 0 { 6.0 } else { 24.0 };
+                        let again = was == id && self.is_editing(id) && self.now - t < 450.0 && (x - cx).hypot(y - cy) <= slack;
+                        let n = if again && n < 3 { n + 1 } else { 1 };
+                        self.clicks = (id, x, y, self.now, n);
+                        let (s, e) = match (n, self.store.block(die, face, id)) {
+                            (2, Some(b)) => word_at(&b.text, anchor as usize),
+                            (3, Some(b)) => (0, b.text.len()),
+                            _ => (anchor as usize, anchor as usize),
+                        };
+                        self.focus_block(die, face, id, s, e);
                     }
                 }
             }
@@ -3953,6 +4013,33 @@ mod tests {
         let mut t = String::from("ab");
         assert_eq!(toggle_wrap(&mut t, 1, 1, "[[", "]]"), (3, 3));
         assert_eq!(t, "a[[]]b");
+    }
+
+    #[test]
+    fn a_second_click_takes_the_word() {
+        let t = "say ==marked== words, don't  stop\nnext: zeile-zwei übergrößen 日本語 x";
+        let at = |w: &str| t.find(w).unwrap();
+        let took = |o: usize| { let (s, e) = word_at(t, o); &t[s..e] };
+        assert_eq!(took(at("say") + 1), "say");
+        assert_eq!(took(at("say")), "say");
+        assert_eq!(took(at("say") + 3), "say");
+        // (the signs of the markup are not of the word)
+        assert_eq!(took(at("marked") + 2), "marked");
+        assert_eq!(took(at("marked")), "marked");
+        assert_eq!(took(at("==")), "=");
+        assert_eq!(took(at("words") + 5), "words");
+        assert_eq!(took(at("don't") + 4), "don't");
+        assert_eq!(took(at("  stop") + 1), "  ");
+        assert_eq!(took(at("stop") + 4), "stop");
+        assert_eq!(took(at("zeile") + 2), "zeile-zwei");
+        assert_eq!(took(at("übergrößen") + 3), "übergrößen");
+        assert_eq!(took(at("日本語") + 3), "日本語");
+        assert_eq!(took(t.len()), "x");
+        assert_eq!(word_at("", 0), (0, 0));
+        assert_eq!(word_at("a\n\nb", 2), (2, 2));
+        // (never in the middle of a letter)
+        let (s, e) = word_at("größe", 3);
+        assert_eq!(&"größe"[s..e], "größe");
     }
 
     #[test]
