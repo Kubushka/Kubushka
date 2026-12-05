@@ -1759,6 +1759,41 @@ try {
       JSON.stringify([word, twice && [twice.s, twice.e], thrice && [thrice.s, thrice.e, thrice.text.length], once && [once.s, once.e]]));
     await p.close();
 
+    // a style sheet lays gradients behind a sheet: several, of every kind, each with its size and its
+    // place, said again and again, and blended (here: rings of three colours, multiplied where they cross)
+    p = await launch(origin + '/kubushka.html?lang=en');
+    await p.settle();
+    await p.click(1120, 470);
+    await p.type('```css\n.sheet[data-tag="Fancy"] {\nbackground:\n  repeating-radial-gradient(circle, transparent, transparent 3.5em, tomato 3.5em, tomato 4.5em),\n  repeating-radial-gradient(circle, transparent, transparent 3.5em, dodgerblue 3.5em, dodgerblue 4.5em),\n  repeating-radial-gradient(circle, transparent, transparent 2.5em, gold 2.5em, gold 2.75em), floralwhite;\nbackground-blend-mode: multiply;\nbackground-size: 10em 10em;\nbackground-position: 0 0, 5em 5em, 10em 5em;\n}\n.note[data-tag="stripes"] { background: linear-gradient(90deg, rgb(255, 0, 0) 0 50%, rgb(0, 0, 255) 50% 100%); background-size: 40px 100%; }\n```');
+    await p.key('Escape');
+    await p.settle();
+    await p.click(1120, 250);
+    await p.type('# Bars\nof two colours, #stripes\n\nside by side');
+    await p.key('Escape');
+    await p.settle();
+    const pips = (await p.probe()).mark;
+    await p.click(pips[0] + 4, pips[1] + 4);
+    await p.settle();
+    await p.type('Fancy');
+    await p.key('Enter');
+    await p.settle();
+    const striped = await p.loc('Bars');
+    const fancy = await p.eval(`(() => {
+      const c = document.getElementById('paper'), k = c.width / c.clientWidth, x = c.getContext('2d');
+      const near = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 24;
+      const kinds = { paper: [255, 250, 240], tomato: [255, 99, 71], blue: [30, 144, 255], gold: [255, 215, 0], crossed: [30, 56, 71] }, seen = { paper: 0, tomato: 0, blue: 0, gold: 0, crossed: 0 };
+      for (let py = 20; py < 740; py += 8) for (let px = 8; px < 1272; px += 8) { const d = x.getImageData(Math.round(px * k), Math.round(py * k), 1, 1).data; for (const n in kinds) if (near(d, kinds[n])) seen[n]++; }
+      const box = ${JSON.stringify(striped)}, row = [];
+      if (box) for (let i = 0; i < 40; i++) { const d = x.getImageData(Math.round((box[0] + 2 + i * (box[2] - 4) / 40) * k), Math.round((box[1] + box[3] - 6) * k), 1, 1).data; row.push(near(d, [255, 0, 0]) ? 'r' : near(d, [0, 0, 255]) ? 'b' : '.'); }
+      return { seen, row: row.join('') };
+    })()`);
+    const stG = await p.probe();
+    check('a style sheet lays gradients behind a sheet and a note: in layers, of their own size and place, said again and again, and blended where they cross',
+      stG.tags === 'Fancy' && stG.sheet_style !== 0 && !!fancy && fancy.seen.paper > 300 && fancy.seen.tomato > 150 && fancy.seen.blue > 150 && fancy.seen.gold > 40 && fancy.seen.crossed > 40 &&
+      /r+b+r+b+/.test(fancy.row) && (fancy.row.match(/r/g) || []).length > 12 && (fancy.row.match(/b/g) || []).length > 12 && p.logs.length === 0,
+      JSON.stringify([stG.tags, stG.sheet_style, fancy, striped, p.logs]));
+    await p.close();
+
     // in a language that reads from the right, and on a phone
     p = await launch(origin + '/kubushka.html?lang=ar', { width: 412, height: 915, phone: true });
     await p.settle();

@@ -601,8 +601,9 @@
   // else. The browser works out selectors, cascade, variables and the rest; the
   // program asks what came of it and paints accordingly. A note with several
   // tags is asked about once for each, so that [data-tag="a"] matches whichever
-  // of its tags is a. What can be painted: color, background (a colour or a
-  // linear gradient), border, border-radius, padding, box-shadow, opacity,
+  // of its tags is a. What can be painted: color, background (a colour, and
+  // over it gradients of every kind in layers - with their size, position,
+  // repeat and blend mode), border, border-radius, padding, box-shadow, opacity,
   // filter, mix-blend-mode. Lengths are in the note's own measure: 16px is the
   // height of its writing.
   // The ink where no style names one: dark on light paper, light on dark.
@@ -614,7 +615,7 @@
     + ':where(.note){all:initial;display:block;box-sizing:border-box;color:inherit;font:inherit}';
   let styleRoot = null, plainRoot = null, userStyle = null, plainStyle, plainSheet = null;
   const styleIds = new Map(), styleList = [null];
-  const WATCH = ['color', 'backgroundColor', 'backgroundImage', 'opacity', 'boxShadow', 'filter', 'mixBlendMode', 'borderTopLeftRadius',
+  const WATCH = ['color', 'backgroundColor', 'backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundBlendMode', 'opacity', 'boxShadow', 'filter', 'mixBlendMode', 'borderTopLeftRadius',
     'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
     'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
     'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle',
@@ -707,30 +708,243 @@
     out.push(text.slice(from).trim());
     return out;
   }
-  function gradient(text) {
-    const m = /^linear-gradient\((.*)\)$/s.exec(text);
-    if (!m) return null;
-    const parts = commas(m[1]);
-    let angle = Math.PI;
-    const to = { 'to top': 0, 'to right': Math.PI / 2, 'to bottom': Math.PI, 'to left': Math.PI * 1.5, 'to top right': Math.PI / 4, 'to right top': Math.PI / 4,
-      'to bottom right': Math.PI * 0.75, 'to right bottom': Math.PI * 0.75, 'to bottom left': Math.PI * 1.25, 'to left bottom': Math.PI * 1.25, 'to top left': Math.PI * 1.75, 'to left top': Math.PI * 1.75 };
-    const a = /^(-?[\d.]+)(deg|rad|turn|grad)$/.exec(parts[0]);
-    if (a) { angle = +a[1] * { deg: Math.PI / 180, rad: 1, turn: Math.PI * 2, grad: Math.PI / 200 }[a[2]]; parts.shift(); }
-    else if (parts[0] in to) { angle = to[parts.shift()]; }
-    const stops = parts.map((part) => {
-      const at = /\s(-?[\d.]+)%$/.exec(part);
-      return { color: at ? part.slice(0, at.index) : part, at: at ? +at[1] / 100 : null };
-    });
-    if (stops.length < 2) return null;
-    if (stops[0].at === null) stops[0].at = 0;
-    if (stops[stops.length - 1].at === null) stops[stops.length - 1].at = 1;
-    for (let i = 1; i < stops.length - 1; i++) {
-      if (stops[i].at !== null) continue;
-      let j = i;
-      while (stops[j].at === null) j++;
-      for (let k = i; k < j; k++) stops[k].at = stops[i - 1].at + (stops[j].at - stops[i - 1].at) * (k - i + 1) / (j - i + 1);
+  // ---- What a style sheet lays behind a sheet or a note: `background-image`, layer by layer.
+  // Every kind of gradient CSS knows - linear, radial and conic, repeating or not -, laid out by
+  // `background-size`, `background-position` and `background-repeat` and blended by
+  // `background-blend-mode`. They are painted as what they are, not as pictures of themselves:
+  // however close one comes, their edges stay edges. (A picture - url(…) - is not painted.)
+  const POS = /^(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|%|deg|grad|rad|turn)$/;
+  const TURN = { deg: Math.PI / 180, rad: 1, turn: Math.PI * 2, grad: Math.PI / 200 };
+  // "a b(c d) e" → ["a", "b(c d)", "e"]
+  function words(text) {
+    const out = [];
+    let depth = 0, from = 0;
+    for (let i = 0; i <= text.length; i++) {
+      const c = text[i];
+      if (c === '(') depth++;
+      else if (c === ')') depth--;
+      else if ((c === ' ' || c === undefined) && depth === 0) { if (i > from) out.push(text.slice(from, i)); from = i + 1; }
     }
-    return { angle, stops };
+    return out;
+  }
+  // A length as CSS computes it - 12px, 30%, calc(100% - 12px) - of a whole that is so long.
+  function measure(word, whole) {
+    const m = POS.exec(word);
+    if (m) return m[2] === 'px' ? +m[1] : m[2] === '%' ? +m[1] / 100 * whole : NaN;
+    const c = /^calc\((-?[\d.]+)% ([+-]) (-?[\d.]+)px\)$/.exec(word);
+    return c ? +c[1] / 100 * whole + (c[2] === '-' ? -1 : 1) * +c[3] : NaN;
+  }
+  const rgbaOf = (css) => { const v = packed(css, null); return v === null ? null : [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, (v & 255) / 255]; };
+  // One gradient, read: its kind, what stands before its colours, and the colours with their places.
+  function imageOf(text) {
+    const m = /^(repeating-)?(linear|radial|conic)-gradient\((.*)\)$/s.exec(text.trim());
+    if (!m) return null;
+    const parts = commas(m[3]), g = { kind: m[2], repeating: !!m[1], head: '', stops: [] };
+    const head = g.kind === 'linear' ? /^(to\s|-?[\d.]+(deg|grad|rad|turn)$)/ : g.kind === 'radial' ? /^(circle|ellipse|closest-|farthest-|at\s|-?[\d.]+(px|%))/ : /^(from\s|at\s)/;
+    if (head.test(parts[0])) g.head = parts.shift();
+    for (const part of parts) {
+      const ws = words(part), at = [];
+      while (ws.length > 1 && at.length < 2 && POS.test(ws[ws.length - 1])) at.unshift(ws.pop());
+      // (a place with no colour says where the middle between two colours lies: left out)
+      if (ws.length === 1 && POS.test(ws[0])) continue;
+      const color = rgbaOf(ws.join(' '));
+      if (!color) return null;
+      if (!at.length) g.stops.push({ color, at: null });
+      for (const a of at) g.stops.push({ color, at: a });
+    }
+    return g.stops.length ? g : null;
+  }
+  // Its colours along its own length (0 where it begins, 1 where it ends; `whole` is that length).
+  function stopsAlong(g, whole) {
+    const place = (a) => { const m = POS.exec(a), n = +m[1]; return m[2] === 'px' ? (whole > 0 ? n / whole : 0) : m[2] === '%' ? n / 100 : n * TURN[m[2]] / (Math.PI * 2); };
+    const s = g.stops.map((x) => ({ color: x.color, t: x.at === null ? null : place(x.at) }));
+    if (s[0].t === null) s[0].t = 0;
+    let most = s[0].t;
+    for (const x of s) { if (x.t !== null) { x.t = Math.max(x.t, most); most = x.t; } }
+    if (s[s.length - 1].t === null) s[s.length - 1].t = Math.max(1, most);
+    for (let i = 1; i < s.length - 1; i++) {
+      if (s[i].t !== null) continue;
+      let j = i;
+      while (s[j].t === null) j++;
+      for (let k = i; k < j; k++) s[k].t = s[i - 1].t + (s[j].t - s[i - 1].t) * (k - i + 1) / (j - i + 1);
+    }
+    return s;
+  }
+  // … said again and again, if it repeats, until `upTo` is covered.
+  function spread(s, repeating, upTo) {
+    if (!repeating) return s;
+    const first = s[0].t, period = s[s.length - 1].t - first;
+    if (!(period > 1e-7)) return [{ t: 0, color: s[s.length - 1].color }];
+    const out = [];
+    for (let k = Math.floor(-first / period); first + k * period < upTo && out.length < 4000; k++) for (const x of s) out.push({ t: x.t + k * period, color: x.color });
+    return out;
+  }
+  // A colour with nothing in it takes its hue from its neighbours (CSS fades towards
+  // "nothing of this colour"; a canvas would fade towards black).
+  function clear(s) {
+    const out = [];
+    s.forEach((x, i) => {
+      if (x.color[3] > 0) { out.push(x); return; }
+      const hue = (o) => (o && o.color[3] > 0 ? { t: x.t, color: [o.color[0], o.color[1], o.color[2], 0] } : null);
+      const a = hue(s[i - 1]), b = hue(s[i + 1]);
+      if (a) out.push(a);
+      if (b) out.push(b);
+      if (!a && !b) out.push(x);
+    });
+    return out;
+  }
+  // … and cut to what a canvas can be given: nothing before `lo`, nothing after `hi`.
+  function within(s, lo, hi) {
+    const mix = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f), out = [];
+    s.forEach((x, i) => {
+      const p = s[i - 1];
+      for (const edge of [lo, hi]) if (p && p.t < edge && x.t > edge) out.push({ t: edge, color: mix(p.color, x.color, (edge - p.t) / (x.t - p.t)) });
+      if (x.t >= lo && x.t <= hi) out.push(x);
+    });
+    if (!out.length) out.push({ t: lo, color: (s[0].t > hi ? s[0] : s[s.length - 1]).color });
+    return out;
+  }
+  // Where "at …" says: left, 30%, 12px - one word or two - in a box so wide and so high.
+  function spot(ws, W, H) {
+    const kx = { left: 0, right: 1 }, ky = { top: 0, bottom: 1 }, rest = [];
+    let x = null, y = null;
+    for (const w of ws) { if (w in kx && x === null) x = kx[w] * W; else if (w in ky && y === null) y = ky[w] * H; else rest.push(w); }
+    for (const w of rest) {
+      const v = (whole) => { const n = w === 'center' ? whole / 2 : measure(w, whole); return Number.isFinite(n) ? n : whole / 2; };
+      if (x === null) x = v(W); else if (y === null) y = v(H);
+    }
+    return [x === null ? W / 2 : x, y === null ? H / 2 : y];
+  }
+  // What paints one gradient into a box that begins at the origin: a function of the canvas.
+  function painter(g, W, H) {
+    const css = (c) => 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + c[3] + ')';
+    const feed = (paint, s, lo, hi) => { for (const x of s) paint.addColorStop(hi > lo ? Math.max(0, Math.min(1, (x.t - lo) / (hi - lo))) : 0, css(x.color)); return paint; };
+    const solid = (c) => (to) => { to.fillStyle = css(c); to.fillRect(0, 0, W, H); };
+    const last = g.stops[g.stops.length - 1].color;
+    const [shape, at] = g.kind === 'linear' ? [g.head, ''] : (() => { const i = g.head.search(/(^|\s)at\s/); return i < 0 ? [g.head, ''] : [g.head.slice(0, i), g.head.slice(i).replace(/^\s*at\s+/, '')]; })();
+    const [cx, cy] = spot(words(at), W, H);
+    if (g.kind === 'linear') {
+      // (0 is upwards, and on clockwise; "to a corner" is the way on which the middle runs through the two other corners)
+      let a = Math.PI;
+      const turn = POS.exec(shape);
+      if (turn && TURN[turn[2]]) a = +turn[1] * TURN[turn[2]];
+      else if (shape) {
+        const sx = /\bright\b/.test(shape) ? 1 : /\bleft\b/.test(shape) ? -1 : 0, sy = /\bbottom\b/.test(shape) ? 1 : /\btop\b/.test(shape) ? -1 : 0;
+        a = sx && sy ? Math.atan2(sx * H, -sy * W) : Math.atan2(sx, -sy);
+      }
+      const sin = Math.sin(a), cos = Math.cos(a), len = Math.abs(W * sin) + Math.abs(H * cos);
+      if (!(len > 0)) return solid(last);
+      const s = clear(spread(stopsAlong(g, len), g.repeating, 1));
+      const lo = Math.min(0, s[0].t), hi = Math.max(1, s[s.length - 1].t);
+      const paint = feed(ctx.createLinearGradient(W / 2 + sin * (lo - 0.5) * len, H / 2 - cos * (lo - 0.5) * len, W / 2 + sin * (hi - 0.5) * len, H / 2 - cos * (hi - 0.5) * len), s, lo, hi);
+      return (to) => { to.fillStyle = paint; to.fillRect(0, 0, W, H); };
+    }
+    if (g.kind === 'conic') {
+      if (!ctx.createConicGradient) return null;
+      const from = /(^|\s)from\s+(-?[\d.]+)(deg|grad|rad|turn)/.exec(g.head);
+      const s = within(clear(spread(stopsAlong(g, 0), g.repeating, 1)), 0, 1);
+      const paint = feed(ctx.createConicGradient((from ? +from[2] * TURN[from[3]] : 0) - Math.PI / 2, cx, cy), s, 0, 1);
+      return (to) => { to.fillStyle = paint; to.fillRect(0, 0, W, H); };
+    }
+    // a circle or an ellipse about a point: how far it reaches
+    const ws = words(shape), given = ws.filter((w) => POS.test(w));
+    const circle = ws.includes('circle') || (given.length === 1 && !ws.includes('ellipse'));
+    const reach = ws.find((w) => /^(closest|farthest)-(side|corner)$/.test(w)) || 'farthest-corner';
+    const near = [Math.min(Math.abs(cx), Math.abs(W - cx)), Math.min(Math.abs(cy), Math.abs(H - cy))], far = [Math.max(Math.abs(cx), Math.abs(W - cx)), Math.max(Math.abs(cy), Math.abs(H - cy))];
+    let rx, ry;
+    if (given.length) {
+      rx = measure(given[0], W);
+      ry = circle ? rx : measure(given[1] || given[0], H);
+    } else if (circle) {
+      rx = ry = reach === 'closest-side' ? Math.min(near[0], near[1]) : reach === 'farthest-side' ? Math.max(far[0], far[1]) : reach === 'closest-corner' ? Math.hypot(near[0], near[1]) : Math.hypot(far[0], far[1]);
+    } else {
+      const side = reach.startsWith('closest') ? near : far, k = reach.endsWith('corner') ? Math.SQRT2 : 1;
+      rx = side[0] * k;
+      ry = side[1] * k;
+    }
+    if (!(rx > 0 && ry > 0)) return solid(last);
+    const flat = ry / rx;
+    // (how far the farthest corner is, measured as the gradient measures: so far it has to be said)
+    const upTo = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.hypot(x - cx, (y - cy) / flat))) / rx;
+    const all = clear(spread(stopsAlong(g, rx), g.repeating, upTo));
+    const hi = Math.max(upTo, all[all.length - 1].t, 1e-6), s = within(all, 0, hi);
+    const paint = feed(ctx.createRadialGradient(0, 0, 0, 0, 0, rx * hi), s, 0, hi);
+    return (to) => { to.beginPath(); to.rect(0, 0, W, H); to.save(); to.translate(cx, cy); to.scale(1, flat); to.fillStyle = paint; to.fill(); to.restore(); };
+  }
+  // The layers of a background, as the browser has worked them out (a list each; a short one is gone through again).
+  function groundsOf(cs) {
+    const images = commas(cs.backgroundImage || 'none');
+    if (images.every((t) => t === 'none')) return [];
+    const list = (k, d) => { const v = commas(cs[k] || d); return (i) => v[i % v.length] || d; };
+    const size = list('backgroundSize', 'auto'), pos = list('backgroundPosition', '0% 0%'), rep = list('backgroundRepeat', 'repeat'), blend = list('backgroundBlendMode', 'normal');
+    return images.map((text, i) => {
+      const r = words(rep(i)), p = words(pos(i));
+      return {
+        image: imageOf(text),
+        size: words(size(i)),
+        pos: p.length === 2 ? p : ['0%', '0%'],
+        rep: r.length === 2 ? [r[0] !== 'no-repeat', r[1] !== 'no-repeat'] : [r[0] !== 'no-repeat' && r[0] !== 'repeat-y', r[0] !== 'no-repeat' && r[0] !== 'repeat-x'],
+        blend: blend(i) !== 'normal' ? blend(i) : null,
+        made: null,
+      };
+    }).filter((l) => l.image);
+  }
+  // … painted: behind the box whose outline `box` draws (l t r b: its outer edges), laid out in
+  // the area inside its border (al at aw ah).
+  const TILES = 3000;
+  function grounds(st, box, l, t, r, b, al, at, aw, ah) {
+    for (let n = st.grounds.length - 1; n >= 0; n--) {
+      const L = st.grounds[n];
+      // (a gradient has no size of its own: where none is said, it is as large as the area)
+      const want = (w, whole) => (w === undefined || w === 'auto' || w === 'cover' || w === 'contain' ? whole : measure(w, whole));
+      const tw = want(L.size[0], aw), th = want(L.size.length > 1 ? L.size[1] : 'auto', ah);
+      if (!(tw > 0 && th > 0)) continue;
+      const off = (w, free) => { const k = { left: 0, top: 0, center: 0.5, right: 1, bottom: 1 }[w]; const v = k !== undefined ? k * free : measure(w, free); return Number.isFinite(v) ? v : 0; };
+      const ox = al + off(L.pos[0], aw - tw), oy = at + off(L.pos[1], ah - th);
+      if (!L.made || L.made.w !== tw || L.made.h !== th) L.made = { w: tw, h: th, fill: painter(L.image, tw, th) };
+      const fill = L.made.fill;
+      if (!fill) continue;
+      const i0 = L.rep[0] ? Math.floor((l - ox) / tw) : 0, i1 = L.rep[0] ? Math.ceil((r - ox) / tw) : 1;
+      const j0 = L.rep[1] ? Math.floor((t - oy) / th) : 0, j1 = L.rep[1] ? Math.ceil((b - oy) / th) : 1;
+      ctx.save();
+      box(0);
+      ctx.clip();
+      if (L.blend) ctx.globalCompositeOperation = L.blend;
+      const m = ctx.getTransform(), scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+      try {
+        if ((i1 - i0) * (j1 - j0) > TILES || tw * scale < 1.5 || th * scale < 1.5) {
+          // very many of them, or very small ones: one is painted, and laid like tiles
+          const pw = Math.max(1, Math.min(1024, Math.round(tw * scale))), ph = Math.max(1, Math.min(1024, Math.round(th * scale)));
+          const tile = document.createElement('canvas');
+          tile.width = pw;
+          tile.height = ph;
+          const tc = tile.getContext('2d');
+          tc.scale(pw / tw, ph / th);
+          fill(tc);
+          const laid = ctx.createPattern(tile, L.rep[0] ? (L.rep[1] ? 'repeat' : 'repeat-x') : L.rep[1] ? 'repeat-y' : 'no-repeat');
+          laid.setTransform(new DOMMatrix().translate(ox, oy).scale(tw / pw, th / ph));
+          box(0);
+          ctx.fillStyle = laid;
+          ctx.fill();
+        } else if (Math.abs(m.b) < 1e-9 && Math.abs(m.c) < 1e-9) {
+          // (seen squarely, every tile begins and ends on a whole pixel: no seam shows between two of them)
+          const X = (i) => Math.round(m.a * (ox + i * tw) + m.e), Y = (j) => Math.round(m.d * (oy + j * th) + m.f);
+          for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+            const x0 = X(i), y0 = Y(j), sx = (X(i + 1) - x0) / tw, sy = (Y(j + 1) - y0) / th;
+            if (!sx || !sy) continue;
+            ctx.setTransform(sx, 0, 0, sy, x0, y0);
+            fill(ctx);
+          }
+        } else {
+          for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+            ctx.setTransform(m);
+            ctx.translate(ox + i * tw, oy + j * th);
+            fill(ctx);
+          }
+        }
+      } catch (_) { /* something a canvas will not paint: then this layer is not there */ }
+      ctx.restore();
+    }
   }
   function shadows(text) {
     if (!text || text === 'none') return [];
@@ -779,7 +993,7 @@
       h = styleList.push({
         color: own,
         background: packed(cs.backgroundColor, 0) & 255 ? cs.backgroundColor : null,
-        gradient: gradient(cs.backgroundImage),
+        grounds: groundsOf(cs),
         opacity: Math.max(0, Math.min(1, parseFloat(cs.opacity))),
         filter: cs.filter && cs.filter !== 'none' ? cs.filter : null,
         blend: cs.mixBlendMode && cs.mixBlendMode !== 'normal' ? cs.mixBlendMode : null,
@@ -824,12 +1038,7 @@
       ctx.restore();
     }
     if (st.background) { box(0); ctx.fillStyle = st.background; ctx.fill(); }
-    if (st.gradient) {
-      const g = st.gradient, sin = Math.sin(g.angle), cos = Math.cos(g.angle);
-      const half = (Math.abs((r - l) * sin) + Math.abs((b - t) * cos)) / 2, cx = (l + r) / 2, cy = (t + b) / 2;
-      const paint = ctx.createLinearGradient(cx - sin * half, cy + cos * half, cx + sin * half, cy - cos * half);
-      try { for (const stop of g.stops) paint.addColorStop(Math.max(0, Math.min(1, stop.at)), stop.color); box(0); ctx.fillStyle = paint; ctx.fill(); } catch (_) { /* a colour the canvas does not know */ }
-    }
+    if (st.grounds.length) grounds(st, box, l, t, r, b, l + bl.w, t + bt.w, r - br.w - l - bl.w, b - bb.w - t - bt.w);
     const dash = (b0) => ctx.setLineDash(b0.style === 'dashed' ? [b0.w * 3, b0.w * 2] : b0.style === 'dotted' ? [b0.w, b0.w] : []);
     if (bt.w > 0 && [br, bb, bl].every((o) => o.w === bt.w && o.color === bt.color && o.style === bt.style)) {
       // the same all round: one line, round corners and all

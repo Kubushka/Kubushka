@@ -658,11 +658,31 @@ Every note stands before the style sheet as an element
 and a note with several tags is matched once for each of them. Selectors,
 cascade, custom properties, `:is()`, `:not()`, media queries — all of CSS
 works, because the browser itself does the matching. What is then painted:
-`color`, `background` (a colour or a `linear-gradient`), `border`,
-`border-radius`, `padding`, `box-shadow`, `opacity`, `filter`,
-`mix-blend-mode`. Lengths are in the note's own measure (16px is the height of
-its writing), so a styled note looks the same at every zoom. The style sheet
-cannot reach outside the notes: not the page, not the tools.
+`color`, `background`, `border`, `border-radius`, `padding`, `box-shadow`,
+`opacity`, `filter`, `mix-blend-mode`. Lengths are in the note's own measure
+(16px is the height of its writing), so a styled note looks the same at every
+zoom. The style sheet cannot reach outside the notes: not the page, not the
+tools.
+
+A `background` is a colour and, over it, gradients in as many layers as you
+like: `linear-gradient`, `radial-gradient`, `conic-gradient` and the
+`repeating-` kind of each, laid out by `background-size`,
+`background-position` and `background-repeat`, and blended by
+`background-blend-mode`. They are painted as shapes, not as a picture: their
+edges stay sharp however close you come.
+
+    ```css
+    .sheet[data-tag="squared"] {
+      background:
+        linear-gradient(rgba(60, 90, 160, .25) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(60, 90, 160, .25) 1px, transparent 1px), #fdfbf3;
+      background-size: 1.5em 1.5em;
+    }
+    ```
+
+What is not painted: pictures (`url(…)`), and anything that moves — an
+`animation` or a `transition` stands still at its first moment, because a
+sheet is painted from what the style says when it is asked, not while it runs.
 
 A sheet stands before the style sheet too, as
 `<div class="sheet" data-tag="…" data-tags="all its tags" data-die="…" data-face="1…6">`,
