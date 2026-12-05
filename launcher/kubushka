@@ -1,0 +1,10 @@
+#!/bin/sh
+# Start Kubushka's launcher: ./kubushka [notebook.html …]
+# It needs Electron - one that is installed (electron, electron43, …), or the one
+# `npm install electron` puts beside this file. ELECTRON=/path/to/it names another.
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+for e in "$ELECTRON" "$here/node_modules/.bin/electron" electron electron43 electron42 electron41 electron40; do
+  [ -n "$e" ] && command -v "$e" >/dev/null 2>&1 && exec "$e" "$here" "$@"
+done
+echo "kubushka: no Electron found. Install one (your system's package, or: cd \"$here\" && npm install electron)." >&2
+exit 1

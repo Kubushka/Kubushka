@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- the die of web/attach/kubushka.svg, on a sheet of paper: the launcher's icon -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#ebe5d3" stroke="#1d2545" stroke-opacity=".28" stroke-width="6"/>
+  <g transform="translate(512 512) scale(2.05) translate(-160 -160)">
+    <g fill="none" stroke="#1d2545" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M160 34 272 92 272 222 160 286 48 222 48 92Z" fill="#f8f1e0"/>
+      <path d="M48 92 160 152 272 92M160 152V286"/>
+    </g>
+    <g fill="#1d2545">
+      <ellipse cx="160" cy="92" rx="24" ry="12.500"/>
+      <ellipse cx="104" cy="189" rx="10.500" ry="20" transform="rotate(-3 104 189)"/>
+      <ellipse cx="216" cy="189" rx="10.500" ry="20" transform="rotate(3 216 189)"/>
+    </g>
+    <g fill="#f8f1e0" stroke="#1d2545" stroke-width="2" stroke-linejoin="round">
+      <path d="M160 84 171 90 160 96.500 149 90Z"/>
+    </g>
+  </g>
+</svg>

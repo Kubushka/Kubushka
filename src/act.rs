@@ -1,0 +1,3949 @@
+//! Hands on the notebook: pointer, wheel, touch and keys - and what they do
+//! to the paper: writing, drawing, selecting, linking, following.
+
+use crate::app::*;
+use crate::geom::*;
+use crate::host;
+use crate::i18n;
+use crate::mark::{self, Kind, LineKind, EM};
+use crate::model::*;
+
+/// How long each version is shown when they are played one after another (ms).
+const FILM_MS: f64 = 1100.0;
+
+pub const SHIFT: u32 = 1;
+pub const CTRL: u32 = 2;
+pub const ALT: u32 = 4;
+
+/// What lies on the paper under a point.
+pub enum CHit {
+    None,
+    Grip { id: u32, right: bool },
+    /// The corner of a picture, a film or a page, to pull at.
+    MediaGrip { id: u32, at: u32, x: f64, y: f64, w: f64, h: f64, what: u8, from_right: bool },
+    Block { id: u32, off: u32, link: Option<String>, check: Option<u32>, media: Option<MediaHit> },
+    Stroke { id: u32 },
+}
+
+/// Wrap `t[s..e]` in a pair of marks - or unwrap it when it already is.
+/// Returns where the selection is afterwards.
+pub fn toggle_wrap(t: &mut String, s: usize, e: usize, open: &str, close: &str) -> (usize, usize) {
+    let (mut s, mut e) = (s.min(t.len()), e.min(t.len()));
+    if s < e {
+        // markup must hug its text
+        let inner = &t[s..e];
+        s += inner.len() - inner.trim_start().len();
+        e -= inner.len() - inner.trim_end().len();
+        if s > e {
+            e = s;
+        }
+    }
+    let (ol, cl) = (open.len(), close.len());
+    let lone = |before: &str| open != "*" || !before.ends_with("**") || before.ends_with("***");
+    if s >= ol && t[..s].ends_with(open) && t[e..].starts_with(close) && lone(&t[..s]) {
+        t.replace_range(e..e + cl, "");
+        t.replace_range(s - ol..s, "");
+        return (s - ol, e - ol);
+    }
+    if e - s >= ol + cl && t[s..e].starts_with(open) && t[s..e].ends_with(close) && (open != "*" || !t[s..e].starts_with("**")) {
+        t.replace_range(e - cl..e, "");
+        t.replace_range(s..s + ol, "");
+        return (s, e - ol - cl);
+    }
+    t.insert_str(e, close);
+    t.insert_str(s, open);
+    (s + ol, e + ol)
+}
+
+/// The parts of a text that carry words (not markers), line by line.
+pub fn content_ranges(text: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut fence = false;
+    let mut off = 0;
+    for line in text.split('\n') {
+        let (ls, le) = (off, off + line.len());
+        off = le + 1;
+        let cls = mark::classify(line, fence);
+        match cls.kind {
+            LineKind::Fence => fence = !fence,
+            LineKind::Code | LineKind::Blank | LineKind::Rule | LineKind::Embed(_) | LineKind::Media(..) | LineKind::Row(_) => {}
+            LineKind::Task(_) => out.push(((ls + cls.ind + cls.mark + 4).min(le), le)),
+            _ => out.push(((ls + cls.ind + cls.mark).min(le), le)),
+        }
+    }
+    out.retain(|r| r.1 > r.0);
+    out
+}
+
+/// Does this pointer tell how hard it is pressed? Pens do. Mice and plain touch
+/// screens report a constant one half (or nothing), which is no information.
+pub fn feels_pressure(ptype: u32, pressure: f64) -> bool {
+    ptype == 2 || (ptype == 1 && pressure > 0.0 && pressure < 1.0 && (pressure - 0.5).abs() > 1e-3)
+}
+
+/// How broad the nib is at a given pressure (0..1): a hairline when the pen
+/// barely touches, nearly twice the nominal width when it is pressed hard.
+/// The name of the file a note is handed out as: its heading (or what it begins
+/// with) without the signs a file's name must not hold; a note that says nothing
+/// to be called by is `note-` and its number. No two alike.
+pub fn file_name(text: &str, id: u32, used: &mut Vec<String>) -> String {
+    let headed = text.lines().find(|l| !l.trim().is_empty()).is_some_and(|l| matches!(mark::classify(l, false).kind, mark::LineKind::Heading(_)));
+    let mut name: String = if headed { first_line(text, 80) } else { String::new() };
+    name = name.chars().map(|c| if c.is_control() || "\\/:*?\"<>|#^[]".contains(c) { ' ' } else { c }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = name.trim_matches('.').trim().to_string();
+    let mut name = if name.is_empty() { format!("note-{id}") } else { name };
+    let base = name.clone();
+    let mut n = 2;
+    while used.contains(&name.to_lowercase()) {
+        name = format!("{base} {n}");
+        n += 1;
+    }
+    used.push(name.to_lowercase());
+    name
+}
+
+/// A file of Markdown as a note. What stands before the text between lines of
+/// dashes (its tags, and whatever else is said there) is kept: the tags as tags,
+/// all of it as code at the end. The note is called what the file is called -
+/// links to it go by that name - unless it says its name itself.
+pub fn note_of_file(name: &str, raw: &str) -> String {
+    let text = raw.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
+    let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let stem = stem.strip_suffix(".md").or(stem.strip_suffix(".markdown")).or(stem.strip_suffix(".txt")).unwrap_or(stem).trim();
+    let (mut front, mut body) = ("", text.as_str());
+    if let Some(rest) = text.strip_prefix("---\n") {
+        if let Some(end) = rest.find("\n---\n").or_else(|| rest.strip_suffix("\n---").map(|r| r.len())) {
+            front = &rest[..end];
+            body = rest.get(end + 5..).unwrap_or("");
+        }
+    }
+    // the tags it was given: `tags: [a, b]`, `tags: a, b`, or a line for each
+    let mut tags: Vec<String> = Vec::new();
+    let mut listing = false;
+    for line in front.lines() {
+        let tr = line.trim();
+        if let Some(rest) = tr.strip_prefix("tags:").or(tr.strip_prefix("tag:")) {
+            listing = rest.trim().is_empty();
+            tags.extend(rest.trim().trim_matches(['[', ']']).split(',').map(|t| t.to_string()));
+        } else if listing && tr.starts_with("- ") {
+            tags.push(tr[2..].to_string());
+        } else {
+            listing = false;
+        }
+    }
+    let tags: Vec<String> = tags.iter().map(|t| t.trim().trim_matches(['"', '\'', '#']).split_whitespace().collect::<Vec<_>>().join("-")).filter(|t| !t.is_empty()).map(|t| format!("#{t}")).collect();
+    let body = body.trim_matches('\n');
+    let first = body.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    let says = matches!(mark::classify(first, false).kind, mark::LineKind::Heading(_)) && first_line(first, 400).to_lowercase() == stem.to_lowercase();
+    let unnamed = stem.strip_prefix("note-").is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()));
+    let mut out = String::new();
+    if !says && !unnamed && !stem.is_empty() {
+        out.push_str(&format!("# {stem}\n\n"));
+    }
+    out.push_str(body);
+    if !tags.is_empty() {
+        out.push_str(&format!("\n\n{}", tags.join(" ")));
+    }
+    if !front.trim().is_empty() {
+        out.push_str(&format!("\n\n```yaml\n{}\n```", front.trim_matches('\n')));
+    }
+    out.trim().to_string()
+}
+
+pub fn nib(pressure: f64) -> f64 {
+    0.18 + 1.72 * pressure.clamp(0.0, 1.0).powf(0.85)
+}
+
+/// A press on a film, a sound or a page: which one, and what the press means.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct MediaHit {
+    pub id: u32,
+    pub cmd: u32,
+    pub v: f64,
+}
+
+/// What a press on a piece of media does. `fx`, `fy` say where in its box
+/// (0..1) the press fell; `w`, `h` are the box in layout units.
+pub fn media_press(id: u32, what: u8, fx: f64, fy: f64, w: f64, h: f64) -> Option<MediaHit> {
+    match what {
+        // a film: its reel along the bottom seeks, the rest starts and stops
+        mark::VIDEO if fy > 0.88 => Some(MediaHit { id, cmd: host::SEEK, v: fx.clamp(0.0, 1.0) }),
+        mark::VIDEO => Some(MediaHit { id, cmd: host::PLAY, v: 0.0 }),
+        mark::AUDIO => {
+            let x = fx * w;
+            if x < h * 1.0 {
+                Some(MediaHit { id, cmd: host::PLAY, v: 0.0 })
+            } else {
+                Some(MediaHit { id, cmd: host::SEEK, v: ((x - h * 1.1) / (w - h * 3.6).max(1.0)).clamp(0.0, 1.0) })
+            }
+        }
+        mark::FRAME => Some(MediaHit { id, cmd: host::OPEN, v: 0.0 }),
+        // what a module has drawn is told where it was clicked
+        mark::WIDGET => Some(MediaHit { id, cmd: host::CLICK, v: (fx.clamp(0.0, 0.9999) * 10000.0).floor() + fy.clamp(0.0, 0.9999) }),
+        // a picture is paper: a click on it edits the note
+        _ => None,
+    }
+}
+
+fn order(anchor: usize, head: usize) -> (usize, usize, bool) {
+    if head < anchor {
+        (head, anchor, true)
+    } else {
+        (anchor, head, false)
+    }
+}
+
+impl App {
+    // ------------------------------------------------------------ what is under the pointer
+
+    pub fn hit_content(&mut self, d: usize, f: usize, a: f64, b: f64, k: f64) -> CHit {
+        if let Some(e) = self.edit.clone().filter(|e| e.die == d && e.face == f) {
+            if let Some(bi) = self.store.block_at(d, f, e.id) {
+                let lay = self.layout_for(d, f, bi, true);
+                let bl = &self.store.dice[d].faces[f].blocks[bi];
+                let unit = bl.size / EM;
+                // (a finger is broader than a pointer)
+                let tol = (if self.fingers { 18.0 } else { 7.0 } / k).max(6.0 * unit);
+                let sn = self.seen(d, f, bi, lay.h);
+                let (fl, fr, _) = self.bar_sides(bl.w / unit, sn.long);
+                if b >= bl.y - 4.0 * unit && b <= bl.y + (sn.h + 4.0) * unit {
+                    if (a - (bl.x + (fl - 5.5) * unit)).abs() < tol {
+                        return CHit::Grip { id: e.id, right: false };
+                    }
+                    if (a - (bl.x + (fr + 5.5) * unit)).abs() < tol {
+                        return CHit::Grip { id: e.id, right: true };
+                    }
+                }
+            }
+        }
+        let n = self.store.dice[d].faces[f].blocks.len();
+        for bi in (0..n).rev() {
+            let (id, bx, by, bw, size) = {
+                let bl = &self.store.dice[d].faces[f].blocks[bi];
+                (bl.id, bl.x, bl.y, bl.w, bl.size)
+            };
+            if a < bx - 0.4 * size || a > bx + bw + 0.4 * size || b < by - 0.3 * size {
+                continue;
+            }
+            let editing = self.is_editing(id);
+            let unit = size / EM;
+            let lay = self.layout_for(d, f, bi, editing);
+            let wv = if editing { bw } else { lay.w * unit };
+            let sn = self.seen(d, f, bi, lay.h);
+            if a > bx + wv + 0.4 * size || b > by + sn.h * unit + 0.3 * size {
+                continue;
+            }
+            // (the height in the note's layout that the pointer is at: of what shows of it)
+            let ly = ((b - by) / unit).clamp(0.0, sn.h) + sn.at;
+            // A note is where it is written: beside a short line, and under the last
+            // one, the paper is free - a click there begins a new note. (One that is
+            // being written in, or that a style sheet gives a ground of its own, is
+            // its whole box.)
+            if !editing && !sn.long && self.note_style(d, f, bi) == 0 {
+                let lx = (a - bx) / unit;
+                let reach = 1.6 * EM;
+                let on_line = lay.lines.iter().filter(|l| ly >= l.top - 0.25 * l.h && ly <= l.top + 1.25 * l.h).any(|l| {
+                    let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+                    for it in lay.items.get(l.i0 as usize..l.i1 as usize).unwrap_or(&[]) {
+                        x0 = x0.min(it.x);
+                        x1 = x1.max(it.x + it.w);
+                    }
+                    if x0 > x1 {
+                        (x0, x1) = (l.x, l.x);
+                    }
+                    lx >= x0 - reach && lx <= x1 + reach
+                });
+                let on_ground = lay.decos.iter().any(|g| lx >= g.x - 2.0 && lx <= g.x + g.w + 2.0 && ly >= g.y - 2.0 && ly <= g.y + g.h + 2.0);
+                let on_thing = lay.items.iter().any(|it| match it.kind {
+                    Kind::Media { h, .. } => lx >= it.x - reach * 0.5 && lx <= it.x + it.w + reach * 0.5 && ly >= it.y - 4.0 && ly <= it.y + h + reach * 0.5,
+                    _ => false,
+                });
+                if !on_line && !on_ground && !on_thing {
+                    continue;
+                }
+            }
+            if !editing {
+                // the corner of something set into the note
+                let from_right = self.rtl();
+                let lx = (a - bx) / unit;
+                let tol = (9.0 / (k * unit)).clamp(5.0, 12.0);
+                for it in lay.items.iter().filter(|it| it.depth == 0) {
+                    if let Kind::Media { what, h, .. } = it.kind {
+                        if what == mark::WIDGET {
+                            continue;
+                        }
+                        let cx = if from_right { it.x } else { it.x + it.w };
+                        if (lx - cx).abs() <= tol && (ly - (it.y + h)).abs() <= tol {
+                            return CHit::MediaGrip { id, at: it.s, x: it.x, y: it.y, w: it.w, h, what, from_right };
+                        }
+                    }
+                }
+            }
+            let meas = &mut self.meas;
+            let (off, item) = mark::hit(&lay, (a - bx) / unit, ly, &mut |bt, p, s| meas.raw(bt, p, s));
+            let (mut link, mut check, mut media) = (None, None, None);
+            if let Some(it) = item.map(|i| &lay.items[i]) {
+                if let Kind::Media { id: mid, what, h } = it.kind {
+                    let lx = (a - bx) / unit;
+                    if ly >= it.y && ly <= it.y + h {
+                        media = media_press(mid, what, (lx - it.x) / it.w.max(1e-9), (ly - it.y) / h.max(1e-9), it.w, h);
+                    }
+                }
+                if let Kind::Check(_) = it.kind {
+                    if it.depth == 0 {
+                        check = Some(it.s);
+                    }
+                }
+                if it.link != 0 && (!editing || it.depth > 0) {
+                    link = lay.links.get(it.link as usize - 1).map(|l| l.name.clone());
+                }
+            }
+            // the head of a column of a table: a click there puts its rows in order
+            // (it travels as a check does: a place in the text to act on)
+            if !editing && link.is_none() && check.is_none() {
+                let lx = (a - bx) / unit;
+                check = lay.heads.iter().find(|z| lx >= z.0 && lx <= z.0 + z.2 && ly >= z.1 && ly <= z.1 + z.3).map(|z| z.4);
+            }
+            return CHit::Block { id, off, link, check, media };
+        }
+        let tol = 5.0 / k;
+        for s in self.store.dice[d].faces[f].strokes.iter().rev() {
+            let bb = s.bbox();
+            if a < bb.0 - tol || a > bb.2 + tol || b < bb.1 - tol || b > bb.3 + tol {
+                continue;
+            }
+            if s.dist(a, b) < (s.w * 0.6).max(tol) {
+                return CHit::Stroke { id: s.id };
+            }
+        }
+        CHit::None
+    }
+
+    /// Where a point of the screen lies in the layout of a note: the layout, and x and y in it.
+    fn lay_pos(&mut self, d: usize, f: usize, id: u32, x: f64, y: f64) -> Option<(std::rc::Rc<mark::Layout>, f64, f64)> {
+        let bi = self.store.block_at(d, f, id)?;
+        let (a, b) = self.paper_pos(d, f, x, y);
+        let lay = self.layout_for(d, f, bi, self.is_editing(id));
+        let sn = self.seen(d, f, bi, lay.h);
+        let bl = &self.store.dice[d].faces[f].blocks[bi];
+        let unit = bl.size / EM;
+        Some((lay, (a - bl.x) / unit, (b - bl.y) / unit + sn.at))
+    }
+
+    /// The columns of the board written at `at` in a note, by their tags.
+    fn board_of(&self, d: usize, f: usize, id: u32, at: u32) -> Option<Vec<String>> {
+        let text = &self.store.block(d, f, id)?.text;
+        let line = text.get(at as usize..)?.split('\n').next()?;
+        let (what, filter) = mark::brace_line(line.trim())?;
+        (what == "board").then(|| crate::query::board_columns(filter).0)
+    }
+
+    /// Is the link pressed at this point of the screen a card of a board? Then: the line
+    /// the board is written in, and the column the card stands in.
+    pub fn card_at(&mut self, d: usize, f: usize, id: u32, x: f64, y: f64, name: &str) -> Option<(u32, String)> {
+        if !name.starts_with("^b") || self.store.ro {
+            return None;
+        }
+        let (lay, lx, ly) = self.lay_pos(d, f, id, x, y)?;
+        let col = *lay.cols.iter().find(|c| lx >= c.0 && lx <= c.0 + c.2 && ly >= c.1 && ly <= c.3)?;
+        let from = self.board_of(d, f, id, col.4)?.get(col.5 as usize)?.clone();
+        Some((col.4, from))
+    }
+
+    /// The column of the board written at `at` that a point of the screen lies over.
+    pub fn column_at(&mut self, d: usize, f: usize, id: u32, x: f64, y: f64, at: u32) -> Option<String> {
+        let (lay, lx, ly) = self.lay_pos(d, f, id, x, y)?;
+        let col = *lay.cols.iter().find(|c| c.4 == at && lx >= c.0 && lx <= c.0 + c.2 && ly >= c.1 - 2.0 * EM && ly <= c.3 + 3.0 * EM)?;
+        self.board_of(d, f, id, at)?.get(col.5 as usize).cloned()
+    }
+
+    /// The byte of a block's source that a screen point is nearest to.
+    fn offset_at(&mut self, d: usize, f: usize, id: u32, x: f64, y: f64) -> usize {
+        let Some(bi) = self.store.block_at(d, f, id) else { return 0 };
+        let (a, b) = self.paper_pos(d, f, x, y);
+        let lay = self.layout_for(d, f, bi, self.is_editing(id));
+        let sn = self.seen(d, f, bi, lay.h);
+        let bl = &self.store.dice[d].faces[f].blocks[bi];
+        let unit = bl.size / EM;
+        let meas = &mut self.meas;
+        mark::hit(&lay, (a - bl.x) / unit, ((b - bl.y) / unit).clamp(0.0, sn.h) + sn.at, &mut |bt, p, s| meas.raw(bt, p, s)).0 as usize
+    }
+
+    /// The bar of a long note under a point of its sheet: the note.
+    pub fn bar_at(&mut self, d: usize, f: usize, a: f64, b: f64, k: f64) -> Option<u32> {
+        for bi in (0..self.store.dice[d].faces[f].blocks.len()).rev() {
+            let (id, bx, by, bw, size) = {
+                let bl = &self.store.dice[d].faces[f].blocks[bi];
+                (bl.id, bl.x, bl.y, bl.w, bl.size)
+            };
+            if b < by - size {
+                continue;
+            }
+            let editing = self.is_editing(id);
+            let lay = self.layout_for(d, f, bi, editing);
+            let sn = self.seen(d, f, bi, lay.h);
+            if !sn.long {
+                continue;
+            }
+            let unit = size / EM;
+            let (_, _, bar) = self.bar_sides(if editing { bw / unit } else { (bw / unit).max(lay.w) }, true);
+            let tol = (7.0 / k).max(4.5 * unit);
+            if (a - (bx + bar * unit)).abs() <= tol && b >= by - 3.0 * unit && b <= by + (sn.h + 3.0) * unit {
+                return Some(id);
+            }
+        }
+        None
+    }
+
+    /// The long note that a point of its sheet lies in (frame and bar included).
+    fn long_at(&mut self, d: usize, f: usize, a: f64, b: f64) -> Option<usize> {
+        for bi in (0..self.store.dice[d].faces[f].blocks.len()).rev() {
+            let (id, bx, by, bw, size) = {
+                let bl = &self.store.dice[d].faces[f].blocks[bi];
+                (bl.id, bl.x, bl.y, bl.w, bl.size)
+            };
+            if b < by - size {
+                continue;
+            }
+            let editing = self.is_editing(id);
+            let lay = self.layout_for(d, f, bi, editing);
+            let sn = self.seen(d, f, bi, lay.h);
+            let unit = size / EM;
+            let (fl, fr, _) = self.bar_sides(if editing { bw / unit } else { (bw / unit).max(lay.w) }, true);
+            if sn.long && a >= bx + fl * unit && a <= bx + fr * unit && b <= by + (sn.h + 4.0) * unit {
+                return Some(bi);
+            }
+        }
+        None
+    }
+
+    /// Wind a long note on by so much of its own measure (or to a place, when `to` is given).
+    fn wind(&mut self, d: usize, f: usize, bi: usize, by: f64, to: Option<f64>) {
+        let id = self.store.dice[d].faces[f].blocks[bi].id;
+        let lay = self.layout_for(d, f, bi, self.is_editing(id));
+        let sn = self.seen(d, f, bi, lay.h);
+        if sn.long {
+            self.scrolls.insert((d, f, id), (to.unwrap_or(sn.at) + by).clamp(0.0, lay.h - sn.h));
+        }
+    }
+
+    // ------------------------------------------------------------ pointer
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn pointer(&mut self, kind: u32, id: i32, x: f64, y: f64, pressure: f64, ptype: u32, button: i32, mods: u32) {
+        self.caret_t = self.now;
+        match kind {
+            0 => self.down(id, x, y, pressure, ptype, button, mods),
+            1 => self.moved(id, x, y, pressure, ptype, mods),
+            _ => self.up(id, x, y, kind == 3, ptype),
+        }
+        host::frame();
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn down(&mut self, id: i32, x: f64, y: f64, pressure: f64, ptype: u32, button: i32, mods: u32) {
+        if ptype == 1 {
+            self.ptrs.retain(|p| p.0 != id);
+            self.ptrs.push((id, x, y));
+            if self.ptrs.len() >= 2 {
+                self.drag = Drag::None;
+                self.begin_gesture();
+                return;
+            }
+        }
+        self.hover = (x, y);
+        self.hover_link = None;
+        self.down_at = self.now;
+        if ptype == 1 {
+            // (a finger that rests takes hold of what it rests on: see `rest_check`)
+            host::wake(REST_MS + 20.0);
+        }
+        // (what was drawn last lies on top: a list that has come up over the buttons is what a press there means)
+        if let Some(i) = self.ui.iter().rposition(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+            self.drag = Drag::Press(i);
+            return;
+        }
+        // (cards lie over everything: nothing under them is touched)
+        if self.review.is_some() {
+            return;
+        }
+        self.lang_menu = false;
+        self.more = false;
+        self.leave_list = false;
+        self.versions = None;
+        self.backs = None;
+        if self.map {
+            self.map = false;
+            return;
+        }
+        if self.prompt.is_some() {
+            self.close_prompt();
+        }
+        let (shift, ctrl, alt) = (mods & SHIFT != 0, mods & CTRL != 0, mods & ALT != 0);
+        if button == 1 || alt {
+            self.drag = Drag::Pan { x, y };
+            return;
+        }
+        if ctrl {
+            let p = self.pick(x, y);
+            let die = self.realize(&p);
+            // a die turns about its own middle, and only ever squarely. One that
+            // was left half turned (Ctrl is still held) goes on about the same axis.
+            let _ = shift;
+            self.anim = None;
+            let now = self.frame_of(die).m;
+            let m0 = square(&now);
+            let r = now.mul(&m0.t());
+            let (ex, ey) = (r.mul_v(v3(1.0, 0.0, 0.0)), r.mul_v(v3(0.0, 1.0, 0.0)));
+            let (mut axis, mut th) = (0u8, 0.0);
+            if (ey - v3(0.0, 1.0, 0.0)).len() < 1e-6 {
+                th = (-ex.z).atan2(ex.x);
+                axis = if th.abs() > 1e-4 { 1 } else { 0 };
+            } else if (ex - v3(1.0, 0.0, 0.0)).len() < 1e-6 {
+                th = ey.z.atan2(ey.y);
+                axis = if th.abs() > 1e-4 { 2 } else { 0 };
+            }
+            // where the hand would have had to start to have turned it this far
+            let per = self.hand_turn(die, axis, 1.0, 1.0);
+            let (x0, y0) = match axis {
+                1 => (x - th / per, y),
+                2 => (x, y - th / per),
+                _ => (x, y),
+            };
+            self.drag = Drag::Rotate { die, m0, x: x0, y: y0, axis, lx: x, ly: y };
+            return;
+        }
+        if self.connect.is_some() {
+            self.finish_connect(x, y);
+            return;
+        }
+        if button == 2 {
+            self.drag = Drag::Lasso { pts: vec![(x, y)] };
+            return;
+        }
+        if self.tool != Tool::Draw {
+            if let Some((i, _)) = self.thread_at(x, y) {
+                self.drag = Drag::Thread { i, x, y };
+                return;
+            }
+        }
+        let p = self.pick(x, y);
+        let Some((f, a, b)) = p.face else {
+            self.drag = if self.tool == Tool::Draw { Drag::None } else { Drag::Paper { x, y, pick: p } };
+            return;
+        };
+        if p.virt.is_empty() && !p.in_pip {
+            if let Some(id) = self.bar_at(p.real, f, a, b, p.fr.k) {
+                // the bar of a long note: take the handle - or, beside it, bring it here first
+                if let Some(bi) = self.store.block_at(p.real, f, id) {
+                    let lay = self.layout_for(p.real, f, bi, self.is_editing(id));
+                    let sn = self.seen(p.real, f, bi, lay.h);
+                    let bl = &self.store.dice[p.real].faces[f].blocks[bi];
+                    let at = ((b - bl.y) / (bl.size / EM)).clamp(0.0, sn.h);
+                    let (ty, th) = sn.thumb(lay.h);
+                    if at < ty || at > ty + th {
+                        let to = (at - th / 2.0) / (sn.h - th).max(1e-9) * (lay.h - sn.h);
+                        self.wind(p.real, f, bi, 0.0, Some(to));
+                    }
+                    let at0 = self.seen(p.real, f, bi, lay.h).at;
+                    self.drag = Drag::Wind { die: p.real, face: f, id, b0: b, at0 };
+                    host::frame();
+                    return;
+                }
+            }
+        }
+        if self.tool == Tool::Draw {
+            if p.in_pip {
+                return;
+            }
+            let die = self.realize(&p);
+            let pen = feels_pressure(ptype, pressure);
+            let m = if pen { nib(pressure) } else { 1.0 };
+            self.blur();
+            self.sel = Sel::default();
+            // the rubber - chosen, or the other end of a pen - takes lines away
+            if self.nib == 2 || button == 5 {
+                self.drag = Drag::Rub { die, face: f, cut: false };
+                self.rub(x, y);
+                return;
+            }
+            let (a, b) = out_of((a, b), Self::ink_bar());
+            // (a marker is broad, and as broad everywhere)
+            let (w, m, pen) = if self.nib == 1 { (16.0 / p.fr.k, 1.0, false) } else { (2.3 / p.fr.k, m, pen) };
+            self.drag = Drag::Ink { die, face: f, pts: vec![(a, b, m)], w, sx: x, sy: y, t: self.now, m, pen };
+            return;
+        }
+        let real = p.virt.is_empty();
+        if real && !self.sel.is_empty() && p.real == self.sel.die && f == self.sel.face && (!self.sel.blocks.is_empty() || !self.sel.strokes.is_empty()) {
+            if let Some(bb) = self.sel_bbox() {
+                let pad = 6.0 / p.fr.k;
+                if a >= bb.0 - pad && a <= bb.2 + pad && b >= bb.1 - pad && b <= bb.3 + pad {
+                    self.drag = Drag::MoveSel { a, b, moved: false };
+                    return;
+                }
+            }
+        }
+        if real && !p.in_pip && self.tool == Tool::Write {
+            // the pen beside a note
+            if let Some(id) = self.pen_at(p.real, f, a, b, p.fr.k) {
+                self.drag = Drag::Pen { die: p.real, face: f, id, x, y };
+                return;
+            }
+            match self.hit_content(p.real, f, a, b, p.fr.k) {
+                CHit::Grip { id, right } => {
+                    self.drag = if right {
+                        Drag::SizeBlock { die: p.real, face: f, id, moved: false }
+                    } else {
+                        Drag::MoveBlock { die: p.real, face: f, id, a, b, moved: false }
+                    };
+                    return;
+                }
+                CHit::MediaGrip { id, at, x, y, w, h, what, from_right } => {
+                    self.blur();
+                    self.drag = Drag::SizeMedia { die: p.real, face: f, id, at, x, y, w0: w, h0: h, what, from_right, moved: false };
+                    return;
+                }
+                CHit::Block { id, off, link, check, media } => {
+                    self.drag = Drag::Text { die: p.real, face: f, id, anchor: off, x, y, moved: false, link, check, media };
+                    return;
+                }
+                CHit::Stroke { id } => {
+                    self.blur();
+                    self.select_stroke(p.real, f, id);
+                    self.drag = Drag::MoveSel { a, b, moved: false };
+                    return;
+                }
+                CHit::None => {
+                    // the pips in the corner, and the tags beside them: a click names the tags of the sheet
+                    let bb = self.mark_box(p.real, f);
+                    if a >= bb.0 && a <= bb.2 && b >= bb.1 && b <= bb.3 {
+                        self.edit_sheet_tags(p.real, f);
+                        return;
+                    }
+                }
+            }
+        }
+        self.drag = if self.tool == Tool::Lasso { Drag::Lasso { pts: vec![(x, y)] } } else { Drag::Paper { x, y, pick: p } };
+    }
+
+    fn moved(&mut self, id: i32, x: f64, y: f64, pressure: f64, ptype: u32, mods: u32) {
+        if ptype == 1 {
+            if let Some(p) = self.ptrs.iter_mut().find(|p| p.0 == id) {
+                p.1 = x;
+                p.2 = y;
+            }
+            if self.gesture.is_some() {
+                self.do_gesture();
+                return;
+            }
+        }
+        if self.hover != (x, y) {
+            if let Some(t) = &mut self.talk {
+                t.stir = self.now;
+            }
+        }
+        self.hover = (x, y);
+        let mut drag = std::mem::replace(&mut self.drag, Drag::None);
+        let mut lasso: Option<Vec<(f64, f64)>> = None;
+        // (the pen beside a note is clicked, not dragged: a hand that goes on from it slides the view)
+        if let Drag::Pen { x: x0, y: y0, .. } = drag {
+            if (x - x0).hypot(y - y0) <= 7.0 {
+                self.drag = drag;
+                return;
+            }
+            drag = Drag::Pan { x: x0, y: y0 };
+        }
+        // a finger that sets off at once slides the view - over the paper, and over a note that is
+        // not being written in. One that has rested first does what the pointer does.
+        if ptype == 1 && self.now - self.down_at < REST_MS {
+            let from = match &drag {
+                Drag::Paper { x: x0, y: y0, .. } => Some((*x0, *y0)),
+                Drag::Text { id, x: x0, y: y0, moved: false, .. } if !self.is_editing(*id) => Some((*x0, *y0)),
+                _ => None,
+            };
+            if let Some((x0, y0)) = from {
+                if (x - x0).hypot(y - y0) <= 7.0 {
+                    self.drag = drag;
+                    return;
+                }
+                drag = Drag::Pan { x: x0, y: y0 };
+            }
+        }
+        // a note that is not being written in is picked up and moved when it is dragged -
+        // unless what is taken hold of is a card on a board: then the card goes, not the note
+        if let Drag::Text { die, face, id, x: x0, y: y0, moved: false, link, .. } = &drag {
+            if (x - *x0).hypot(y - *y0) > 4.0 && !self.is_editing(*id) {
+                let card = link.as_ref().and_then(|name| self.card_at(*die, *face, *id, *x0, *y0, name));
+                drag = match card {
+                    Some((at, from)) => Drag::Card { die: *die, face: *face, id: *id, at, name: link.clone().unwrap_or_default(), from },
+                    None => {
+                        let (a, b) = self.paper_pos(*die, *face, *x0, *y0);
+                        Drag::MoveBlock { die: *die, face: *face, id: *id, a, b, moved: false }
+                    }
+                };
+            }
+        }
+        if let Drag::Card { .. } = &drag {
+            host::cursor(5);
+            host::frame();
+        }
+        match &mut drag {
+            Drag::None => self.hover_cursor(x, y, mods, ptype),
+            Drag::Card { .. } | Drag::Pen { .. } => {}
+            Drag::Rotate { die, m0, x: x0, y: y0, axis, lx, ly } => {
+                // turning a corner: once a side lies square again, the hand may go on the other way
+                let (step_x, step_y) = ((x - *lx).abs(), (y - *ly).abs());
+                *lx = x;
+                *ly = y;
+                if *axis != 0 {
+                    let th = self.hand_turn(*die, *axis, x - *x0, y - *y0);
+                    let quarter = std::f64::consts::FRAC_PI_2;
+                    let near = ((th / quarter).round() * quarter - th).abs() < 0.1;
+                    let across = if *axis == 1 { step_y > 2.5 * step_x + 1.0 } else { step_x > 2.5 * step_y + 1.0 };
+                    if near && across {
+                        let turned = if *axis == 1 { M3::rot(v3(0.0, 1.0, 0.0), th) } else { M3::rot(v3(1.0, 0.0, 0.0), th) };
+                        *m0 = square(&turned.mul(m0));
+                        *x0 = x;
+                        *y0 = y;
+                        *axis = 0;
+                    }
+                }
+                if *axis == 0 && (x - *x0).hypot(y - *y0) >= 4.0 {
+                    *axis = if (x - *x0).abs() >= (y - *y0).abs() { 1 } else { 2 };
+                }
+                let th = self.hand_turn(*die, *axis, x - *x0, y - *y0);
+                let to = match *axis {
+                    1 => M3::rot(v3(0.0, 1.0, 0.0), th).mul(m0),
+                    2 => M3::rot(v3(1.0, 0.0, 0.0), th).mul(m0),
+                    _ => *m0,
+                };
+                let now = self.frame_of(*die).m;
+                self.rotate_die(*die, &to.mul(&now.t()), None);
+                host::cursor(4);
+            }
+            Drag::Pan { x: lx, y: ly } => {
+                self.pan(x - *lx, y - *ly);
+                *lx = x;
+                *ly = y;
+            }
+            Drag::Rub { .. } => {
+                self.drag = drag;
+                self.rub(x, y);
+                return;
+            }
+            Drag::Ink { die, face, pts, sx, sy, t, m, pen, .. } => {
+                let d = (x - *sx).hypot(y - *sy);
+                // (held still at its end, a line is made straight: see `up`)
+                host::wake(SNAP_MS + 30.0);
+                if d >= 1.1 {
+                    let (a, b) = self.paper_pos(*die, *face, x, y);
+                    let dt = (self.now - *t).max(1.0);
+                    // a pen gives its pressure; a mouse makes a broader line when it moves slowly
+                    *pen = *pen || feels_pressure(ptype, pressure);
+                    if self.nib == 1 {
+                        *m = 1.0;
+                    } else if *pen {
+                        *m = *m * 0.45 + nib(pressure) * 0.55;
+                    } else {
+                        *m = *m * 0.72 + (1.34 - 0.26 * d / dt).clamp(0.5, 1.34) * 0.28;
+                    }
+                    // ink stays on its sheet, and off the die in the middle of it: a line
+                    // drawn at the die runs along its frame and round its corners
+                    let (s0, s1, s2, s3) = sheet();
+                    let to = (a.clamp(s0, s2), b.clamp(s1, s3));
+                    let from = pts.last().map(|l| (l.0, l.1)).unwrap_or(to);
+                    for q in around(from, to, Self::ink_bar()) {
+                        if pts.last().map(|l| (l.0 - q.0).hypot(l.1 - q.1) > 1e-9).unwrap_or(true) {
+                            pts.push((q.0, q.1, *m));
+                        }
+                    }
+                    *sx = x;
+                    *sy = y;
+                    *t = self.now;
+                }
+            }
+            Drag::Lasso { pts } => {
+                if pts.last().map(|l| (x - l.0).hypot(y - l.1) >= 2.0).unwrap_or(true) {
+                    pts.push((x, y));
+                }
+            }
+            Drag::Paper { x: x0, y: y0, .. } => {
+                if (x - *x0).hypot(y - *y0) > 5.0 {
+                    lasso = Some(vec![(*x0, *y0), (x, y)]);
+                }
+            }
+            Drag::Text { die, face, id, anchor, x: x0, y: y0, moved, .. } => {
+                if !*moved && (x - *x0).hypot(y - *y0) > 4.0 {
+                    *moved = true;
+                    if !self.is_editing(*id) {
+                        self.focus_block(*die, *face, *id, *anchor as usize, *anchor as usize);
+                    }
+                }
+                if *moved {
+                    let head = self.offset_at(*die, *face, *id, x, y);
+                    let (s, e, back) = order(*anchor as usize, head);
+                    if let Some(ed) = &mut self.edit {
+                        ed.s = s;
+                        ed.e = e;
+                        ed.back = back;
+                        ed.goal_x = None;
+                    }
+                    host::edit_sel(s, e, back);
+                }
+            }
+            Drag::MoveSel { a, b, moved } => {
+                let (na, nb) = self.paper_pos(self.sel.die, self.sel.face, x, y);
+                if !*moved {
+                    self.checkpoint(0);
+                    *moved = true;
+                }
+                // notes do not go under the die in the middle of the sheet: they slide
+                // along its frame, and come along again once the hand is past it
+                let (da, db) = (na - *a, nb - *b);
+                let was = self.sel_over_die();
+                for (ma, mb) in [(da, db), (da, 0.0), (0.0, db)] {
+                    self.move_sel(ma, mb);
+                    if was || !self.sel_over_die() {
+                        *a += ma;
+                        *b += mb;
+                        break;
+                    }
+                    self.move_sel(-ma, -mb);
+                }
+                host::cursor(5);
+            }
+            Drag::MoveBlock { die, face, id, a, b, moved } => {
+                let (na, nb) = self.paper_pos(*die, *face, x, y);
+                if !*moved {
+                    self.checkpoint(0);
+                    *moved = true;
+                }
+                // ... but not off its sheet, and not under the die in its middle: there it
+                // slides along the frame, and comes along again once the hand is past it
+                let (x0, y0, x1, y1) = sheet();
+                let was = self.block_over_die(*die, *face, *id);
+                if let Some((ox, oy, size)) = self.store.block(*die, *face, *id).map(|bl| (bl.x, bl.y, bl.size)) {
+                    let tx = (ox + na - *a).clamp(x0 + 0.004, (x1 - size * 2.0).max(x0 + 0.004));
+                    let ty = (oy + nb - *b).clamp(y0 + 0.004, (y1 - size * 1.5).max(y0 + 0.004));
+                    let mut placed = (ox, oy);
+                    for to in [(tx, ty), (tx, oy), (ox, ty)] {
+                        if let Some(bl) = self.store.block_mut(*die, *face, *id) {
+                            (bl.x, bl.y) = to;
+                        }
+                        if was || !self.block_over_die(*die, *face, *id) {
+                            placed = to;
+                            break;
+                        }
+                    }
+                    if let Some(bl) = self.store.block_mut(*die, *face, *id) {
+                        (bl.x, bl.y) = placed;
+                    }
+                    *a += placed.0 - ox;
+                    *b += placed.1 - oy;
+                }
+                self.store.touch();
+                host::cursor(5);
+            }
+            Drag::SizeBlock { die, face, id, moved } => {
+                let (na, _) = self.paper_pos(*die, *face, x, y);
+                if !*moved {
+                    self.checkpoint(0);
+                    *moved = true;
+                }
+                // (a note is not widened, or narrowed and so made longer, until it lies under the die)
+                let was = self.block_over_die(*die, *face, *id);
+                let old = self.store.block(*die, *face, *id).map(|bl| bl.w);
+                if let Some(bl) = self.store.block_mut(*die, *face, *id) {
+                    bl.w = (na - bl.x - 12.5 * bl.size / EM).max(4.0 * bl.size);
+                }
+                self.store.touch();
+                if !was && self.block_over_die(*die, *face, *id) {
+                    if let (Some(bl), Some(w)) = (self.store.block_mut(*die, *face, *id), old) {
+                        bl.w = w;
+                    }
+                    self.store.touch();
+                }
+            }
+            Drag::SizeMedia { die, face, id, at, x: ix, y: iy, w0, h0, what, from_right, moved } => {
+                let (pa, pb) = self.paper_pos(*die, *face, x, y);
+                let Some((bx, by, bw, size, text)) = self.store.block(*die, *face, *id).map(|bl| (bl.x, bl.y, bl.w, bl.size, bl.text.clone())) else { return };
+                let unit = size / EM;
+                // (in a long note that is wound on, the hand is further down the note than down the window)
+                let wound = match self.store.block_at(*die, *face, *id) {
+                    Some(bi) => {
+                        let whole = self.layout_for(*die, *face, bi, false).h;
+                        self.seen(*die, *face, bi, whole).at
+                    }
+                    None => 0.0,
+                };
+                let (lx, ly) = ((pa - bx) / unit, (pb - by) / unit + wound);
+                // how wide the hand asks for, and how high
+                let wide = if *from_right { *ix + *w0 - lx } else { lx - *ix };
+                let high = ly - *iy;
+                let framed = *what == mark::FRAME;
+                let (nw, nh) = if framed {
+                    (wide.max(60.0), Some(high.max(40.0)))
+                } else if *what == mark::AUDIO {
+                    (wide.max(120.0), None)
+                } else {
+                    // a picture keeps its shape: the corner follows the hand along its diagonal
+                    let shape = *w0 / h0.max(1e-9);
+                    (((wide + high * shape) / 2.0).max(24.0), None)
+                };
+                // (no wider than the sheet lets the note become)
+                let room = if *from_right { *ix + *w0 } else { (sheet().2 - 0.01 - bx) / unit - *ix };
+                let nw = nw.min(room.max(24.0)).round();
+                let Some(new) = mark::resize_media(&text, *at as usize, nw as u32, nh.map(|v| v.round() as u32)) else { return };
+                if new != text {
+                    if !*moved {
+                        self.checkpoint(0);
+                        *moved = true;
+                    }
+                    let was = self.block_over_die(*die, *face, *id);
+                    self.store.set_text(*die, *face, *id, &new);
+                    // the note grows with what it holds
+                    let need = (*ix + nw) * unit;
+                    if !*from_right && need > bw {
+                        if let Some(bl) = self.store.block_mut(*die, *face, *id) {
+                            bl.w = need;
+                        }
+                        self.store.touch();
+                    }
+                    if !was && self.block_over_die(*die, *face, *id) {
+                        // (not onto the die that lies on the sheet)
+                        self.store.set_text(*die, *face, *id, &text);
+                        if let Some(bl) = self.store.block_mut(*die, *face, *id) {
+                            bl.w = bw;
+                        }
+                        self.store.touch();
+                    }
+                }
+                host::cursor(6);
+            }
+            Drag::Wind { die, face, id, b0, at0 } => {
+                let (_, pb) = self.paper_pos(*die, *face, x, y);
+                if let Some(bi) = self.store.block_at(*die, *face, *id) {
+                    let lay = self.layout_for(*die, *face, bi, self.is_editing(*id));
+                    let sn = self.seen(*die, *face, bi, lay.h);
+                    let unit = self.store.dice[*die].faces[*face].blocks[bi].size / EM;
+                    let (_, th) = sn.thumb(lay.h);
+                    let by = (pb - *b0) / unit * (lay.h - sn.h) / (sn.h - th).max(1e-9);
+                    self.wind(*die, *face, bi, by, Some(*at0));
+                }
+                host::cursor(3);
+            }
+            // (a finger or a pointer drawn along the versions shows each it comes over)
+            Drag::Press(i) => {
+                if matches!(self.ui.get(*i).map(|b| b.id), Some(BtnId::FilmAt(_))) {
+                    let over = self.ui.iter().position(|b| matches!(b.id, BtnId::FilmAt(_)) && x >= b.x && x <= b.x + b.w && y >= b.y - 14.0 && y <= b.y + b.h + 14.0);
+                    if let Some(j) = over {
+                        if let BtnId::FilmAt(to) = self.ui[j].id {
+                            *i = j;
+                            if let Some(f) = &mut self.film {
+                                f.playing = false;
+                            }
+                            self.film_go(to);
+                        }
+                    }
+                }
+            }
+            Drag::Thread { .. } => {}
+        }
+        self.drag = match lasso {
+            Some(pts) => Drag::Lasso { pts },
+            None => drag,
+        };
+    }
+
+    fn up(&mut self, id: i32, x: f64, y: f64, cancel: bool, ptype: u32) {
+        if ptype == 1 {
+            let had = self.gesture.is_some();
+            self.ptrs.retain(|p| p.0 != id);
+            if had {
+                if self.ptrs.len() >= 2 {
+                    self.begin_gesture();
+                } else if let Some(g) = self.gesture.take() {
+                    // closer than the whole sheet, and not turned: that was a magnifying glass, and the view stays as it is
+                    let d = self.die_in_view();
+                    if g.mode != 2 && self.frame_of(d).k > self.fit_k() * 1.0005 {
+                        host::frame();
+                        return;
+                    }
+                    // fingers off: the die settles on a sheet - the small one that was
+                    // turned in its well, or else the one we have arrived on
+                    self.loose = Some(g.die);
+                    self.let_go();
+                }
+                return;
+            }
+        }
+        let drag = std::mem::replace(&mut self.drag, Drag::None);
+        if let Drag::Rotate { die, .. } = drag {
+            // let go of a spinning die and it settles: a sheet square to the window
+            // ... but not before the hand has let go of Ctrl as well
+            self.loose = Some(die);
+            if !self.ctrl_held {
+                self.let_go();
+            }
+            return;
+        }
+        if cancel {
+            return;
+        }
+        match drag {
+            Drag::Press(i) => {
+                if let Some(b) = self.ui.get(i).cloned() {
+                    if x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h {
+                        self.activate(b.id);
+                    }
+                }
+            }
+            Drag::Ink { die, face, pts, w, t, .. } => {
+                self.checkpoint(0);
+                let sid = self.store.id();
+                // the pen was held still before it was lifted: the line is made what it was meant
+                // to be - and one that leads from a note to another is an arrow that holds on to both
+                let rested = self.now - t >= SNAP_MS;
+                let arrow = if rested { self.arrow_of(die, face, &pts, w) } else { None };
+                let mut s = match &arrow {
+                    Some((_, _, line)) => Stroke::from_points(sid, line, w),
+                    None => Stroke::from_points(sid, &if rested { straighten(&pts) } else { pts }, w),
+                };
+                if let Some((a, b, _)) = arrow {
+                    (s.a, s.b) = (a, b);
+                }
+                s.c = self.ink_now();
+                self.store.dice[die].faces[face].strokes.push(s);
+                self.store.touch();
+            }
+            Drag::Rub { .. } => {}
+            Drag::Lasso { pts } => self.finish_lasso(pts, x, y),
+            Drag::Paper { pick, .. } => self.click_paper(pick),
+            // the pen beside a note: the caret goes to the end of what is written there
+            Drag::Pen { die, face, id, .. } => {
+                if let Some(n) = self.store.block(die, face, id).map(|b| b.text.len()) {
+                    self.focus_block(die, face, id, n, n);
+                    host::frame();
+                }
+            }
+            Drag::Text { die, face, id, anchor, moved, link, check, media, .. } => {
+                if !moved {
+                    if let Some(m) = media {
+                        host::media_cmd(m.id, m.cmd, m.v);
+                        host::frame();
+                    } else if let Some(name) = link {
+                        self.follow(&name, Some((die, face, id)));
+                    } else if let Some(off) = check {
+                        self.toggle_check(die, face, id, off as usize);
+                    } else {
+                        self.focus_block(die, face, id, anchor as usize, anchor as usize);
+                    }
+                }
+            }
+            Drag::Thread { i, x: x0, y: y0 } => {
+                if (x - x0).hypot(y - y0) < 5.0 {
+                    self.follow_thread(i, x, y);
+                }
+            }
+            // a card is let go: over another column of its board, it now belongs there
+            Drag::Card { die, face, id, at, name, from } => {
+                if let Some(to) = self.column_at(die, face, id, x, y, at).filter(|to| *to != from) {
+                    self.board_move(&name, &from, &to);
+                }
+                host::frame();
+            }
+            _ => {}
+        }
+    }
+
+    fn hover_cursor(&mut self, x: f64, y: f64, mods: u32, ptype: u32) {
+        // (the pen the pointer is on stands out; the one it has left does no longer)
+        let was = self.pen_hot.take();
+        self.hover_cursor_at(x, y, mods, ptype);
+        if self.pen_hot != was {
+            host::frame();
+        }
+    }
+
+    fn hover_cursor_at(&mut self, x: f64, y: f64, mods: u32, ptype: u32) {
+        let was = self.hover_link.take();
+        if ptype != 0 {
+            return;
+        }
+        let over_ui = self.ui.iter().any(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+        let hot = if over_ui { None } else { self.thread_at(x, y).and_then(|t| self.threads.get(t.0)).map(|t| t.link) };
+        if hot != self.hot {
+            self.hot = hot;
+            host::frame();
+        }
+        if over_ui || hot.is_some() {
+            // (the thread of a link says where it leads, as the link does)
+            if let Some(name) = hot.and_then(|li| self.index.links.get(li)).filter(|l| l.to.is_some()).map(|l| l.name.clone()) {
+                let since = was.as_ref().filter(|w| w.0 == name).map(|w| w.1).unwrap_or(self.now);
+                self.hover_link = Some((name, since));
+                host::wake(480.0);
+            }
+            host::cursor(3);
+            return;
+        }
+        if mods & CTRL != 0 {
+            host::cursor(4);
+            return;
+        }
+        let p = self.pick(x, y);
+        if let (Some((f, a, b)), true) = (p.face, p.virt.is_empty() && !p.in_pip) {
+            // the bar of a long note
+            if self.bar_at(p.real, f, a, b, p.fr.k).is_some() {
+                host::cursor(3);
+                return;
+            }
+            // the pen beside a note
+            if let Some(id) = self.pen_at(p.real, f, a, b, p.fr.k) {
+                self.pen_hot = Some((p.real, f, id));
+                host::cursor(3);
+                return;
+            }
+        }
+        if self.connect.is_some() || self.tool != Tool::Write {
+            host::cursor(2);
+            return;
+        }
+        let c = match p.face {
+            Some((f, a, b)) if p.virt.is_empty() && !p.in_pip => match {
+                let h = self.hit_content(p.real, f, a, b, p.fr.k);
+                // a link the pointer rests on shows, after a moment, what it leads to
+                if let CHit::Block { link: Some(name), .. } = &h {
+                    let since = was.filter(|w| w.0 == *name).map(|w| w.1).unwrap_or(self.now);
+                    self.hover_link = Some((name.clone(), since));
+                    host::wake(480.0);
+                }
+                h
+            } {
+                CHit::Grip { right, .. } => {
+                    if right {
+                        6
+                    } else {
+                        5
+                    }
+                }
+                CHit::MediaGrip { .. } => 6,
+                CHit::None if self.over_mark(p.real, f, a, b) => 3,
+                CHit::Block { link: Some(_), .. } | CHit::Block { check: Some(_), .. } | CHit::Block { media: Some(_), .. } => 3,
+                // ink, and a note that is not being written in, can be picked up and moved
+                CHit::Stroke { .. } => 5,
+                CHit::Block { id, .. } if !self.is_editing(id) => 5,
+                _ => 1,
+            },
+            Some(_) if !p.in_pip => 1,
+            _ => 0,
+        };
+        host::cursor(c);
+    }
+
+    // ------------------------------------------------------------ touch
+
+    fn gesture_now(&self) -> (f64, f64, f64, f64) {
+        let n = self.ptrs.len().max(1) as f64;
+        let (cx, cy) = (self.ptrs.iter().map(|p| p.1).sum::<f64>() / n, self.ptrs.iter().map(|p| p.2).sum::<f64>() / n);
+        let (dist, ang) = if self.ptrs.len() >= 2 {
+            let (a, b) = (self.ptrs[0], self.ptrs[1]);
+            ((b.1 - a.1).hypot(b.2 - a.2).max(1.0), (b.2 - a.2).atan2(b.1 - a.1))
+        } else {
+            (1.0, 0.0)
+        };
+        (cx, cy, dist, ang)
+    }
+
+    /// How far a hand that has moved by (dx, dy) pixels has turned a die: dragging
+    /// across half a side brings the next side to the front.
+    fn hand_turn(&self, die: usize, axis: u8, dx: f64, dy: f64) -> f64 {
+        let k = self.frame_of(die).k;
+        let (sx, sy) = self.stretch();
+        let quarter = std::f64::consts::FRAC_PI_2;
+        match axis {
+            1 => dx * (quarter / (0.5 * k * sx)).min(0.03),
+            2 => dy * (quarter / (0.5 * k * sy)).min(0.03),
+            _ => 0.0,
+        }
+    }
+
+    /// A finger that rests on a note has taken hold of it: the note is chosen - with all
+    /// that can be done to a chosen note - and goes where the finger goes.
+    pub fn rest_check(&mut self) {
+        if self.ptrs.len() != 1 || self.now - self.down_at < REST_MS {
+            return;
+        }
+        let Drag::Text { die, face, id, x, y, moved: false, link, .. } = &self.drag else { return };
+        let (die, face, id, x, y, link) = (*die, *face, *id, *x, *y, link.clone());
+        if self.is_editing(id) {
+            return;
+        }
+        // (resting on a card of a board, the finger has taken hold of the card)
+        if let Some((name, (at, from))) = link.and_then(|name| self.card_at(die, face, id, x, y, &name).map(|c| (name, c))) {
+            self.drag = Drag::Card { die, face, id, at, name, from };
+            host::frame();
+            return;
+        }
+        self.blur();
+        self.sel = Sel { die, face, blocks: vec![id], ..Default::default() };
+        let (a, b) = self.paper_pos(die, face, x, y);
+        self.drag = Drag::MoveSel { a, b, moved: false };
+        host::frame();
+    }
+
+    fn begin_gesture(&mut self) {
+        let (cx, cy, dist, ang) = self.gesture_now();
+        let p = self.pick(cx, cy);
+        let die = self.realize(&p);
+        let m0 = square(&self.frame_of(die).m);
+        self.anim = None;
+        self.gesture = Some(Gesture { die, mode: 0, m0, x0: cx, y0: cy, dist0: dist, axis: 0, cx, cy, dist, ang, n: self.ptrs.len() });
+    }
+
+    /// Two fingers: a pinch goes in and out, moving together turns the die. Three fingers slide.
+    fn do_gesture(&mut self) {
+        let (cx, cy, dist, ang) = self.gesture_now();
+        let Some(g) = &self.gesture else { return };
+        let (die, pcx, pcy, pdist, n) = (g.die, g.cx, g.cy, g.dist, g.n);
+        let (mut mode, m0, x0, y0, dist0, mut axis) = (g.mode, g.m0, g.x0, g.y0, g.dist0, g.axis);
+        if n != self.ptrs.len() {
+            self.begin_gesture();
+            return;
+        }
+        if n >= 3 {
+            self.pan(cx - pcx, cy - pcy);
+        } else {
+            if mode == 0 {
+                // which is it? whatever shows first
+                if (dist / dist0.max(1.0)).ln().abs() > 0.09 {
+                    mode = 1;
+                } else if (cx - x0).hypot(cy - y0) > 10.0 {
+                    mode = 2;
+                }
+            }
+            if mode == 1 {
+                let f = dist / pdist.max(1.0);
+                let d = self.die_in_view();
+                let k = self.frame_of(d).k;
+                let fit = self.fit_k();
+                if k >= fit * 0.999 && k * f >= fit {
+                    // closer than the whole sheet, it is a magnifying glass: what lies
+                    // between the fingers stays between them, and goes where they go
+                    self.zoom_at(cx, cy, f);
+                    self.keep_on_sheet();
+                    self.normalize();
+                    self.pan(cx - pcx, cy - pcy);
+                } else {
+                    // a pinch goes straight in and out, like the wheel
+                    self.zoom_at(self.w / 2.0, self.h / 2.0, f);
+                }
+            } else if mode == 2 {
+                if axis == 0 {
+                    axis = if (cx - x0).abs() >= (cy - y0).abs() { 1 } else { 2 };
+                }
+                let th = self.hand_turn(die, axis, cx - x0, cy - y0);
+                let to = if axis == 1 { M3::rot(v3(0.0, 1.0, 0.0), th).mul(&m0) } else { M3::rot(v3(1.0, 0.0, 0.0), th).mul(&m0) };
+                let now = self.frame_of(die).m;
+                self.rotate_die(die, &to.mul(&now.t()), None);
+            }
+        }
+        if let Some(g) = &mut self.gesture {
+            g.cx = cx;
+            g.cy = cy;
+            g.dist = dist;
+            g.ang = ang;
+            g.mode = mode;
+            g.axis = axis;
+        }
+        host::frame();
+    }
+
+    pub fn wheel(&mut self, x: f64, y: f64, dx: f64, dy: f64, mods: u32) {
+        if self.map {
+            self.map_scroll += dy + dx;
+            host::frame();
+            return;
+        }
+        if mods & CTRL != 0 {
+            // straight in and out: from this sheet into the die that lies in its
+            // middle, or out to the sheet this die lies on - wherever the pointer is
+            let (cx, cy) = (self.w / 2.0, self.h / 2.0);
+            self.zoom_at(cx, cy, (-dy.clamp(-60.0, 60.0) * 0.0125).exp());
+            // it comes to rest when Ctrl is let go; a pinch on a trackpad has no key
+            // to let go of and comes to rest a moment after it stops
+            if !self.ctrl_held {
+                self.settle = self.now + 380.0;
+                host::wake(400.0);
+            }
+        } else if mods & ALT != 0 {
+            // a magnifying glass for small print: closer to the paper under the pointer,
+            // and never further away than the whole sheet
+            let f = (-dy.clamp(-60.0, 60.0) * 0.0125).exp();
+            let d = self.die_in_view();
+            let k = self.frame_of(d).k;
+            let f = f.max(self.fit_k() / k.max(1e-9));
+            if (f - 1.0).abs() > 1e-9 {
+                self.zoom_at(x, y, f);
+                self.keep_on_sheet();
+                self.normalize();
+            }
+        } else if mods & SHIFT != 0 && dx == 0.0 {
+            self.pan(-dy, 0.0);
+        } else {
+            // over a long note the wheel winds the note
+            let p = self.pick(x, y);
+            if let (Some((f, a, b)), true) = (p.face, p.virt.is_empty()) {
+                if let Some(bi) = self.long_at(p.real, f, a, b) {
+                    let unit = self.store.dice[p.real].faces[f].blocks[bi].size / EM;
+                    self.wind(p.real, f, bi, (if dy != 0.0 { dy } else { dx }) / (p.fr.k * unit).max(1e-9), None);
+                    host::frame();
+                    return;
+                }
+            }
+            self.pan(-dx, -dy);
+        }
+        host::frame();
+    }
+
+    // ------------------------------------------------------------ writing
+
+    pub fn focus_block(&mut self, d: usize, f: usize, id: u32, s: usize, e: usize) {
+        if self.store.ro {
+            return;
+        }
+        if !self.is_editing(id) {
+            self.blur();
+        }
+        let Some(b) = self.store.block(d, f, id) else { return };
+        let (s, e) = (s.min(b.text.len()), e.min(b.text.len()));
+        host::edit(&b.text, s, e);
+        let names = match self.edit.take() {
+            Some(old) if old.id == id => old.names,
+            _ => mark::scan(&b.text).heads.into_iter().map(|h| h.1).collect(),
+        };
+        self.edit = Some(Edit { die: d, face: f, id, s, e, back: false, goal_x: None, names });
+        self.sel = Sel::default();
+        self.forget_typing();
+        self.caret_t = self.now;
+    }
+
+    /// Stop editing. A block that was left empty is thrown away.
+    pub fn blur(&mut self) {
+        let Some(ed) = self.edit.take() else { return };
+        (self.suggest, self.suggest_live, self.suggest_off) = (None, None, None);
+        host::blur();
+        self.lower();
+        self.forget_typing();
+        let empty = self.store.block(ed.die, ed.face, ed.id).map(|b| b.text.trim().is_empty()).unwrap_or(false);
+        if empty {
+            self.store.dice[ed.die].faces[ed.face].blocks.retain(|b| b.id != ed.id);
+            self.store.touch();
+            return;
+        }
+        // (a plugin may have something to say about a note that has been left)
+        host::module_event(1, ed.id);
+        // a day written the way the language spoken writes it is kept the way every language reads it
+        if let Some(fixed) = self.store.block(ed.die, ed.face, ed.id).and_then(|b| crate::query::days_as_kept(&b.text, host::date_order())) {
+            self.checkpoint(0);
+            self.store.set_text(ed.die, ed.face, ed.id, &fixed);
+        }
+        // headings that read differently now: the links to them follow
+        let now: Vec<String> = self.store.block(ed.die, ed.face, ed.id).map(|b| mark::scan(&b.text).heads.into_iter().map(|h| h.1).collect()).unwrap_or_default();
+        if now.len() == ed.names.len() {
+            let mut n = 0;
+            for (old, new) in ed.names.iter().zip(&now) {
+                n += self.rename(old, new, Some(ed.id));
+            }
+            if n > 0 {
+                self.toast(&i18n::fill(self.t().relinked, &n.to_string()));
+            }
+        }
+    }
+
+    /// A note or drawing that was called `old` is called `new` now: every link to
+    /// it is rewritten - unless the old name still means something, or the new one
+    /// means something else already. Returns how many links were changed.
+    pub fn rename(&mut self, old: &str, new: &str, of: Option<u32>) -> usize {
+        let (old, new) = (old.trim(), new.trim());
+        if old.is_empty() || new.is_empty() || old.to_lowercase() == new.to_lowercase() || old.starts_with("$:/") || new.contains("]]") || new.contains('|') || new.contains('\n') {
+            return 0;
+        }
+        self.sync_index();
+        let mine = |t: Option<Target>| match (t, of) {
+            (Some(Target::Block { id, .. }), Some(me)) => id == me,
+            (Some(Target::Sketch { .. }), None) => true,
+            _ => false,
+        };
+        if self.index.resolve(old).is_some() || !mine(self.index.resolve(new)) {
+            return 0;
+        }
+        let mut changes: Vec<(usize, usize, u32, String)> = Vec::new();
+        let mut n = 0;
+        for (di, d) in self.store.dice.iter().enumerate() {
+            for (fi, f) in d.faces.iter().enumerate() {
+                for b in &f.blocks {
+                    if let Some((text, k)) = mark::relink(&b.text, old, new) {
+                        changes.push((di, fi, b.id, text));
+                        n += k;
+                    }
+                }
+            }
+        }
+        let low = old.to_lowercase();
+        let inked = self.store.sketches.values().any(|s| s.links.iter().any(|l| l.trim().to_lowercase() == low));
+        if changes.is_empty() && !inked {
+            return 0;
+        }
+        self.checkpoint(0);
+        for (di, fi, id, text) in changes {
+            self.store.set_text(di, fi, id, &text);
+        }
+        for s in self.store.sketches.values_mut() {
+            for l in s.links.iter_mut().filter(|l| l.trim().to_lowercase() == low) {
+                *l = new.to_string();
+                n += 1;
+            }
+        }
+        self.store.touch();
+        n
+    }
+
+    fn click_paper(&mut self, p: Pick) {
+        self.blur();
+        self.sel = Sel::default();
+        let Some((f, a, b)) = p.face else { return };
+        if p.in_pip || self.tool != Tool::Write || self.store.ro {
+            return;
+        }
+        let die = self.realize(&p);
+        // as large as it looks right now: zoom in to write small
+        let size = (17.0 / p.fr.k).clamp(1e-10, 0.09);
+        let rtl = self.rtl();
+        // anywhere on the sheet, as wide as it is in this window: the note begins
+        // where the click was, and is as wide as the paper beyond it allows
+        let (s0, _, s2, _) = sheet();
+        let (lo, hi) = (s0 + 0.02, s2 - 0.02);
+        let mut w = (28.0 * size).min(if rtl { a - lo } else { hi - a });
+        let mut x = if rtl { a - w } else { a };
+        if w < 9.0 * size {
+            w = (9.0 * size).min(hi - lo);
+            x = if rtl { lo } else { (hi - w).max(lo) };
+        }
+        self.checkpoint(0);
+        let id = self.store.add_block(die, f, x, b - size * 0.71, w, size, "");
+        self.focus_block(die, f, id, 0, 0);
+    }
+
+    /// The text field of the host has changed.
+    pub fn editor_input(&mut self, text: &str, s: usize, e: usize, back: bool) {
+        self.caret_t = self.now;
+        if let Some(p) = &mut self.prompt {
+            let text = text.replace('\n', " ");
+            // (other words are asked for: what the arrows had chosen is no longer among them)
+            if text != p.text {
+                p.pick = None;
+            }
+            p.text = text;
+            p.s = s.min(p.text.len());
+            p.e = e.min(p.text.len());
+            host::frame();
+            return;
+        }
+        let Some(ed) = self.edit.clone() else { return };
+        if self.store.block(ed.die, ed.face, ed.id).map(|b| b.text != text).unwrap_or(false) {
+            self.checkpoint(0x1_0000_0000 | ed.id as u64);
+            self.store.set_text(ed.die, ed.face, ed.id, text);
+        }
+        if let Some(ed) = &mut self.edit {
+            ed.s = s.min(text.len());
+            ed.e = e.min(text.len());
+            ed.back = back;
+            ed.goal_x = None;
+        }
+        self.sync_index();
+        self.suggest_wake();
+        self.caret_into_view();
+        host::frame();
+    }
+
+    // ------------------------------------------------------------ names offered while a link is written
+
+    /// The link or transclusion that is being written, if the caret stands in one that
+    /// is not closed yet: the note, where the name begins in its text, and what stands
+    /// there so far. (Not in code: there two brackets are two brackets.)
+    fn link_being_written(&self) -> Option<(u32, usize, String)> {
+        let ed = self.edit.as_ref().filter(|e| e.s == e.e)?;
+        let text = &self.store.block(ed.die, ed.face, ed.id)?.text;
+        let at = ed.s.min(text.len());
+        if !text.is_char_boundary(at) {
+            return None;
+        }
+        let ls = text[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let line = &text[ls..at];
+        let i = line.rfind("[[")?;
+        let said = &line[i + 2..];
+        if said.contains([']', '[', '|']) || said.starts_with(' ') || said.chars().count() > 60 {
+            return None;
+        }
+        if line[..i].matches('`').count() % 2 == 1 || text[..ls].lines().filter(|l| l.trim_start().starts_with("```")).count() % 2 == 1 {
+            return None;
+        }
+        Some((ed.id, ls + i + 2, said.to_string()))
+    }
+
+    /// What there is to link to that goes with `said`: the names that begin with it,
+    /// then those in which a word begins with it, then those that hold it anywhere -
+    /// each once, the short before the long. Before anything is said: the notes by
+    /// their names (not every heading in them) - those last gone to, then those of
+    /// this sheet, then the others. The note that is written in is not offered to
+    /// itself, and the files of the program only when they are asked for: by a name
+    /// that begins with `$`.
+    fn names_like(&self, said: &str, id: u32) -> Vec<String> {
+        let low = said.trim().to_lowercase();
+        // (of a file, what is looked at is its path: `$:/act` finds `$:/src/act.rs`)
+        let path = low.strip_prefix('$').map(|p| p.trim_start_matches([':', '/']).to_string());
+        let here = self.edit.as_ref().map(|e| (e.die, e.face));
+        let mut first: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+        if low.is_empty() {
+            for (_, to) in &self.index.titles {
+                if let Target::Block { id: b, off, .. } = to {
+                    let e = first.entry(*b).or_insert(*off);
+                    *e = (*e).min(*off);
+                }
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut found: Vec<(usize, usize, String)> = Vec::new();
+        for (name, to) in &self.index.titles {
+            if matches!(to, Target::Block { id: b, .. } if *b == id) {
+                continue;
+            }
+            let source = matches!(to, Target::Source(_));
+            if source && path.is_none() {
+                continue;
+            }
+            let n = name.to_lowercase();
+            let (rank, len) = if low.is_empty() {
+                let near = |die: &usize, face: &usize| if here == Some((*die, *face)) { 1000 } else { 2000 };
+                let rank = match to {
+                    Target::Block { die, face, id: b, off } => {
+                        if first.get(b) != Some(off) {
+                            continue;
+                        }
+                        self.store.recent.iter().position(|r| r == b).unwrap_or_else(|| near(die, face))
+                    }
+                    Target::Sketch { die, face, .. } => near(die, face),
+                    Target::Source(_) => continue,
+                };
+                (rank, 0)
+            } else {
+                let (m, low) = match &path {
+                    Some(p) if source => (n.trim_start_matches("$:/"), p.as_str()),
+                    _ => (n.as_str(), low.as_str()),
+                };
+                let rank = if m.starts_with(low) {
+                    0
+                } else if m.split(|c: char| !c.is_alphanumeric()).any(|w| !w.is_empty() && w.starts_with(low)) {
+                    1
+                } else if m.contains(low) {
+                    2
+                } else {
+                    continue;
+                };
+                (rank + if source { 3 } else { 0 }, name.chars().count())
+            };
+            if seen.insert(n) {
+                found.push((rank, len, name.clone()));
+            }
+        }
+        found.sort_by(|a, b| (a.0, a.1, a.2.to_lowercase()).cmp(&(b.0, b.1, b.2.to_lowercase())));
+        found.into_iter().take(8).map(|f| f.2).collect()
+    }
+
+    /// Something was typed: if that was in a link, names are offered for it from now on.
+    fn suggest_wake(&mut self) {
+        self.suggest_live = self.link_being_written().map(|c| (c.0, c.1));
+        self.suggest_update();
+    }
+
+    /// Bring what is offered in line with what is written.
+    pub fn suggest_update(&mut self) {
+        let Some((id, start, said)) = self.link_being_written() else {
+            self.suggest = None;
+            self.suggest_live = None;
+            self.suggest_off = None;
+            return;
+        };
+        if self.suggest_live != Some((id, start)) {
+            self.suggest_live = None;
+        }
+        if self.suggest_live.is_none() || self.suggest_off == Some((id, start)) {
+            self.suggest = None;
+            return;
+        }
+        // (asked once for what stands there, not with every frame)
+        if self.suggest.as_ref().is_some_and(|s| s.id == id && s.start == start && s.prefix == said) {
+            return;
+        }
+        let items = self.names_like(&said, id);
+        if items.is_empty() {
+            self.suggest = None;
+            return;
+        }
+        let pick = match &self.suggest {
+            Some(s) if s.id == id && s.start == start && s.prefix == said => s.pick.min(items.len() - 1),
+            _ => 0,
+        };
+        self.suggest = Some(Suggest { id, start, prefix: said, items, pick });
+    }
+
+    /// Write out one of the names that are offered: the name, and the brackets that close it.
+    pub fn suggest_accept(&mut self, i: usize) {
+        let Some(sg) = self.suggest.take() else { return };
+        let (Some(name), Some(ed)) = (sg.items.get(i), self.edit.clone()) else { return };
+        let Some(text) = self.store.block(ed.die, ed.face, ed.id).map(|b| b.text.clone()) else { return };
+        let at = ed.s.min(text.len());
+        if ed.id != sg.id || sg.start > at || !text.is_char_boundary(sg.start) {
+            return;
+        }
+        // (what stood there of a name goes, up to the brackets that close it: they are taken,
+        // not doubled - and a link that says something else than its name, `[[name|words]]`,
+        // goes on saying it)
+        let rest = &text[at..];
+        let line = &rest[..rest.find('\n').unwrap_or(rest.len())];
+        let close = line.find("]]").filter(|&c| !line[..c].contains('['));
+        let (close_with, after) = match close {
+            Some(c) => match line[..c].find('|') {
+                Some(bar) => ("", &rest[bar..]),
+                None => ("]]", &rest[c + 2..]),
+            },
+            None => ("]]", rest),
+        };
+        let t = format!("{}{}{}{}", &text[..sg.start], name, close_with, after);
+        let c = sg.start + name.len() + close_with.len();
+        self.set_edit_text(&t, c, c);
+        self.suggest = None;
+        self.suggest_live = None;
+        host::frame();
+    }
+
+    /// The caret or selection in the text field of the host has moved.
+    pub fn editor_sel(&mut self, s: usize, e: usize, back: bool) {
+        self.caret_t = self.now;
+        if let Some(p) = &mut self.prompt {
+            p.s = s.min(p.text.len());
+            p.e = e.min(p.text.len());
+        } else if let Some(ed) = &mut self.edit {
+            let head = if back { s } else { e };
+            if head != ed.head() {
+                ed.goal_x = None;
+            }
+            ed.s = s;
+            ed.e = e;
+            ed.back = back;
+            self.suggest_update();
+            self.caret_into_view();
+        }
+        host::frame();
+    }
+
+    /// Replace the text of the block being edited, from our side.
+    fn set_edit_text(&mut self, text: &str, s: usize, e: usize) {
+        let Some(ed) = self.edit.clone() else { return };
+        self.checkpoint(0);
+        self.store.set_text(ed.die, ed.face, ed.id, text);
+        if let Some(ed) = &mut self.edit {
+            ed.s = s;
+            ed.e = e;
+            ed.back = false;
+            ed.goal_x = None;
+        }
+        host::edit(text, s, e);
+        self.sync_index();
+        self.suggest_wake();
+    }
+
+    /// Slide the view when the caret is about to leave the window.
+    fn caret_into_view(&mut self) {
+        let Some(ed) = self.edit.clone() else { return };
+        let Some(bi) = self.store.block_at(ed.die, ed.face, ed.id) else { return };
+        let fr = self.frame_of(ed.die);
+        if fr.m.mul_v(FN[ed.face]).z <= 0.05 {
+            return;
+        }
+        let lay = self.layout_for(ed.die, ed.face, bi, true);
+        let head = ed.head() as u32;
+        let li = mark::line_of(&lay, head);
+        let Some(line) = lay.lines.get(li) else { return };
+        let meas = &mut self.meas;
+        let cx = mark::caret_x(&lay, li, head, &mut |b, p, s| meas.raw(b, p, s));
+        // (in a long note, the note is wound on first)
+        self.show_part(ed.die, ed.face, bi, lay.h, line.top, line.h);
+        let sn = self.seen(ed.die, ed.face, bi, lay.h);
+        let b = &self.store.dice[ed.die].faces[ed.face].blocks[bi];
+        let unit = b.size / EM;
+        let (x, y) = self.face_aff(&fr, ed.face).apply(b.x + cx * unit, b.y + sn.y(line.top + line.h * 0.5) * unit);
+        let (mut dx, mut dy) = (0.0, 0.0);
+        if x < 30.0 {
+            dx = 60.0 - x;
+        } else if x > self.w - 30.0 {
+            dx = self.w - 60.0 - x;
+        }
+        if y < 30.0 {
+            dy = 60.0 - y;
+        } else if y > self.h - 90.0 {
+            dy = self.h - 120.0 - y;
+        }
+        if (dx != 0.0 || dy != 0.0) && dx.abs() < self.w * 2.0 && dy.abs() < self.h * 2.0 {
+            self.pan(dx, dy);
+        }
+    }
+
+    fn caret_vertical(&mut self, dir: i32, shift: bool) -> bool {
+        let Some(ed) = self.edit.clone() else { return false };
+        let Some(bi) = self.store.block_at(ed.die, ed.face, ed.id) else { return false };
+        let lay = self.layout_for(ed.die, ed.face, bi, true);
+        let len = self.store.dice[ed.die].faces[ed.face].blocks[bi].text.len();
+        let head = ed.head() as u32;
+        let li = mark::line_of(&lay, head);
+        let meas = &mut self.meas;
+        let x = ed.goal_x.unwrap_or_else(|| mark::caret_x(&lay, li, head, &mut |b, p, s| meas.raw(b, p, s)));
+        let nl = li as i32 + dir;
+        let to = if nl < 0 {
+            0
+        } else if nl as usize >= lay.lines.len() {
+            len
+        } else {
+            let l = &lay.lines[nl as usize];
+            mark::hit(&lay, x, l.top + l.h * 0.5, &mut |b, p, s| meas.raw(b, p, s)).0 as usize
+        };
+        let (s, e, back) = if shift { order(ed.anchor(), to) } else { (to, to, false) };
+        if let Some(ed) = &mut self.edit {
+            ed.s = s;
+            ed.e = e;
+            ed.back = back;
+            ed.goal_x = Some(x);
+        }
+        host::edit_sel(s, e, back);
+        self.caret_into_view();
+        true
+    }
+
+    /// Enter inside a list continues the list; on an empty item it ends it.
+    fn enter(&mut self) -> bool {
+        let Some(ed) = self.edit.clone() else { return false };
+        if ed.s != ed.e {
+            return false;
+        }
+        let Some(text) = self.store.block(ed.die, ed.face, ed.id).map(|b| b.text.clone()) else { return false };
+        let at = ed.s.min(text.len());
+        let ls = text[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let le = text[at..].find('\n').map(|i| at + i).unwrap_or(text.len());
+        let line = &text[ls..le];
+        let cls = mark::classify(line, false);
+        let task = matches!(cls.kind, LineKind::Task(_));
+        if !matches!(cls.kind, LineKind::Bullet | LineKind::Task(_) | LineKind::Ordered) {
+            return false;
+        }
+        let body = ls + cls.ind + cls.mark + if task { 4 } else { 0 };
+        if at < body.min(le) {
+            return false;
+        }
+        if text[body.min(le)..le].trim().is_empty() {
+            let t = format!("{}{}", &text[..ls], &text[le..]);
+            self.set_edit_text(&t, ls, ls);
+            return true;
+        }
+        let mut lead = line[..cls.ind].to_string();
+        match cls.kind {
+            LineKind::Ordered => {
+                let digits: String = line[cls.ind..].chars().take_while(|c| c.is_ascii_digit()).collect();
+                let n: u32 = digits.parse().unwrap_or(0);
+                lead.push_str(&format!("{}{} ", n + 1, &line[cls.ind + digits.len()..cls.ind + digits.len() + 1]));
+            }
+            _ => {
+                lead.push_str(&line[cls.ind..cls.ind + cls.mark]);
+                if task {
+                    lead.push_str("[ ] ");
+                }
+            }
+        }
+        let t = format!("{}\n{}{}", &text[..at], lead, &text[at..]);
+        let c = at + 1 + lead.len();
+        self.set_edit_text(&t, c, c);
+        true
+    }
+
+    /// Tab moves a line of an outline in, Shift+Tab out.
+    fn tab(&mut self, out: bool) {
+        let Some(ed) = self.edit.clone() else { return };
+        let Some(text) = self.store.block(ed.die, ed.face, ed.id).map(|b| b.text.clone()) else { return };
+        let at = ed.s.min(text.len());
+        let ls = text[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        if out {
+            let n = text[ls..].bytes().take(2).take_while(|&c| c == b' ').count();
+            if n > 0 {
+                let t = format!("{}{}", &text[..ls], &text[ls + n..]);
+                let fix = |o: usize| if o >= ls + n { o - n } else { ls.min(o) };
+                self.set_edit_text(&t, fix(ed.s), fix(ed.e));
+            }
+        } else {
+            let t = format!("{}  {}", &text[..ls], &text[ls..]);
+            self.set_edit_text(&t, ed.s + 2, ed.e + 2);
+        }
+    }
+
+    /// A box ticked among the words kept beside the picture (see `mirror`).
+    pub fn mirror_box(&mut self, id: u32, at: usize) {
+        if self.store.ro {
+            return;
+        }
+        if let Some((d, f)) = self.store.find_block(id) {
+            self.toggle_check(d, f, id, at);
+        }
+    }
+
+    fn toggle_check(&mut self, d: usize, f: usize, id: u32, off: usize) {
+        let Some(mut t) = self.store.block(d, f, id).map(|b| b.text.clone()) else { return };
+        // (in the head of a table: its rows are put in the order of that column)
+        let ls = t[..off.min(t.len())].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        if t[ls..].trim_start().starts_with('|') {
+            if let Some(sorted) = mark::sort_table(&t, off) {
+                self.checkpoint(0);
+                self.store.set_text(d, f, id, &sorted);
+            }
+            return;
+        }
+        let Some(cur) = t.get(off..off + 3) else { return };
+        if cur == "[ ]" {
+            // a task that comes round again is not done for good: it moves on to its next day
+            let le = t[off..].find('\n').map(|i| off + i).unwrap_or(t.len());
+            if let Some((at, day, Some(every), _)) = crate::query::dated(&t[off..le]) {
+                let today = self.facts.borrow().today;
+                let mut next = crate::query::next_from(day, every, today + 1);
+                if next == day {
+                    next = crate::query::step(day, every, 1);
+                }
+                let name = crate::query::day_name(next);
+                self.checkpoint(0);
+                t.replace_range(off + at..off + at + 10, &name);
+                self.store.set_text(d, f, id, &t);
+                self.toast(&format!("↻ {}", host::date(&name)));
+                return;
+            }
+        }
+        let new = if cur == "[ ]" { "[x]" } else { "[ ]" };
+        self.checkpoint(0);
+        t.replace_range(off..off + 3, new);
+        self.store.set_text(d, f, id, &t);
+    }
+
+    // ------------------------------------------------------------ keys
+
+    /// A key came up.
+    pub fn key_up(&mut self, key: &str) {
+        if key == "Control" || key == "Meta" {
+            self.ctrl_held = false;
+            self.let_go();
+        }
+    }
+
+    pub fn key(&mut self, key: &str, mods: u32) -> bool {
+        if key == "Control" || key == "Meta" {
+            self.ctrl_held = true;
+            return false;
+        }
+        let (shift, ctrl, alt) = (mods & SHIFT != 0, mods & CTRL != 0, mods & ALT != 0);
+        self.caret_t = self.now;
+        host::frame();
+        let low = key.to_lowercase();
+        if ctrl && !alt {
+            match low.as_str() {
+                "s" => {
+                    self.activate(BtnId::Save);
+                    return true;
+                }
+                "p" => {
+                    self.activate(BtnId::Print);
+                    return true;
+                }
+                "z" => {
+                    if shift {
+                        self.redo()
+                    } else {
+                        self.undo()
+                    }
+                    return true;
+                }
+                "y" => {
+                    self.redo();
+                    return true;
+                }
+                "o" | "f" => {
+                    self.open_prompt(PromptKind::Find, "");
+                    return true;
+                }
+                "0" => {
+                    self.fit();
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        if alt && key == "ArrowLeft" {
+            self.back();
+            return true;
+        }
+        if alt && !ctrl {
+            // the tools, even in the middle of writing
+            let tool = match low.as_str() {
+                "w" => Some(Tool::Write),
+                "d" => Some(Tool::Draw),
+                "l" => Some(Tool::Lasso),
+                _ => None,
+            };
+            if let Some(t) = tool {
+                self.close_prompt();
+                self.activate(BtnId::Tool(t));
+                return true;
+            }
+        }
+        if self.prompt.is_some() {
+            // the arrows go through what the search offers, round and round
+            if matches!(key, "ArrowDown" | "ArrowUp") && !ctrl && !alt && self.prompt.as_ref().is_some_and(|p| p.kind == PromptKind::Find) {
+                let (res, make, pick) = self.find_offer();
+                let total = res.len() + make as usize;
+                if total > 0 {
+                    let next = match (pick, key) {
+                        (None, "ArrowDown") => 0,
+                        (None, _) => total - 1,
+                        (Some(i), "ArrowDown") => (i + 1) % total,
+                        (Some(i), _) => (i + total - 1) % total,
+                    };
+                    if let Some(p) = &mut self.prompt {
+                        p.pick = Some(next);
+                    }
+                }
+                return true;
+            }
+            return match key {
+                "Enter" => {
+                    self.accept_prompt();
+                    true
+                }
+                "Escape" => {
+                    self.close_prompt();
+                    true
+                }
+                _ => false,
+            };
+        }
+        if self.review.is_some() {
+            let shown = self.review.as_ref().is_some_and(|r| r.shown);
+            match key {
+                "Escape" => self.review = None,
+                " " | "Enter" => self.grade(if shown { 3 } else { 0 }),
+                "1" | "2" | "3" | "4" if shown => self.grade(key.as_bytes()[0] - b'0'),
+                _ => {}
+            }
+            return true;
+        }
+        if key == "Escape" {
+            // pages laid open on the paper are put away
+            host::media_cmd(0, host::CLOSE_ALL, 0.0);
+        }
+        if key == "Escape" && (self.connect.is_some() || self.lang_menu || self.map || self.backs.is_some() || self.more || self.leave_list || self.versions.is_some()) {
+            self.more = false;
+            self.leave_list = false;
+            self.versions = None;
+            self.backs = None;
+            self.connect = None;
+            self.lang_menu = false;
+            self.map = false;
+            return true;
+        }
+        if self.edit.is_some() {
+            // names are offered for the link that is being written: the arrows go through
+            // them, Enter or Tab writes one out, Esc sends them away (and only them)
+            self.suggest_update();
+            if let Some(sg) = self.suggest.as_mut().filter(|_| !ctrl && !alt) {
+                let n = sg.items.len();
+                match key {
+                    "ArrowDown" | "ArrowUp" => {
+                        sg.pick = (sg.pick + if key == "ArrowDown" { 1 } else { n - 1 }) % n;
+                        return true;
+                    }
+                    "Enter" | "Tab" if !shift => {
+                        let i = sg.pick;
+                        self.suggest_accept(i);
+                        return true;
+                    }
+                    "Escape" => {
+                        self.suggest_off = Some((sg.id, sg.start));
+                        self.suggest = None;
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
+            return match key {
+                "Escape" => {
+                    self.blur();
+                    true
+                }
+                "ArrowUp" if !ctrl && !alt => self.caret_vertical(-1, shift),
+                "ArrowDown" if !ctrl && !alt => self.caret_vertical(1, shift),
+                "Enter" if ctrl => {
+                    self.follow_at_caret();
+                    true
+                }
+                "Enter" if !shift && !alt => self.enter(),
+                "Tab" => {
+                    self.tab(shift);
+                    true
+                }
+                _ if ctrl && low == "b" => {
+                    self.op(Op::Bold);
+                    true
+                }
+                _ if ctrl && low == "i" => {
+                    self.op(Op::Ital);
+                    true
+                }
+                _ if ctrl && low == "k" => {
+                    self.op(Op::Link);
+                    true
+                }
+                _ => false,
+            };
+        }
+        if self.talk.is_some() && !ctrl && !alt {
+            let n = self.talk.as_ref().map(|t| t.slides.len() as i32).unwrap_or(0);
+            match key {
+                "ArrowRight" | "ArrowDown" | "PageDown" | " " | "Enter" => {
+                    self.talk_step(if shift && key == " " { -1 } else { 1 });
+                    return true;
+                }
+                "ArrowLeft" | "ArrowUp" | "PageUp" | "Backspace" => {
+                    self.talk_step(-1);
+                    return true;
+                }
+                "Home" => {
+                    self.talk_step(-n);
+                    return true;
+                }
+                "End" => {
+                    self.talk_step(n);
+                    return true;
+                }
+                "Escape" => {
+                    self.talk_end();
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        let quarter = std::f64::consts::FRAC_PI_2;
+        match key {
+            "Escape" => {
+                self.sel = Sel::default();
+                true
+            }
+            "Delete" | "Backspace" => {
+                if !self.sel.is_empty() {
+                    self.op(Op::Delete);
+                }
+                true
+            }
+            "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" => {
+                let (dx, dy) = match key {
+                    "ArrowLeft" => (-1.0, 0.0),
+                    "ArrowRight" => (1.0, 0.0),
+                    "ArrowUp" => (0.0, -1.0),
+                    _ => (0.0, 1.0),
+                };
+                if ctrl {
+                    // turn the die a quarter, so that the sheet next door comes to the front
+                    let d = self.die_in_view();
+                    let fr = self.frame_of(d);
+                    let m = square(&M3::rot(v3(-dy, -dx, 0.0), quarter).mul(&square(&fr.m)));
+                    let fit = Sim { m, k: self.fit_k(), t: v3(0.0, 0.0, 0.0) };
+                    self.start_anim(d, fit, v3(0.0, 0.0, 0.0));
+                } else {
+                    self.pan(-dx * 70.0, -dy * 70.0);
+                }
+                true
+            }
+            "Home" => {
+                self.fit();
+                true
+            }
+            "/" => {
+                self.open_prompt(PromptKind::Find, "");
+                true
+            }
+            _ if ctrl && low == "k" => {
+                self.open_prompt(PromptKind::Find, "");
+                true
+            }
+            _ if ctrl && low == "c" => {
+                let t = self.sel_text();
+                if !t.is_empty() {
+                    host::copy(&t);
+                    self.toast(self.t().copied);
+                }
+                true
+            }
+            _ if ctrl || alt => false,
+            "#" => {
+                let d = self.die_in_view();
+                let f = Self::facing(&self.frame_of(d).m).0;
+                self.edit_sheet_tags(d, f);
+                true
+            }
+            "?" => {
+                self.activate(BtnId::Help);
+                true
+            }
+            _ => {
+                // every button of the tool bar has its key
+                let id = match low.as_str() {
+                    "w" | "1" => BtnId::Tool(Tool::Write),
+                    "d" | "2" => BtnId::Tool(Tool::Draw),
+                    "l" | "3" => BtnId::Tool(Tool::Lasso),
+                    "b" => BtnId::Back,
+                    "f" => BtnId::Find,
+                    "t" => BtnId::Today,
+                    "h" => BtnId::Home,
+                    "m" => BtnId::Map,
+                    "a" => BtnId::Attach,
+                    "p" => BtnId::Talk,
+                    "r" => BtnId::Review,
+                    "y" => BtnId::History,
+                    "x" => BtnId::Roll,
+                    "g" => BtnId::Lang,
+                    _ => return false,
+                };
+                self.activate(id);
+                true
+            }
+        }
+    }
+
+    fn follow_at_caret(&mut self) {
+        let Some(ed) = self.edit.clone() else { return };
+        let Some(bi) = self.store.block_at(ed.die, ed.face, ed.id) else { return };
+        let lay = self.layout_for(ed.die, ed.face, bi, true);
+        let head = ed.head() as u32;
+        if let Some(l) = lay.links.iter().find(|l| l.s <= head && head <= l.e) {
+            let name = l.name.clone();
+            self.follow(&name, Some((ed.die, ed.face, ed.id)));
+        }
+    }
+
+    // ------------------------------------------------------------ keeping and sharing
+
+    /// The host says which earlier versions the page carries.
+    pub fn versions_are(&mut self, text: &str) {
+        // (a version without a time is the notebook as it first was)
+        let first = self.t().original;
+        let v: Vec<(String, String)> = text.lines().filter_map(|l| l.split_once('\t')).map(|(a, b)| (a.to_string(), if b.is_empty() { first.to_string() } else { b.to_string() })).collect();
+        if v.is_empty() {
+            self.toast(self.t().no_versions);
+        } else {
+            self.versions = Some(v);
+        }
+    }
+
+    /// Look at an earlier version: the notebook as it is now is put aside, and
+    /// comes back when the looking is over - unless the earlier one is taken back.
+    /// Show another of the earlier versions (see `Film`): the page is asked for it.
+    pub fn film_go(&mut self, to: usize) {
+        let Some(f) = &mut self.film else { return };
+        if to >= f.list.len() || to == f.at || self.looking.is_none() {
+            return;
+        }
+        f.at = to;
+        f.asked = true;
+        self.look_label = f.list[to].1.clone();
+        let id = f.list[to].0.clone();
+        host::version(&id);
+    }
+
+    /// A film of the versions that is running shows the next one when its time has come.
+    pub fn film_check(&mut self) {
+        let now = self.now;
+        let Some(f) = &mut self.film else { return };
+        if !f.playing || self.looking.is_none() {
+            return;
+        }
+        if f.at + 1 >= f.list.len() {
+            f.playing = false;
+            host::frame();
+            return;
+        }
+        if !f.asked && now >= f.next {
+            let to = f.at + 1;
+            self.film_go(to);
+        }
+        host::wake(120.0);
+    }
+
+    pub fn look_back(&mut self, json: &str) {
+        if crate::json::parse(json).as_ref().and_then(Store::from_json).is_none() {
+            return;
+        }
+        // another of the earlier versions, while one is looked at: the view stays where it is,
+        // so that a sheet is seen as it was then, and then, and then
+        if let Some(l) = self.looking.take() {
+            let (at, cam) = (self.store.place(self.base), self.cam);
+            self.load(json);
+            self.base = self.store.die_at(&at);
+            self.cam = cam;
+            self.normalize();
+            self.arrive_now();
+            self.looking = Some(Looking { label: std::mem::take(&mut self.look_label), ..l });
+            if let Some(f) = &mut self.film {
+                f.asked = false;
+                f.next = self.now + FILM_MS;
+            }
+            host::frame();
+            return;
+        }
+        let (at, cam) = (self.store.place(self.base), self.cam);
+        self.blur();
+        self.close_prompt();
+        self.review = None;
+        self.talk = None;
+        let now = self.store.to_json(&self.cam_state(), &self.stamp);
+        let l = Looking {
+            now,
+            rev: self.store.rev,
+            saved_rev: self.saved_rev,
+            touched: self.touched,
+            stamp: self.stamp.clone(),
+            label: std::mem::take(&mut self.look_label),
+            undo: std::mem::take(&mut self.undo),
+            redo: std::mem::take(&mut self.redo),
+        };
+        self.load(json);
+        // (looked at from where one stands: the same sheet, as it was)
+        self.base = self.store.die_at(&at);
+        self.cam = cam;
+        self.normalize();
+        self.arrive_now();
+        self.looking = Some(l);
+        if let Some(f) = &mut self.film {
+            f.asked = false;
+        }
+    }
+
+    fn look_end(&mut self, keep: bool) {
+        let Some(l) = self.looking.take() else { return };
+        self.film = None;
+        self.blur();
+        // the present comes back, with all that could be undone in it
+        let then = std::mem::take(&mut self.store);
+        let (at, cam) = (then.place(self.base), self.cam);
+        self.store.sources = then.sources.clone();
+        self.load(&l.now);
+        self.undo = l.undo;
+        self.redo = l.redo;
+        self.touched = l.touched;
+        self.saved_rev = l.saved_rev;
+        self.stamp = l.stamp;
+        if keep {
+            // what was, is again: a change like any other - to be saved like any
+            // other, and undone like any other
+            self.checkpoint(0);
+            self.store.take_on(&then);
+            self.forget_layouts();
+            self.sync_index();
+            self.base = self.store.die_at(&at);
+            self.cam = cam;
+            self.normalize();
+            self.arrive_now();
+        }
+        host::frame();
+    }
+
+    /// Another copy of this notebook is taken in, note by note (see `Store::merge`).
+    /// Put how the notebook works out of sight - its first notes, its source, what is
+    /// tagged `#workings` - or bring it back. Like any change it can be taken back.
+    pub fn set_plain(&mut self, on: bool) {
+        if self.store.ro || on == self.store.plain {
+            return;
+        }
+        self.blur();
+        self.sel = Sel::default();
+        self.checkpoint(0);
+        let n = if on { self.hide_now() } else { self.store.show() };
+        self.store.touch();
+        self.touched = true;
+        self.forget_layouts();
+        let u = self.t();
+        let said = format!("{} · {}", if on { u.hide_workings } else { u.show_workings }, crate::query::show_number(n as f64));
+        self.toast(&said);
+        host::frame();
+    }
+
+    pub fn merge_with(&mut self, text: &str) {
+        let (base, theirs) = text.split_once('\n').unwrap_or(("", text));
+        let read = |s: &str| {
+            crate::json::parse(s).as_ref().and_then(Store::from_json).map(|mut x| {
+                // (what a copy keeps out of sight is taken in like the rest)
+                x.0.show();
+                x.0
+            })
+        };
+        let Some(theirs) = read(theirs) else {
+            self.toast(self.t().not_a_notebook);
+            return;
+        };
+        let base = read(base);
+        self.blur();
+        self.checkpoint(0);
+        let plain = self.store.plain;
+        if plain {
+            self.store.show();
+        }
+        let n = self.store.merge(base.as_ref(), &theirs);
+        // (what comes from the other copy was written there, by whoever it says)
+        self.store.settle();
+        if plain {
+            self.hide_now();
+        }
+        // (the other copy may have been written in a wider window)
+        self.forget_layouts();
+        if self.make_room(true) {
+            self.normalize();
+            self.arrive_now();
+        }
+        let said = i18n::fill(self.t().merged, &format!("+{} ~{} −{} ⚠{}", n[0], n[1], n[2], n[3]));
+        self.last_merge = said.clone();
+        self.toast(&said);
+    }
+
+    /// The die in view, and all that lies in it, as files of Markdown: every note
+    /// one, named after its heading. (Drawings stay behind: they are no text.)
+    fn export_md(&mut self) {
+        self.blur();
+        let d = self.die_in_view();
+        let f = Self::facing(&self.frame_of(d).m).0;
+        let sub = self.store.subtree(d);
+        // (notes that are chosen go out by themselves: so a single note - a module, say - is carried to another notebook)
+        let chosen: Vec<u32> = if self.sel.is_empty() { Vec::new() } else { self.sel.blocks.clone() };
+        let blocks: Vec<&Block> = if chosen.is_empty() { sub.dice[0].faces[f].blocks.iter().collect() } else { self.store.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter()).filter(|b| chosen.contains(&b.id)).collect() };
+        let title = blocks.iter().find(|b| b.text.starts_with('#')).or(blocks.first()).map(|b| first_line(&b.text, 40)).unwrap_or_default();
+        let mut out = title.replace(['\n', '\u{1e}', '\u{1f}'], " ");
+        out.push('\n');
+        let mut used: Vec<String> = Vec::new();
+        let all: Vec<&Block> = if chosen.is_empty() { sub.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter()).collect() } else { blocks.clone() };
+        for b in all {
+            // (the program's own source is the page's, not the notes')
+            if b.text.trim().is_empty() || b.text.starts_with("![[$:/") {
+                continue;
+            }
+            let name = file_name(&b.text, b.id, &mut used);
+            out.push_str(&name);
+            out.push('\u{1f}');
+            out.push_str(&b.text.replace(['\u{1e}', '\u{1f}'], " "));
+            out.push('\u{1e}');
+        }
+        host::export_md(&out);
+    }
+
+    /// Files of Markdown, taken in as notes: of each its name and its text. They get
+    /// a die of their own - in the well of the sheet in front, or the nearest well
+    /// that is free - two to a sheet, and where one die is full, on into the dice
+    /// in its wells.
+    pub fn import_notes(&mut self, list: &str) {
+        let notes: Vec<String> = list.split('\u{1e}').filter_map(|r| r.split_once('\u{1f}')).map(|(name, text)| note_of_file(name, text)).filter(|t| !t.trim().is_empty()).collect();
+        if notes.is_empty() || self.store.ro {
+            self.toast(&i18n::fill(self.t().imported, "0"));
+            return;
+        }
+        self.blur();
+        self.sel = Sel::default();
+        self.checkpoint(0);
+        let here = self.die_in_view();
+        let front = Self::facing(&self.frame_of(here).m).0;
+        // (a single note needs no die of its own: it is laid on the sheet in front, where there is room)
+        if notes.len() == 1 {
+            let size = (16.0 / self.frame_of(here).k).clamp(1e-10, 0.05);
+            let (a, b) = self.free_spot(here, front, 18.0 * size, 6.0 * size, (0.08, 0.08));
+            let w = (18.0 * size).min(0.97 - a).max(6.0 * size);
+            let id = self.store.add_block(here, front, a.min(0.97 - w).max(0.0), b, w, size, &notes[0]);
+            self.store.touch();
+            self.forget_layouts();
+            self.sync_index();
+            self.go_to(&Target::Block { die: here, face: front, id, off: 0 });
+            self.toast(&i18n::fill(self.t().imported, "1"));
+            return;
+        }
+        // (a die that holds nothing, and nothing in its wells, is as good as none)
+        let free = |s: &Store, d: usize, slot: usize| s.kid(d, slot).is_none_or(|k| s.dice[k].bare() && (0..SLOTS).all(|x| s.kid(k, x).is_none()));
+        let mut queue = vec![here];
+        let mut found = None;
+        let mut qi = 0;
+        while qi < queue.len() && found.is_none() {
+            let d = queue[qi];
+            qi += 1;
+            for slot in (0..SLOTS).map(|i| (front + i) % SLOTS) {
+                if free(&self.store, d, slot) {
+                    found = Some((d, slot));
+                    break;
+                }
+                if let Some(k) = self.store.kid(d, slot) {
+                    queue.push(k);
+                }
+            }
+        }
+        let Some((d, slot)) = found else { return };
+        let mut dice = vec![self.store.ensure_child(d, slot)];
+        let mut first = None;
+        for (i, text) in notes.iter().enumerate() {
+            while dice.len() <= i / 12 {
+                let n = dice.len();
+                let next = self.store.ensure_child(dice[(n - 1) / SLOTS], (n - 1) % SLOTS);
+                dice.push(next);
+            }
+            let k = i % 12;
+            let (x, w) = if k % 2 == 1 { (0.6, 0.35) } else { (0.05, 0.36) };
+            let id = self.store.add_block(dice[i / 12], k / 2, x, 0.08, w, 0.0185, text);
+            first.get_or_insert(id);
+        }
+        self.store.touch();
+        self.forget_layouts();
+        self.sync_index();
+        if let Some(id) = first {
+            self.go_to(&Target::Block { die: dice[0], face: 0, id, off: 0 });
+        }
+        self.toast(&i18n::fill(self.t().imported, &notes.len().to_string()));
+    }
+
+    /// The die in view, and all that lies in it, as a notebook of its own - or
+    /// (`reader`) as a copy that is looked at and not written in.
+    fn export_die(&mut self, reader: bool) {
+        self.blur();
+        let d = self.die_in_view();
+        let f = Self::facing(&self.frame_of(d).m).0;
+        let mut sub = self.store.subtree(d);
+        sub.ro |= reader;
+        let blocks = &sub.dice[0].faces[f].blocks;
+        let name = blocks.iter().find(|b| b.text.starts_with('#')).or(blocks.first()).map(|b| first_line(&b.text, 40)).unwrap_or_default();
+        let cam = CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 };
+        host::export_page(&format!("{}\n{}", name.replace('\n', " "), sub.to_json(&cam, "")));
+    }
+
+    /// Print a talk - the one that is on, or the one that would begin here - a slide a page.
+    fn print_talk(&mut self) {
+        if self.bare {
+            return;
+        }
+        self.print_was = self.talk.as_ref().map(|t| t.at);
+        if self.talk.is_none() {
+            self.talk_begin(false);
+        }
+        let n = self.talk.as_ref().map(|t| t.slides.len()).unwrap_or(0).min(400);
+        if n == 0 {
+            self.talk = None;
+            return;
+        }
+        self.bare = true;
+        host::print(n);
+    }
+
+    /// A slide, as it is to be printed; or (-1) all are printed.
+    pub fn print_page(&mut self, i: i32) {
+        if i >= 0 {
+            if let Some(t) = &mut self.talk {
+                t.at = (i as usize).min(t.slides.len().saturating_sub(1));
+            }
+            self.talk_show();
+            self.land();
+            return;
+        }
+        self.bare = false;
+        match self.print_was.take() {
+            Some(at) => {
+                if let Some(t) = &mut self.talk {
+                    t.at = at;
+                }
+                self.talk_show();
+            }
+            None => {
+                self.talk = None;
+                self.back();
+            }
+        }
+        self.land();
+        host::frame();
+    }
+
+    // ------------------------------------------------------------ the pen
+
+    /// The colour the pen writes in just now (see `Stroke::c`).
+    pub fn ink_now(&self) -> u8 {
+        (self.pen_c & 7) | if self.nib == 1 { 8 } else { 0 }
+    }
+
+    /// The rubber at a point of the window: lines it touches are taken away.
+    fn rub(&mut self, x: f64, y: f64) {
+        let Drag::Rub { die, face, cut } = self.drag else { return };
+        let (a, b) = self.paper_pos(die, face, x, y);
+        let reach = 7.0 / self.frame_of(die).k.max(1e-12);
+        let hit: Vec<u32> = self.store.dice[die].faces[face].strokes.iter().filter(|s| s.dist(a, b) < (s.w * 0.6).max(reach)).map(|s| s.id).collect();
+        if hit.is_empty() {
+            return;
+        }
+        if !cut {
+            self.checkpoint(0);
+            self.drag = Drag::Rub { die, face, cut: true };
+        }
+        self.store.dice[die].faces[face].strokes.retain(|s| !hit.contains(&s.id));
+        self.store.touch();
+        host::frame();
+    }
+
+    // ------------------------------------------------------------ cards
+
+    /// Go through the cards that are due today or earlier, and those never seen
+    /// (twenty new ones at a time): what is due first.
+    pub fn review_start(&mut self) {
+        let today = self.facts.borrow().today;
+        let all = crate::query::cards(&self.store);
+        let mut due: Vec<(i32, crate::query::CardAt)> = Vec::new();
+        let mut fresh = Vec::new();
+        for c in all {
+            match self.store.cards.get(&c.key) {
+                Some(s) if s[0] <= today => due.push((s[0], c)),
+                Some(_) => {}
+                None if fresh.len() < 20 => fresh.push(c),
+                None => {}
+            }
+        }
+        due.sort_by_key(|d| d.0);
+        let cards: Vec<_> = due.into_iter().map(|d| d.1).chain(fresh).collect();
+        if cards.is_empty() {
+            self.toast(self.t().nothing_due);
+            return;
+        }
+        self.blur();
+        self.close_prompt();
+        self.sel = Sel::default();
+        self.backs = None;
+        self.lang_menu = false;
+        self.map = false;
+        self.review = Some(Review { cards, at: 0, shown: false });
+    }
+
+    /// 0: show the answer. Else what the card was like - 1 again (it comes back at
+    /// the end of this round), 2 hard, 3 good, 4 easy - and on to the next.
+    pub fn grade(&mut self, g: u8) {
+        let today = self.facts.borrow().today;
+        let Some(r) = &mut self.review else { return };
+        if g == 0 {
+            r.shown = true;
+        } else if let Some(c) = r.cards.get(r.at).cloned() {
+            let next = crate::query::reschedule(self.store.cards.get(&c.key).copied(), g.min(4), today);
+            self.store.cards.insert(c.key.clone(), next);
+            if g == 1 {
+                r.cards.push(c);
+            }
+            r.at += 1;
+            r.shown = false;
+            if r.at >= r.cards.len() {
+                self.review = None;
+            }
+            self.store.touch();
+        }
+        host::frame();
+    }
+
+    /// Pin the notes that are selected - tag them `#pin` - or, if they all are, let them go.
+    fn pin_sel(&mut self) {
+        let s = self.sel.clone();
+        let pinned = |t: &str| t.split(|c: char| c.is_whitespace()).any(|w| w.eq_ignore_ascii_case("#pin"));
+        let texts: Vec<(u32, String)> = s.blocks.iter().filter_map(|&id| self.store.block(s.die, s.face, id).map(|b| (id, b.text.clone()))).collect();
+        if texts.is_empty() {
+            return;
+        }
+        let all = texts.iter().all(|t| pinned(&t.1));
+        self.checkpoint(0);
+        for (id, text) in texts {
+            let new = if all {
+                // (the tag, and the blank before it)
+                let low = text.to_lowercase();
+                match low.find("#pin").filter(|_| low.len() == text.len()) {
+                    Some(at) => format!("{}{}", text[..at].trim_end_matches(' '), &text[at + 4..]),
+                    None => text,
+                }
+            } else if pinned(&text) {
+                text
+            } else {
+                let (first, rest) = text.split_once('\n').map(|(a, b)| (a, Some(b))).unwrap_or((&text, None));
+                match rest {
+                    Some(r) => format!("{} #pin\n{}", first.trim_end(), r),
+                    None => format!("{} #pin", first.trim_end()),
+                }
+            };
+            self.store.set_text(s.die, s.face, id, &new);
+        }
+    }
+
+    // ------------------------------------------------------------ mentions
+
+    /// The names of the note in hand, in lower case: its headings.
+    fn names_in_hand(&self) -> (Option<u32>, Vec<String>) {
+        match self.subject() {
+            Some(Target::Block { die, face, id, .. }) => {
+                let heads = self.store.block(die, face, id).map(|b| mark::scan(&b.text).heads).unwrap_or_default();
+                (Some(id), heads.into_iter().map(|h| h.1.to_lowercase()).filter(|n| n.chars().count() >= 3).collect())
+            }
+            _ => (None, Vec::new()),
+        }
+    }
+
+    /// Notes that name the note in hand in plain words, without linking to it.
+    /// (Looked up once for a note and a state of the notebook.)
+    pub fn mentions(&mut self) -> Vec<Target> {
+        let (Some(me), names) = self.names_in_hand() else { return Vec::new() };
+        if self.mentioned.0 == (me, self.store.epoch) {
+            return self.mentioned.1.clone();
+        }
+        let mut out = Vec::new();
+        if !names.is_empty() {
+            self.sync_index();
+            let said = self.facts.borrow_mut().saying(&self.store, &names);
+            for (die, face, id) in said {
+                if id == me || out.len() >= 8 {
+                    continue;
+                }
+                let Some(b) = self.store.block(die, face, id) else { continue };
+                // (a note that links here already is no news)
+                let links = self.index.links.iter().any(|l| matches!(l.from, Origin::Block { id: from, .. } if from == id) && matches!(l.to, Some(Target::Block { id: to, .. }) if to == me));
+                if !links && names.iter().any(|n| mark::mention(&b.text, n).is_some()) {
+                    out.push(Target::Block { die, face, id, off: 0 });
+                }
+            }
+        }
+        self.mentioned = ((me, self.store.epoch), out.clone());
+        out
+    }
+
+    /// Make a link of the first plain mention of the note in hand, in note `id`.
+    fn link_mention(&mut self, id: u32) {
+        let (_, names) = self.names_in_hand();
+        let Some(&(die, face)) = self.index.blocks.get(&id) else { return };
+        let Some(text) = self.store.block(die, face, id).map(|b| b.text.clone()) else { return };
+        let Some((s, e)) = names.iter().find_map(|n| mark::mention(&text, n)) else { return };
+        self.checkpoint(0);
+        let linked = format!("{}[[{}]]{}", &text[..s], &text[s..e], &text[e..]);
+        self.store.set_text(die, face, id, &linked);
+        host::frame();
+    }
+
+    // ------------------------------------------------------------ talks
+
+    /// What a link shows in a talk: the note at the head of a sheet stands for the whole sheet.
+    fn slide_for(&self, t: Target) -> Slide {
+        if let Target::Block { die, face, id, off: 0 } = t {
+            let f = &self.store.dice[die].faces[face];
+            let head = f.blocks.iter().find(|b| b.text.starts_with('#')).or(f.blocks.first());
+            if head.map(|b| b.id) == Some(id) {
+                return Slide::Sheet(die, face);
+            }
+        }
+        Slide::At(t)
+    }
+
+    /// The slides a note lists: what its links lead to, in the order they are written.
+    /// A list gives one for each of its lines; tags and addresses of the web are passed over.
+    pub fn slides_of(&mut self, die: usize, face: usize, id: u32) -> Vec<Slide> {
+        self.sync_index();
+        let Some(text) = self.store.block(die, face, id).map(|b| b.text.clone()) else { return Vec::new() };
+        let (mut full, mut fence) = (String::new(), false);
+        for line in text.split('\n') {
+            let tr = line.trim();
+            if tr.starts_with("```") {
+                fence = !fence;
+            }
+            match mark::brace_line(tr).filter(|b| matches!(b.0, "list" | "agenda")).map(|b| b.1) {
+                Some(filter) if !fence => full.push_str(&crate::query::list(&self.store, filter, (die, face, id), &self.facts)),
+                _ => full.push_str(line),
+            }
+            full.push('\n');
+        }
+        let mut out: Vec<Slide> = Vec::new();
+        for l in mark::scan(&full).links {
+            if matches!(l.kind, mark::LinkKind::Url) || full.as_bytes().get(l.s as usize) == Some(&b'#') {
+                continue;
+            }
+            let Some(t) = self.index.resolve(&l.name) else { continue };
+            if matches!(t, Target::Block { id: to, .. } if to == id) {
+                continue;
+            }
+            let s = self.slide_for(t);
+            if out.last() != Some(&s) {
+                out.push(s);
+            }
+        }
+        out
+    }
+
+    /// The sheets of a die that have something on them (and `keep`, whatever is on it) -
+    /// and after each sheet those of the die that lies on it, all the way down.
+    fn sheets_under(&self, d: usize, keep: (usize, usize), out: &mut Vec<Slide>) {
+        for f in 0..6 {
+            if out.len() >= 5000 {
+                return;
+            }
+            if (d, f) == keep || !self.store.dice[d].faces[f].is_empty() {
+                out.push(Slide::Sheet(d, f));
+            }
+            if let Some(k) = self.store.kid(d, slot_of(f, 0)) {
+                self.sheets_under(k, keep, out);
+            }
+        }
+    }
+
+    /// Begin a talk. With a note in hand its links are the slides; otherwise the
+    /// sheets of the die in view follow each other - after each one those of the die
+    /// that lies on it - and the talk begins with the sheet that faces us.
+    pub fn talk_start(&mut self) {
+        self.talk_begin(true);
+    }
+
+    fn talk_begin(&mut self, full: bool) {
+        let mut slides = match self.subject() {
+            Some(Target::Block { die, face, id, .. }) => self.slides_of(die, face, id),
+            _ => Vec::new(),
+        };
+        let mut at = 0;
+        if slides.is_empty() {
+            let d = self.die_in_view();
+            let f = Self::facing(&self.frame_of(d).m).0;
+            self.sheets_under(d, (d, f), &mut slides);
+            at = slides.iter().position(|s| *s == Slide::Sheet(d, f)).unwrap_or(0);
+        }
+        self.blur();
+        self.close_prompt();
+        self.sel = Sel::default();
+        self.backs = None;
+        self.connect = None;
+        self.lang_menu = false;
+        self.map = false;
+        // (back, after the talk, leads to where it began)
+        self.history.push((self.base, self.cam, self.store.dice[self.base].rot));
+        if self.history.len() > 60 {
+            self.history.remove(0);
+        }
+        self.talk = Some(Talk { slides, at, stir: self.now });
+        if full {
+            host::fullscreen(true);
+        }
+        self.talk_show();
+    }
+
+    pub fn talk_end(&mut self) {
+        if self.talk.take().is_some() {
+            host::fullscreen(false);
+            host::frame();
+        }
+    }
+
+    /// A slide on (or back): at either end the talk stays where it is.
+    pub fn talk_step(&mut self, by: i32) {
+        let now = self.now;
+        let Some(t) = &mut self.talk else { return };
+        t.at = (t.at as i32 + by).clamp(0, t.slides.len() as i32 - 1) as usize;
+        t.stir = now;
+        self.talk_show();
+    }
+
+    /// Fly to the slide the talk is at.
+    pub fn talk_show(&mut self) {
+        let Some(slide) = self.talk.as_ref().and_then(|t| t.slides.get(t.at).copied()) else { return };
+        let kept = self.history.len();
+        self.backs = None;
+        match slide {
+            Slide::Sheet(d, f) => self.go_face(d, f),
+            Slide::At(t) => {
+                let Some((d, f, mut a, mut b, mut k)) = self.spot(&t) else { return };
+                // a note fills the window - as far as its letters stay letters
+                if let Target::Block { die, face, id, off: 0 } = t {
+                    if let Some(bi) = self.store.block_at(die, face, id) {
+                        let lay = self.layout_for(die, face, bi, self.is_editing(id));
+                        let sn = self.seen(die, face, bi, lay.h);
+                        let blk = &self.store.dice[die].faces[face].blocks[bi];
+                        let unit = blk.size / EM;
+                        let (wv, hv) = ((lay.w * unit).max(blk.size * 2.0), (sn.h * unit).max(blk.size));
+                        k = (0.8 * self.w / wv).min(0.74 * self.h / hv).min(self.h / 13.0 / blk.size).min(MAX_K);
+                        a = blk.x + wv / 2.0;
+                        b = blk.y + hv / 2.0;
+                    }
+                }
+                if k <= self.fit_k() * 1.05 {
+                    self.go_face(d, f);
+                } else {
+                    self.look_at(d, f, a, b, k);
+                }
+            }
+        }
+        self.history.truncate(kept);
+        host::frame();
+    }
+
+    // ------------------------------------------------------------ buttons
+
+    pub fn activate(&mut self, id: BtnId) {
+        // (a copy for readers is looked at: what would change it is not done)
+        if self.store.ro && matches!(id, BtnId::Tool(_) | BtnId::Today | BtnId::Save | BtnId::Attach | BtnId::Record | BtnId::History | BtnId::Merge | BtnId::Lock | BtnId::ImportMd | BtnId::ReaderCopy) {
+            self.more = false;
+            self.toast(self.t().read_only);
+            return;
+        }
+        match id {
+            BtnId::Tool(t) => {
+                self.tool = t;
+                if t != Tool::Write {
+                    self.blur();
+                }
+            }
+            BtnId::Back => self.back(),
+            BtnId::Find => self.open_prompt(PromptKind::Find, ""),
+            BtnId::Today => {
+                let day = host::today();
+                self.follow(&day, None);
+            }
+            BtnId::Home => self.fit(),
+            BtnId::Save => {
+                if self.looking.is_some() {
+                    self.toast(self.t().looking_back);
+                } else {
+                    host::save_file();
+                }
+            }
+            BtnId::Undo => self.undo(),
+            BtnId::Redo => self.redo(),
+            BtnId::More => {
+                self.more = !self.more;
+                self.leave_list = false;
+                self.lang_menu = false;
+                self.versions = None;
+            }
+            BtnId::History => {
+                self.more = false;
+                if self.versions.take().is_none() && self.looking.is_none() {
+                    host::versions();
+                }
+            }
+            BtnId::Version(i) => {
+                self.more = false;
+                if let Some(v) = self.versions.take().filter(|v| i < v.len()) {
+                    // (all of them are kept at hand, the earliest first: from here on they can be gone through)
+                    let (id, label) = v[i].clone();
+                    let at = v.len() - 1 - i;
+                    self.film = Some(Film { list: v.into_iter().rev().collect(), at, playing: false, next: 0.0, asked: true });
+                    self.look_label = label;
+                    host::version(&id);
+                }
+            }
+            BtnId::Film(step) => {
+                if let Some(f) = &mut self.film {
+                    f.playing = false;
+                    let to = (f.at as i64 + step as i64).clamp(0, f.list.len() as i64 - 1) as usize;
+                    self.film_go(to);
+                }
+            }
+            BtnId::FilmAt(i) => {
+                if let Some(f) = &mut self.film {
+                    f.playing = false;
+                    self.film_go(i);
+                }
+            }
+            BtnId::FilmPlay => {
+                if let Some(f) = &mut self.film {
+                    f.playing = !f.playing;
+                    f.next = self.now + FILM_MS;
+                    // (from the last one there is nowhere to go on to: it begins again)
+                    if f.playing && f.at + 1 >= f.list.len() {
+                        self.film_go(0);
+                    }
+                    host::frame();
+                }
+            }
+            BtnId::Restore => self.look_end(true),
+            BtnId::LookEnd => self.look_end(false),
+            BtnId::Merge => {
+                self.more = false;
+                if self.looking.is_some() {
+                    self.toast(self.t().looking_back);
+                } else {
+                    host::merge();
+                }
+            }
+            BtnId::ExportDie => {
+                self.more = false;
+                self.export_die(false);
+            }
+            BtnId::ReaderCopy => {
+                self.more = false;
+                self.export_die(true);
+            }
+            BtnId::Lock => {
+                self.more = false;
+                host::lock();
+            }
+            BtnId::Paper => {
+                self.more = false;
+                host::paper();
+            }
+            BtnId::Share => {
+                self.more = false;
+                host::share();
+            }
+            BtnId::Module(i) => {
+                self.more = false;
+                host::module_command(i as u32);
+            }
+            BtnId::RunModules => {
+                // (which of them? the list says what waits, and each can be looked at first)
+                self.more = false;
+                self.versions = None;
+                self.leave_list = !self.leave_list;
+            }
+            BtnId::Roll => {
+                self.more = false;
+                self.roll("");
+            }
+            BtnId::Me => {
+                let me = self.me.clone();
+                self.open_prompt(PromptKind::Me, &me);
+            }
+            BtnId::Workings => {
+                self.more = false;
+                let on = !self.store.plain;
+                self.set_plain(on);
+            }
+            BtnId::RunAll => {
+                self.leave_list = false;
+                host::module_command(u32::MAX);
+            }
+            BtnId::RunModule(i) => host::module_command(0x8000_0000 | i as u32),
+            BtnId::SeeModule(i) => {
+                if let Some(id) = self.waiting.get(i).map(|w| w.0) {
+                    if let Some((die, face)) = self.store.find_block(id) {
+                        self.blur();
+                        self.go_to(&Target::Block { die, face, id, off: 0 });
+                    }
+                }
+            }
+            BtnId::ImportMd => {
+                self.more = false;
+                if self.looking.is_some() {
+                    self.toast(self.t().looking_back);
+                } else {
+                    host::import_md();
+                }
+            }
+            BtnId::ExportMd => {
+                self.more = false;
+                self.export_md();
+            }
+            BtnId::Print => {
+                self.more = false;
+                self.print_talk();
+            }
+            BtnId::Help => {
+                // the first note, whatever language it was written in
+                self.sync_index();
+                let mut homes = vec![self.language().seed.home];
+                homes.extend(crate::i18n::LANGS.iter().map(|l| l.seed.home));
+                // (asked how it works while that is out of sight: it comes back)
+                if self.store.plain && !self.store.ro && !homes.iter().any(|h| self.index.resolve(h).is_some()) {
+                    self.set_plain(false);
+                    self.sync_index();
+                }
+                match homes.into_iter().find_map(|h| self.index.resolve(h)) {
+                    Some(t) => {
+                        self.blur();
+                        self.go_to(&t);
+                    }
+                    None => self.toast(self.t().no_such_name),
+                }
+            }
+            BtnId::Attach => host::attach(),
+            BtnId::Record => host::record(!self.recording),
+            BtnId::Talk => {
+                if self.talk.is_some() {
+                    self.talk_end()
+                } else {
+                    self.talk_start()
+                }
+            }
+            BtnId::Step(by) => self.talk_step(by),
+            BtnId::Map => {
+                self.map = !self.map;
+                if self.map {
+                    self.blur();
+                    self.close_prompt();
+                }
+            }
+            BtnId::Face(d, f) => {
+                self.map = false;
+                self.blur();
+                self.go_face(d, f);
+            }
+            BtnId::Lang => self.lang_menu = !self.lang_menu,
+            BtnId::SetLang(i) => self.set_lang(i),
+            BtnId::Op(o) => self.op(o),
+            BtnId::Mention(id) => self.link_mention(id),
+            BtnId::Suggest(i) => self.suggest_accept(i),
+            BtnId::Review => {
+                if self.review.take().is_none() {
+                    self.review_start();
+                }
+            }
+            BtnId::Grade(g) => self.grade(g),
+            BtnId::Ink(c) => {
+                self.pen_c = c;
+                if self.nib == 2 {
+                    self.nib = 0;
+                }
+            }
+            BtnId::Nib(n) => self.nib = n,
+            BtnId::Go(t) => {
+                self.map = false;
+                self.close_prompt();
+                self.blur();
+                if !self.go_to(&t) {
+                    self.toast(self.t().not_on_sheet);
+                }
+            }
+            BtnId::Make => {
+                let name = self.prompt.as_ref().map(|p| p.text.trim().to_string()).unwrap_or_default();
+                self.close_prompt();
+                if !name.is_empty() {
+                    self.make_note(&name, None);
+                }
+            }
+        }
+    }
+
+    pub fn open_prompt(&mut self, kind: PromptKind, text: &str) {
+        self.blur();
+        self.map = false;
+        self.prompt = Some(Prompt { kind, text: text.to_string(), s: 0, e: text.len(), pick: None });
+        host::edit(text, 0, text.len());
+    }
+
+    /// Ask for the tags of a sheet.
+    pub fn edit_sheet_tags(&mut self, d: usize, f: usize) {
+        let tags = tag_label(&self.store.dice[d].faces[f].tags);
+        self.open_prompt(PromptKind::SheetTags(d, f), &tags);
+    }
+
+    fn over_mark(&mut self, d: usize, f: usize, a: f64, b: f64) -> bool {
+        let bb = self.mark_box(d, f);
+        a >= bb.0 && a <= bb.2 && b >= bb.1 && b <= bb.3
+    }
+
+    pub fn close_prompt(&mut self) {
+        if self.prompt.take().is_some() {
+            host::blur();
+        }
+    }
+
+    fn accept_prompt(&mut self) {
+        let Some(p) = self.prompt.clone() else { return };
+        match p.kind {
+            PromptKind::Find => {
+                let (res, _, pick) = self.find_offer();
+                let exact = self.index.resolve(&p.text);
+                self.close_prompt();
+                // (what the arrows have chosen comes before the note of that very name)
+                let chosen = p.pick.and(pick);
+                if let Some(t) = chosen.and_then(|i| res.get(i)).map(|r| r.1) {
+                    if !self.go_to(&t) {
+                        self.toast(self.t().not_on_sheet);
+                    }
+                } else if chosen.is_some() {
+                    self.make_note(p.text.trim(), None);
+                } else if let Some(t) = exact.or(res.first().map(|r| r.1)) {
+                    if !self.go_to(&t) {
+                        self.toast(self.t().not_on_sheet);
+                    }
+                } else if !p.text.trim().is_empty() {
+                    self.make_note(p.text.trim(), None);
+                }
+            }
+            PromptKind::SheetTags(d, f) => {
+                self.close_prompt();
+                let tags = clean_tags(&p.text);
+                if d < self.store.dice.len() && self.store.dice[d].faces[f].tags != tags {
+                    self.checkpoint(0);
+                    self.store.dice[d].faces[f].tags = tags;
+                    self.store.touch();
+                }
+            }
+            PromptKind::Me => {
+                self.close_prompt();
+                // (a name of one line, and not an endless one)
+                self.me = p.text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
+                host::set_me(&self.me);
+                crate::query::set_me(&self.me);
+                // (lists that ask for `creator:me` are made anew)
+                self.forget_layouts();
+                host::frame();
+            }
+            PromptKind::Name(g) => {
+                self.close_prompt();
+                self.checkpoint(0);
+                let old = self.store.sketches.get(&g).map(|s| s.name.clone()).unwrap_or_default();
+                let new = p.text.trim().to_string();
+                if let Some(s) = self.store.sketches.get_mut(&g) {
+                    s.name = new.clone();
+                }
+                self.store.touch();
+                let n = self.rename(&old, &new, None);
+                if n > 0 {
+                    self.toast(&i18n::fill(self.t().relinked, &n.to_string()));
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ following links
+
+    /// Land on one of the things a filter finds (all notes, if it says nothing):
+    /// whichever the die says - but not where it has landed of late, as long as there
+    /// is somewhere else, and never on the program's own source.
+    pub fn roll(&mut self, filter: &str) {
+        self.sync_index();
+        let here = self.edit.as_ref().map(|e| (e.die, e.face, e.id)).unwrap_or((usize::MAX, usize::MAX, 0));
+        let rows = crate::query::list(&self.store, &format!("{filter} limit:20000"), here, &self.facts);
+        let mut names: Vec<String> = rows.lines().filter_map(|l| l.strip_prefix("[[")?.split_once('|').map(|x| x.0.to_string())).collect();
+        names.retain(|n| match self.index.resolve(n) {
+            Some(Target::Block { die, face, id, .. }) => self.store.block(die, face, id).is_some_and(|b| !b.text.starts_with("![[$:/") && !b.text.trim().is_empty()),
+            Some(_) => true,
+            None => false,
+        });
+        names.dedup();
+        if names.is_empty() {
+            self.toast(self.t().nothing_to_roll);
+            return;
+        }
+        self.rolled.retain(|n| names.contains(n));
+        if self.rolled.len() >= names.len() {
+            // (it has been everywhere: only where it lies now is left out)
+            self.rolled.drain(..self.rolled.len() - 1.min(names.len() - 1));
+        }
+        let pool: Vec<&String> = names.iter().filter(|n| !self.rolled.contains(n)).collect();
+        // (how the die lies comes of the moment it is thrown)
+        if self.rng == 0 {
+            self.rng = self.now.to_bits() ^ 0x9e37_79b9_7f4a_7c15;
+        }
+        self.rng ^= self.now.to_bits().rotate_left(17);
+        for shift in [13, 7, 17] {
+            self.rng ^= if shift == 7 { self.rng >> 7 } else { self.rng << shift };
+        }
+        let name = pool[(self.rng >> 11) as usize % pool.len()].clone();
+        self.rolled.push(name.clone());
+        if let Some(t) = self.index.resolve(&name) {
+            self.blur();
+            if !self.go_to(&t) {
+                self.toast(self.t().not_on_sheet);
+            }
+        }
+    }
+
+    /// On a board, a thing goes to another column: where it is written, the tag of the one
+    /// column becomes that of the other. `what` names a note (`^b12`) or the line of a
+    /// task in it (`^b12.340`).
+    pub fn board_move(&mut self, what: &str, from: &str, to: &str) -> bool {
+        self.sync_index();
+        if self.store.ro {
+            self.toast(self.t().read_only);
+            return false;
+        }
+        let Some(Target::Block { die, face, id, off }) = self.index.resolve(what) else { return false };
+        if self.is_editing(id) {
+            self.blur();
+        }
+        let Some(text) = self.store.block(die, face, id).map(|b| b.text.clone()) else { return false };
+        // (a task: its own line; a note: wherever in it the tag is written)
+        let (s, e) = if what.contains('.') {
+            let s = (off as usize).min(text.len());
+            (s, text[s..].find('\n').map(|i| s + i).unwrap_or(text.len()))
+        } else {
+            (0, text.len())
+        };
+        let Some((a, b)) = crate::query::tag_at(&text, from, s, e) else { return false };
+        self.checkpoint(0);
+        self.store.set_text(die, face, id, &format!("{}#{}{}", &text[..a], to, &text[b..]));
+        self.forget_layouts();
+        self.sync_index();
+        host::frame();
+        true
+    }
+
+    pub fn follow(&mut self, name: &str, from: Option<(usize, usize, u32)>) {
+        if name.starts_with("http://") || name.starts_with("https://") {
+            host::open(name);
+            return;
+        }
+        // (a roll of the die, and a step on a board, are links that do something)
+        if let Some(filter) = crate::query::rolled_filter(name) {
+            self.roll(&filter);
+            return;
+        }
+        if let Some(step) = name.strip_prefix('⇄') {
+            let mut w = step.split_whitespace();
+            if let (Some(what), Some(a), Some(b)) = (w.next(), w.next(), w.next()) {
+                self.board_move(what, a, b);
+            }
+            return;
+        }
+        self.sync_index();
+        match self.index.resolve(name) {
+            Some(t) => {
+                self.blur();
+                if !self.go_to(&t) {
+                    self.toast(self.t().not_on_sheet);
+                }
+            }
+            None if name.starts_with('^') || name.starts_with("$:/") => self.toast(self.t().no_such_name),
+            // (a tag that only marks its notes: show the notes that bear it)
+            None if mark::marker_tag(name) => self.open_prompt(PromptKind::Find, &format!("#{}", name.trim())),
+            None => self.make_note(name, from),
+        }
+    }
+
+    fn follow_thread(&mut self, i: usize, x: f64, y: f64) {
+        let Some(t) = self.threads.get(i) else { return };
+        let back = t.back;
+        let Some(l) = self.index.links.get(t.link).cloned() else { return };
+        if let (true, Some(to)) = (back, l.to) {
+            self.follow_back(to);
+            return;
+        }
+        // the line of a link leads where the link leads, wherever it is taken hold of
+        // (the way back is the mark at the far corner of the note it arrives at)
+        let _ = (x, y);
+        let origin = match l.from {
+            Origin::Block { id, .. } => Target::Block { die: l.die, face: l.face, id, off: 0 },
+            Origin::Sketch { g } => Target::Sketch { die: l.die, face: l.face, g },
+        };
+        let to = l.to.unwrap_or(origin);
+        self.blur();
+        self.go_to(&to);
+    }
+
+    /// The mark of links from elsewhere was clicked: go to the note that links
+    /// here - or, when several do, lay them out to choose from.
+    fn follow_back(&mut self, to: Target) {
+        self.sync_index();
+        let to = match to {
+            Target::Block { die, face, id, .. } => Target::Block { die, face, id, off: 0 },
+            other => other,
+        };
+        let mut origins: Vec<Target> = Vec::new();
+        for li in self.index.backlinks(&to) {
+            let l = &self.index.links[li];
+            let o = match l.from {
+                Origin::Block { id, .. } => Target::Block { die: l.die, face: l.face, id, off: 0 },
+                Origin::Sketch { g } => Target::Sketch { die: l.die, face: l.face, g },
+            };
+            if !o.same(&to) && !origins.iter().any(|x| x.same(&o)) {
+                origins.push(o);
+            }
+        }
+        self.blur();
+        self.sel = Sel::default();
+        match origins.len() {
+            0 => {}
+            1 => {
+                self.go_to(&origins[0]);
+            }
+            _ => self.backs = Some(to),
+        }
+    }
+
+    /// A file has been put into the notebook (dropped, pasted or chosen): write
+    /// the line that shows it, where it was dropped or, without such a place, on
+    /// a free spot of the sheet in front.
+    pub fn attached(&mut self, name: &str, at: Option<(f64, f64)>) {
+        if self.store.ro {
+            self.toast(self.t().read_only);
+            return;
+        }
+        let line = format!("![]({})", name.replace(' ', "%20"));
+        self.blur();
+        self.sel = Sel::default();
+        let dropped = at.map(|(x, y)| self.pick(x, y)).filter(|p| p.face.is_some() && !p.in_pip);
+        self.checkpoint(0);
+        let (die, f, a, b, size) = match dropped {
+            Some(p) => {
+                let (f, a, b) = p.face.unwrap_or((0, 0.5, 0.5));
+                let size = (16.0 / p.fr.k).clamp(1e-10, 0.05);
+                (self.realize(&p), f, a, b, size)
+            }
+            None => {
+                let d = self.die_in_view();
+                let fr = self.frame_of(d);
+                let f = Self::facing(&fr.m).0;
+                let size = (16.0 / fr.k).clamp(1e-10, 0.05);
+                let (a, b) = self.free_spot(d, f, 18.0 * size, 13.0 * size, (0.08, 0.08));
+                (d, f, a, b, size)
+            }
+        };
+        let w = (18.0 * size).min(0.97 - a).max(6.0 * size);
+        self.store.add_block(die, f, a.min(0.97 - w).max(0.0), b, w, size, &line);
+        self.sync_index();
+        self.toast(&i18n::fill(self.t().attached, name));
+        host::frame();
+    }
+
+    /// A place on a sheet where a new note of the given size would not sit on anything.
+    pub fn free_spot(&mut self, d: usize, f: usize, w: f64, h: f64, prefer: (f64, f64)) -> (f64, f64) {
+        let _ = f;
+        let mut taken: Vec<(f64, f64, f64, f64)> = vec![lair()];
+        for bi in 0..self.store.dice[d].faces[f].blocks.len() {
+            let lay = self.layout_for(d, f, bi, false);
+            let b = &self.store.dice[d].faces[f].blocks[bi];
+            let unit = b.size / EM;
+            taken.push((b.x, b.y, b.x + lay.w.max(EM) * unit, b.y + self.seen(d, f, bi, lay.h).h * unit));
+        }
+        taken.extend(self.store.dice[d].faces[f].strokes.iter().map(|s| s.bbox()));
+        let m = h * 0.12;
+        let ok = |x: f64, y: f64| {
+            x >= 0.03 && y >= 0.03 && x + w <= 0.97 && y + h <= 0.97 && !taken.iter().any(|r| x < r.2 + m && x + w > r.0 - m && y < r.3 + m && y + h > r.1 - m)
+        };
+        if ok(prefer.0, prefer.1) {
+            return prefer;
+        }
+        let mut best: Option<(f64, f64, f64)> = None;
+        for j in 0..40 {
+            for i in 0..40 {
+                let (x, y) = (0.03 + i as f64 * 0.0235, 0.03 + j as f64 * 0.0235);
+                if ok(x, y) {
+                    let dist = (x - prefer.0).hypot(y - prefer.1);
+                    if best.map(|b| dist < b.2).unwrap_or(true) {
+                        best = Some((x, y, dist));
+                    }
+                }
+            }
+        }
+        best.map(|b| (b.0, b.1)).unwrap_or((prefer.0.clamp(0.03, (0.97 - w).max(0.03)), prefer.1.clamp(0.03, 0.9)))
+    }
+
+    /// Start the note that a dangling link has been promising.
+    pub fn make_note(&mut self, name: &str, from: Option<(usize, usize, u32)>) {
+        self.blur();
+        let near = from.and_then(|(d, f, id)| self.store.block_at(d, f, id).map(|bi| (d, f, bi)));
+        let (d, f, x, y, w, size) = match near {
+            Some((d, f, bi)) => {
+                let lay = self.layout_for(d, f, bi, false);
+                let (bx, by, bw, size) = {
+                    let b = &self.store.dice[d].faces[f].blocks[bi];
+                    (b.x, b.y, b.w, b.size)
+                };
+                let w = bw.min(24.0 * size);
+                let (x, y) = self.free_spot(d, f, w, 6.0 * size, (bx, by + self.seen(d, f, bi, lay.h).h * size / EM + 1.6 * size));
+                (d, f, x, y, w, size)
+            }
+            None => {
+                let mut f = 0;
+                for i in 1..6 {
+                    if self.cam.m.mul_v(FN[i]).z > self.cam.m.mul_v(FN[f]).z {
+                        f = i;
+                    }
+                }
+                let size = (17.0 / self.cam.k).clamp(1e-10, 0.03);
+                let w = (26.0 * size).min(0.9);
+                let (a, b) = self.paper_pos(self.base, f, self.w / 2.0, self.h / 2.0);
+                let (x, y) = self.free_spot(self.base, f, w, 6.0 * size, (a.clamp(0.05, 0.9) - w / 2.0, b.clamp(0.05, 0.9)));
+                (self.base, f, x, y, w, size)
+            }
+        };
+        self.checkpoint(0);
+        // (a note may be the template for notes of such a name)
+        let text = match crate::query::template_for(&self.store, name, &host::today()) {
+            Some(body) if !body.is_empty() => format!("# {name}\n{body}\n"),
+            _ => format!("# {name}\n"),
+        };
+        let id = self.store.add_block(d, f, x, y, w, size, &text);
+        self.sync_index();
+        self.go_to(&Target::Block { die: d, face: f, id, off: 0 });
+        self.focus_block(d, f, id, text.len(), text.len());
+    }
+
+    // ------------------------------------------------------------ selecting
+
+    fn select_stroke(&mut self, d: usize, f: usize, id: u32) {
+        let face = &self.store.dice[d].faces[f];
+        let g = face.strokes.iter().find(|s| s.id == id).map(|s| s.g).unwrap_or(0);
+        let strokes = if g != 0 { face.strokes.iter().filter(|s| s.g == g).map(|s| s.id).collect() } else { vec![id] };
+        self.sel = Sel { die: d, face: f, strokes, ..Default::default() };
+    }
+
+    fn tap_select(&mut self, x: f64, y: f64) {
+        self.blur();
+        self.sel = Sel::default();
+        let p = self.pick(x, y);
+        let Some((f, a, b)) = p.face else { return };
+        if !p.virt.is_empty() {
+            return;
+        }
+        match self.hit_content(p.real, f, a, b, p.fr.k) {
+            CHit::Block { id, .. } | CHit::Grip { id, .. } | CHit::MediaGrip { id, .. } => self.sel = Sel { die: p.real, face: f, blocks: vec![id], ..Default::default() },
+            CHit::Stroke { id } => self.select_stroke(p.real, f, id),
+            CHit::None => {}
+        }
+    }
+
+    /// A loop has been drawn on screen: select the ink and the words inside it.
+    fn finish_lasso(&mut self, pts: Vec<(f64, f64)>, x: f64, y: f64) {
+        let mut bb = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for p in &pts {
+            bb = (bb.0.min(p.0), bb.1.min(p.1), bb.2.max(p.0), bb.3.max(p.1));
+        }
+        if pts.len() < 3 || (bb.2 - bb.0).max(bb.3 - bb.1) < 6.0 {
+            self.tap_select(x, y);
+            return;
+        }
+        self.blur();
+        let mut best: Option<(Sel, usize)> = None;
+        for (d, fr) in self.frames.clone() {
+            if fr.k < 30.0 || d >= self.store.dice.len() {
+                continue;
+            }
+            for f in 0..6 {
+                if fr.m.mul_v(FN[f]).z <= 0.02 {
+                    continue;
+                }
+                let aff = self.face_aff(&fr, f);
+                let inside = |a: f64, b: f64| {
+                    let (sx, sy) = aff.apply(a, b);
+                    sx >= bb.0 && sx <= bb.2 && sy >= bb.1 && sy <= bb.3 && point_in_poly(sx, sy, &pts)
+                };
+                let mut s = Sel { die: d, face: f, ..Default::default() };
+                let mut n = 0;
+                for st in &self.store.dice[d].faces[f].strokes {
+                    let step = (st.pts.len() / 48).max(1);
+                    let (mut hit, mut cnt) = (0, 0);
+                    for i in (0..st.pts.len()).step_by(step) {
+                        let (a, b) = st.pt(i);
+                        cnt += 1;
+                        if inside(a, b) {
+                            hit += 1;
+                        }
+                    }
+                    if cnt > 0 && hit * 10 >= cnt * 6 {
+                        s.strokes.push(st.id);
+                        n += 1;
+                    }
+                }
+                for bi in 0..self.store.dice[d].faces[f].blocks.len() {
+                    let lay = self.layout_for(d, f, bi, false);
+                    let (id, bx, by, unit) = {
+                        let b = &self.store.dice[d].faces[f].blocks[bi];
+                        (b.id, b.x, b.y, b.size / EM)
+                    };
+                    // every word: its source range, and whether the loop caught it
+                    let mut words: Vec<(u32, u32, bool)> = Vec::new();
+                    // (of a long note, what shows)
+                    let sn = self.seen(d, f, bi, lay.h);
+                    let by = by - sn.at * unit;
+                    for it in &lay.items {
+                        if sn.long && (it.y < sn.at || it.y - it.px > sn.at + sn.h) {
+                            continue;
+                        }
+                        let cy = by + (it.y - it.px * 0.3) * unit;
+                        match it.kind {
+                            Kind::Text if it.exact => {
+                                let mut at = 0;
+                                for word in it.text.split_inclusive(char::is_whitespace) {
+                                    let core = word.trim_end();
+                                    if !core.is_empty() {
+                                        let x0 = self.meas.raw(it.style & 7, it.px, &it.text[..at]);
+                                        let x1 = self.meas.raw(it.style & 7, it.px, &it.text[..at + core.len()]);
+                                        let mid = (x0 + x1) / 2.0;
+                                        let cx = bx + (if it.rtl { it.x + it.w - mid } else { it.x + mid }) * unit;
+                                        words.push((it.s + at as u32, it.s + (at + core.len()) as u32, inside(cx, cy)));
+                                    }
+                                    at += word.len();
+                                }
+                            }
+                            Kind::Text if !it.text.trim().is_empty() => {
+                                words.push((it.s, it.e, inside(bx + (it.x + it.w / 2.0) * unit, cy)));
+                            }
+                            Kind::Sketch { h, .. } => {
+                                words.push((it.s, it.e, inside(bx + (it.x + it.w / 2.0) * unit, by + (it.y + h / 2.0) * unit)));
+                            }
+                            _ => {}
+                        }
+                    }
+                    let got = words.iter().filter(|w| w.2).count();
+                    if got == 0 {
+                        continue;
+                    }
+                    n += got;
+                    if got == words.len() {
+                        s.blocks.push(id);
+                        continue;
+                    }
+                    let mut run: Option<(u32, u32)> = None;
+                    for w in &words {
+                        if w.2 {
+                            run = Some(match run {
+                                Some(r) => (r.0.min(w.0), r.1.max(w.1)),
+                                None => (w.0, w.1),
+                            });
+                        } else if let Some(r) = run.take() {
+                            s.ranges.push((id, r.0, r.1));
+                        }
+                    }
+                    if let Some(r) = run {
+                        s.ranges.push((id, r.0, r.1));
+                    }
+                }
+                if n > 0 && best.as_ref().map(|b| n > b.1).unwrap_or(true) {
+                    best = Some((s, n));
+                }
+            }
+        }
+        self.sel = best.map(|b| b.0).unwrap_or_default();
+    }
+
+    /// Does anything of the selection - a note, or ink - lie on the die in the middle of its sheet?
+    fn sel_over_die(&mut self) -> bool {
+        let (d, f) = (self.sel.die, self.sel.face);
+        if d >= self.store.dice.len() {
+            return false;
+        }
+        if self.store.dice[d].faces[f].strokes.iter().any(|st| self.sel.strokes.contains(&st.id) && Self::stroke_over_die(st)) {
+            return true;
+        }
+        let ids: Vec<u32> = self.sel.blocks.iter().copied().collect();
+        ids.into_iter().any(|id| self.block_over_die(d, f, id))
+    }
+
+    fn move_sel(&mut self, da: f64, db: f64) {
+        let s = self.sel.clone();
+        let Some(die) = self.store.dice.get_mut(s.die) else { return };
+        let face = &mut die.faces[s.face];
+        for st in face.strokes.iter_mut().filter(|st| s.strokes.contains(&st.id)) {
+            st.ox += da;
+            st.oy += db;
+        }
+        for b in face.blocks.iter_mut().filter(|b| s.blocks.contains(&b.id)) {
+            b.x += da;
+            b.y += db;
+        }
+        self.store.touch();
+    }
+
+    /// The selected words as plain text, for the clipboard.
+    fn sel_text(&self) -> String {
+        let s = &self.sel;
+        let mut out: Vec<String> = Vec::new();
+        let Some(die) = self.store.dice.get(s.die) else { return String::new() };
+        for b in &die.faces[s.face].blocks {
+            if s.blocks.contains(&b.id) {
+                out.push(b.text.clone());
+            }
+            for r in s.ranges.iter().filter(|r| r.0 == b.id) {
+                if let Some(t) = b.text.get(r.1 as usize..r.2 as usize) {
+                    out.push(t.to_string());
+                }
+            }
+        }
+        out.join("\n")
+    }
+
+    // ------------------------------------------------------------ doing things to the selection
+
+    pub fn op(&mut self, op: Op) {
+        match op {
+            Op::Bold => self.wrap("**", "**"),
+            Op::Ital => self.wrap("*", "*"),
+            Op::Strike => self.wrap("~~", "~~"),
+            Op::Mark => self.wrap("==", "=="),
+            Op::Code => self.wrap("`", "`"),
+            Op::Link => self.wrap("[[", "]]"),
+            Op::Connect => self.begin_connect(),
+            Op::Extract => self.extract(),
+            Op::Bigger => self.scale_sel(1.2),
+            Op::Smaller => self.scale_sel(1.0 / 1.2),
+            Op::Name => self.name_sel(),
+            Op::CopyRef => self.copy_ref(),
+            Op::Pin => self.pin_sel(),
+            Op::Delete => self.delete_sel(),
+        }
+        self.sync_index();
+        host::frame();
+    }
+
+    /// The stretches of text that an operation applies to: (block, from, to, came from a range).
+    fn text_targets(&self) -> (usize, usize, Vec<(u32, usize, usize, bool)>) {
+        if let Some(e) = &self.edit {
+            return (e.die, e.face, vec![(e.id, e.s, e.e, true)]);
+        }
+        let s = &self.sel;
+        let mut out: Vec<(u32, usize, usize, bool)> = s.ranges.iter().map(|r| (r.0, r.1 as usize, r.2 as usize, true)).collect();
+        for &id in &s.blocks {
+            if let Some(b) = self.store.block(s.die, s.face, id) {
+                out.extend(content_ranges(&b.text).into_iter().map(|r| (id, r.0, r.1, false)));
+            }
+        }
+        (s.die, s.face, out)
+    }
+
+    fn wrap(&mut self, open: &str, close: &str) {
+        let (d, f, mut rs) = self.text_targets();
+        if rs.is_empty() {
+            return;
+        }
+        self.checkpoint(0);
+        rs.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+        let mut done: Vec<(u32, u32, u32)> = Vec::new();
+        for (id, s, e, ranged) in rs {
+            let Some(mut t) = self.store.block(d, f, id).map(|b| b.text.clone()) else { continue };
+            if e > t.len() || !t.is_char_boundary(s) || !t.is_char_boundary(e) {
+                continue;
+            }
+            let before = t.len() as i64;
+            let (ns, ne) = toggle_wrap(&mut t, s, e, open, close);
+            let delta = t.len() as i64 - before;
+            self.store.set_text(d, f, id, &t);
+            if self.is_editing(id) {
+                if let Some(ed) = &mut self.edit {
+                    ed.s = ns;
+                    ed.e = ne;
+                    ed.back = false;
+                }
+                host::edit(&t, ns, ne);
+            } else if ranged {
+                for r in done.iter_mut().filter(|r| r.0 == id) {
+                    r.1 = (r.1 as i64 + delta) as u32;
+                    r.2 = (r.2 as i64 + delta) as u32;
+                }
+                done.push((id, ns as u32, ne as u32));
+            }
+        }
+        if self.edit.is_none() {
+            self.sel.ranges = done;
+        }
+    }
+
+    /// Gather strokes into one sketch, so that they can carry a name and links.
+    fn group(&mut self, d: usize, f: usize, ids: &[u32]) -> u32 {
+        let face = &self.store.dice[d].faces[f];
+        let gs: Vec<u32> = face.strokes.iter().filter(|s| ids.contains(&s.id)).map(|s| s.g).collect();
+        if let Some(&g) = gs.first() {
+            let whole = face.strokes.iter().filter(|s| s.g == g).count() == gs.len();
+            if g != 0 && whole && gs.iter().all(|&x| x == g) && self.store.sketches.contains_key(&g) {
+                return g;
+            }
+        }
+        let g = self.store.id();
+        for s in self.store.dice[d].faces[f].strokes.iter_mut().filter(|s| ids.contains(&s.id)) {
+            s.g = g;
+        }
+        self.store.sketches.insert(g, Sketch::default());
+        self.prune_sketches();
+        self.store.touch();
+        g
+    }
+
+    /// Forget sketches whose last stroke is gone.
+    fn prune_sketches(&mut self) {
+        let mut alive: Vec<u32> = Vec::new();
+        for d in &self.store.dice {
+            for f in &d.faces {
+                alive.extend(f.strokes.iter().map(|s| s.g).filter(|&g| g != 0));
+            }
+        }
+        self.store.sketches.retain(|g, _| alive.contains(g));
+    }
+
+    fn begin_connect(&mut self) {
+        let c = if let Some(e) = self.edit.clone().filter(|e| e.s != e.e) {
+            Connect { die: e.die, face: e.face, ranges: vec![(e.id, e.s as u32, e.e as u32)], blocks: vec![], strokes: vec![] }
+        } else if !self.sel.is_empty() {
+            let s = self.sel.clone();
+            Connect { die: s.die, face: s.face, ranges: s.ranges, blocks: s.blocks, strokes: s.strokes }
+        } else {
+            return;
+        };
+        self.blur();
+        self.sel = Sel::default();
+        self.connect = Some(c);
+    }
+
+    /// The name under which a block can be linked to: its heading, or else its number.
+    fn name_of_block(&self, d: usize, f: usize, id: u32) -> Option<String> {
+        let b = self.store.block(d, f, id)?;
+        let sc = mark::scan(&b.text);
+        match sc.heads.first() {
+            Some((_, title, 0)) if !title.is_empty() && matches!(self.index.resolve(title), Some(Target::Block { id: i, .. }) if i == id) => Some(title.clone()),
+            _ => Some(format!("^b{id}")),
+        }
+    }
+
+    fn finish_connect(&mut self, x: f64, y: f64) {
+        let Some(c) = self.connect.take() else { return };
+        self.sync_index();
+        let p = self.pick(x, y);
+        let mut name: Option<String> = None;
+        let mut target_block = 0;
+        if let (Some((f, a, b)), true) = (p.face, p.virt.is_empty()) {
+            match self.hit_content(p.real, f, a, b, p.fr.k) {
+                CHit::Block { id, .. } | CHit::Grip { id, .. } | CHit::MediaGrip { id, .. } => {
+                    name = self.name_of_block(p.real, f, id);
+                    target_block = id;
+                }
+                CHit::Stroke { id } => {
+                    let ids: Vec<u32> = {
+                        let face = &self.store.dice[p.real].faces[f];
+                        let g = face.strokes.iter().find(|s| s.id == id).map(|s| s.g).unwrap_or(0);
+                        if g != 0 { face.strokes.iter().filter(|s| s.g == g).map(|s| s.id).collect() } else { vec![id] }
+                    };
+                    self.checkpoint(0);
+                    let g = self.group(p.real, f, &ids);
+                    let n = self.store.sketches.get(&g).map(|s| s.name.trim().to_string()).unwrap_or_default();
+                    name = Some(if n.is_empty() { format!("^s{g}") } else { n });
+                }
+                CHit::None => {}
+            }
+        }
+        let Some(name) = name else {
+            self.toast(self.t().nothing_to_link);
+            return;
+        };
+        self.checkpoint(0);
+        let mut made = 0;
+        let mut rs = c.ranges.clone();
+        rs.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+        for (id, s, e) in rs {
+            if id == target_block {
+                continue;
+            }
+            let Some(mut t) = self.store.block(c.die, c.face, id).map(|b| b.text.clone()) else { continue };
+            let (s, e) = (s as usize, e as usize);
+            let Some(words) = t.get(s..e).map(|w| w.to_string()) else { continue };
+            let link = if words.trim().eq_ignore_ascii_case(&name) { format!("[[{name}]]") } else { format!("[[{name}|{}]]", words.replace(['[', ']', '|'], "")) };
+            t.replace_range(s..e, &link);
+            self.store.set_text(c.die, c.face, id, &t);
+            made += 1;
+        }
+        for id in &c.blocks {
+            if *id == target_block {
+                continue;
+            }
+            let Some(mut t) = self.store.block(c.die, c.face, *id).map(|b| b.text.clone()) else { continue };
+            match name.strip_prefix('^') {
+                Some(r) => t.push_str(&format!("\n(({r}))")),
+                None => t.push_str(&format!("\n[[{name}]]")),
+            }
+            self.store.set_text(c.die, c.face, *id, &t);
+            made += 1;
+        }
+        if !c.strokes.is_empty() {
+            let g = self.group(c.die, c.face, &c.strokes);
+            if let Some(s) = self.store.sketches.get_mut(&g) {
+                if !s.links.contains(&name) {
+                    s.links.push(name.clone());
+                }
+            }
+            self.store.touch();
+            made += 1;
+        }
+        self.toast(if made > 0 { self.t().connected } else { self.t().self_link });
+    }
+
+    /// Move the selected words into a note of their own, and leave a link behind.
+    fn extract(&mut self) {
+        let (d, f, rs) = self.text_targets();
+        let Some(&(id, s, e, _)) = rs.first() else { return };
+        if rs.len() != 1 || s >= e {
+            return;
+        }
+        let Some(text) = self.store.block(d, f, id).map(|b| b.text.clone()) else { return };
+        let Some(words) = text.get(s..e).map(|w| w.trim().to_string()) else { return };
+        let title = first_line(&words, 48).trim_end_matches('…').trim().to_string();
+        if title.is_empty() {
+            return;
+        }
+        self.sync_index();
+        if self.index.resolve(&title).is_some() {
+            self.toast(self.t().note_exists);
+            return;
+        }
+        let rest = words.split_once('\n').map(|x| x.1.trim().to_string()).unwrap_or_default();
+        let (body, stub) = if rest.is_empty() { (format!("# {title}\n"), format!("[[{title}]]")) } else { (format!("# {title}\n{rest}"), format!("![[{title}]]")) };
+        self.blur();
+        self.checkpoint(0);
+        let Some(bi) = self.store.block_at(d, f, id) else { return };
+        let lay = self.layout_for(d, f, bi, false);
+        let (bx, by, bw, size) = {
+            let b = &self.store.dice[d].faces[f].blocks[bi];
+            (b.x, b.y, b.w, b.size)
+        };
+        let w = bw.min(24.0 * size);
+        let lines = body.lines().count() as f64 + 2.0;
+        let (x, y) = self.free_spot(d, f, w, lines * 1.5 * size, (bx, by + self.seen(d, f, bi, lay.h).h * size / EM + 1.6 * size));
+        let mut t = text.clone();
+        t.replace_range(s..e, &stub);
+        self.store.set_text(d, f, id, &t);
+        self.store.add_block(d, f, x, y, w, size, &body);
+        self.sel = Sel::default();
+    }
+
+    /// Where ink does not go: the die in the middle of a sheet, and a little around it.
+    fn ink_bar() -> (f64, f64, f64, f64) {
+        let (l0, l1, l2, l3) = lair();
+        (l0 - DIE_GAP, l1 - DIE_GAP, l2 + DIE_GAP, l3 + DIE_GAP)
+    }
+
+    fn scale_sel(&mut self, k: f64) {
+        // (ink is not made so large that it comes to lie on the die)
+        let inked = |app: &Self| {
+            let s = &app.sel;
+            app.store.dice.get(s.die).map(|d| d.faces[s.face].strokes.iter().any(|st| s.strokes.contains(&st.id) && Self::stroke_over_die(st))).unwrap_or(false)
+        };
+        if k != 1.0 && !inked(self) {
+            self.scale_sel_by(k);
+            if inked(self) {
+                self.scale_sel_by(1.0 / k);
+            }
+            return;
+        }
+        self.scale_sel_by(k);
+    }
+
+    fn scale_sel_by(&mut self, k: f64) {
+        let Some(bb) = self.sel_bbox() else { return };
+        let (cx, cy) = ((bb.0 + bb.2) / 2.0, (bb.1 + bb.3) / 2.0);
+        self.checkpoint(0x2_0000_0000);
+        let s = self.sel.clone();
+        let face = &mut self.store.dice[s.die].faces[s.face];
+        for st in face.strokes.iter_mut().filter(|st| s.strokes.contains(&st.id)) {
+            st.ox = cx + (st.ox - cx) * k;
+            st.oy = cy + (st.oy - cy) * k;
+            st.q *= k;
+            st.w *= k;
+        }
+        for b in face.blocks.iter_mut().filter(|b| s.blocks.contains(&b.id)) {
+            b.x = cx + (b.x - cx) * k;
+            b.y = cy + (b.y - cy) * k;
+            b.size *= k;
+            b.w *= k;
+        }
+        self.store.touch();
+    }
+
+    fn name_sel(&mut self) {
+        let s = self.sel.clone();
+        if s.strokes.is_empty() {
+            return;
+        }
+        self.checkpoint(0);
+        let g = self.group(s.die, s.face, &s.strokes);
+        let name = self.store.sketches.get(&g).map(|k| k.name.clone()).unwrap_or_default();
+        self.open_prompt(PromptKind::Name(g), &name);
+    }
+
+    fn copy_ref(&mut self) {
+        let r = match self.subject() {
+            Some(Target::Block { id, .. }) => format!("((b{id}))"),
+            Some(Target::Sketch { g, .. }) => format!("((s{g}))"),
+            _ => return,
+        };
+        host::copy(&r);
+        self.toast(&crate::i18n::fill(self.t().copied_ref, &r));
+    }
+
+    fn delete_sel(&mut self) {
+        let s = self.sel.clone();
+        if s.is_empty() || s.die >= self.store.dice.len() {
+            return;
+        }
+        self.checkpoint(0);
+        let mut rs = s.ranges.clone();
+        rs.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+        for (id, a, b) in rs {
+            let Some(mut t) = self.store.block(s.die, s.face, id).map(|b| b.text.clone()) else { continue };
+            if t.get(a as usize..b as usize).is_some() {
+                t.replace_range(a as usize..b as usize, "");
+                self.store.set_text(s.die, s.face, id, &t);
+            }
+        }
+        let face = &mut self.store.dice[s.die].faces[s.face];
+        face.strokes.retain(|st| !s.strokes.contains(&st.id));
+        face.blocks.retain(|b| !s.blocks.contains(&b.id) && !b.text.trim().is_empty());
+        self.prune_sketches();
+        self.store.touch();
+        self.sel = Sel::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notes_go_out_as_files_and_come_in_again() {
+        let mut used = Vec::new();
+        assert_eq!(file_name("# The **Budget**: what/when?\nmore", 7, &mut used), "The Budget what when");
+        assert_eq!(file_name("# The Budget: what when", 8, &mut used), "The Budget what when 2");
+        assert_eq!(file_name("just some words\nand more", 9, &mut used), "note-9");
+        assert_eq!(file_name("## [[Link]] here", 10, &mut used), "Link here");
+        // a file that says its own name stays as it is; another is called what its file is called
+        assert_eq!(note_of_file("dir/The Budget.md", "# The Budget\n\nrent [[Costs]]"), "# The Budget\n\nrent [[Costs]]");
+        assert_eq!(note_of_file("Costs.md", "\u{feff}Rent is due.\r\n- [ ] pay\r\n"), "# Costs\n\nRent is due.\n- [ ] pay");
+        assert_eq!(note_of_file("Plan.md", "# Other heading\ntext"), "# Plan\n\n# Other heading\ntext");
+        assert_eq!(note_of_file("note-9.md", "just some words"), "just some words");
+        // what stands before the text: the tags are tags, and nothing is lost
+        let n = note_of_file("Tea.md", "---\ntags: [drink, hot water]\ndate: 2026-01-01\n---\n\nGreen.\n");
+        assert_eq!(n, "# Tea\n\nGreen.\n\n#drink #hot-water\n\n```yaml\ntags: [drink, hot water]\ndate: 2026-01-01\n```");
+        let n = note_of_file("Tea.md", "---\ntags:\n  - drink\n  - \"#hot\"\nalias: x\n---\nGreen.");
+        assert!(n.contains("\n\n#drink #hot\n\n```yaml"), "{n}");
+        assert_eq!(note_of_file("a.md", "---\nnot closed\ntext"), "# a\n\n---\nnot closed\ntext");
+    }
+
+    #[test]
+    fn wrapping_toggles() {
+        let mut t = String::from("one two three");
+        let (s, e) = toggle_wrap(&mut t, 4, 7, "**", "**");
+        assert_eq!((t.as_str(), s, e), ("one **two** three", 6, 9));
+        let (s, e) = toggle_wrap(&mut t, s, e, "**", "**");
+        assert_eq!((t.as_str(), s, e), ("one two three", 4, 7));
+        // a selection that includes the marks unwraps too
+        let mut t = String::from("a ==b== c");
+        assert_eq!(toggle_wrap(&mut t, 2, 7, "==", "=="), (2, 3));
+        assert_eq!(t, "a b c");
+        // spaces at the ends are left outside
+        let mut t = String::from("say  hello  now");
+        toggle_wrap(&mut t, 3, 12, "*", "*");
+        assert_eq!(t, "say  *hello*  now");
+        // italic inside bold does not eat the bold
+        let mut t = String::from("**x**");
+        toggle_wrap(&mut t, 2, 3, "*", "*");
+        assert_eq!(t, "***x***");
+        // an empty selection gets an empty pair with the caret inside
+        let mut t = String::from("ab");
+        assert_eq!(toggle_wrap(&mut t, 1, 1, "[[", "]]"), (3, 3));
+        assert_eq!(t, "a[[]]b");
+    }
+
+    #[test]
+    fn content_ranges_skip_markers() {
+        let t = "# Head\n- item\n- [ ] task\n\n```\ncode\n```\n> quote\nplain";
+        let got: Vec<&str> = content_ranges(t).into_iter().map(|r| &t[r.0..r.1]).collect();
+        assert_eq!(got, vec!["Head", "item", "task", "quote", "plain"]);
+    }
+}

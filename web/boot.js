@@ -1,0 +1,2639 @@
+// Kubushka, the host side.
+//
+// The notebook itself is a Rust program compiled to WebAssembly; it sits in
+// this page as base64, next to its own source. This script is all the
+// JavaScript there is: it starts the program, lends it a canvas and a hidden
+// text field, passes on what the hands do - and writes the page out again
+// when asked to save, which makes the page a quine.
+(async () => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('paper'), quill = $('quill'), storeEl = $('store'), framesEl = $('frames');
+  const main = canvas.getContext('2d');
+  // what is painted on just now: the canvas, or the picture of a sheet (see `layers`)
+  let ctx = main;
+  const mctx = document.createElement('canvas').getContext('2d');
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  // The language spoken, for the names and the order of days and months - and, where the
+  // browser speaks that language too, as it is spoken where the browser is at home
+  // (the 7th of December is 07/12 in Britain and 12/07 in America).
+  const speech = () => {
+    const lang = document.documentElement.lang || 'en', base = (l) => String(l).toLowerCase().split('-')[0];
+    const own = (navigator.languages || [navigator.language || '']).find((l) => l && base(l) === base(lang));
+    return own || lang;
+  };
+  const dates = new Map();
+  const TAU = Math.PI * 2;
+  let ex = null, dpr = 1, font = null, dir = null, mfont = null, raf = 0, timer = 0, timerAt = 0;
+  let fileKind = 'Kubushka';
+
+  // ---------------------------------------------------------------- memory
+
+  const mem = () => new Uint8Array(ex.memory.buffer);
+  const str = (p, n) => dec.decode(mem().subarray(p, p + n));
+  // (the name of whoever writes, for a browser that keeps nothing)
+  let meNow = '';
+  // Copy a string into the program's memory. The program frees it.
+  const put = (s) => {
+    const b = enc.encode(s);
+    if (!b.length) return [0, 0];
+    const p = ex.alloc(b.length);
+    mem().set(b, p);
+    return [p, b.length];
+  };
+  const now = () => performance.now() + 1;
+  // The hand that works this page: a finger on glass (a phone, a tablet) or a pointer with keys beside it.
+  const fingers = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+
+  // ---------------------------------------------------------------- paint
+
+  const colors = new Map();
+  const col = (c) => {
+    c >>>= 0;
+    let s = colors.get(c);
+    if (!s) colors.set(c, (s = '#' + c.toString(16).padStart(8, '0')));
+    return s;
+  };
+  const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, P052, "URW Palladio L", "Book Antiqua", C059, "Liberation Serif", Georgia, serif';
+  const MONO = '"iA Writer Mono S", "JetBrains Mono", "JetBrainsMono Nerd Font", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace';
+  const fonts = new Map();
+  const fontOf = (bits, px) => {
+    const key = bits * 100000 + px;
+    let f = fonts.get(key);
+    if (!f) fonts.set(key, (f = (bits & 2 ? 'italic ' : '') + (bits & 1 ? '700 ' : '400 ') + px + 'px ' + (bits & 4 ? MONO : SERIF)));
+    return f;
+  };
+
+  const layers = new Map();
+  const env = {
+    c_clear(c) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.setLineDash([]);
+      ctx.fillStyle = col(c);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    },
+    // Sheets as pictures. A sheet is painted into a canvas of its own (which the
+    // browser keeps on the graphics card), and that is laid onto the paper, turned
+    // and scaled, for every frame in which the sheet has not changed.
+    h_dpr() { return dpr; },
+    h_layer_begin(id, w, h) {
+      let l = layers.get(id);
+      if (!l) {
+        const cv = document.createElement('canvas');
+        l = { cv, cx: cv.getContext('2d') };
+        layers.set(id, l);
+      }
+      if (l.cv.width !== w || l.cv.height !== h) { l.cv.width = w; l.cv.height = h; }
+      else if (l.cx.reset) l.cx.reset();
+      else l.cv.width = w;
+      ctx = l.cx;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.textAlign = 'left';
+      font = null;
+      dir = null;
+    },
+    h_layer_end() { ctx = main; font = null; dir = null; },
+    h_layer_draw(id, a, b, c, d, e, f) {
+      const l = layers.get(id);
+      if (!l || !l.cv.width) return;
+      let x = e * dpr, y = f * dpr;
+      // laid down as it is, it goes onto whole pixels: nothing is blurred
+      if (Math.abs(a - 1) < 1e-9 && Math.abs(d - 1) < 1e-9 && Math.abs(b) < 1e-9 && Math.abs(c) < 1e-9) {
+        if (Math.abs(x - Math.round(x)) < 1e-3) x = Math.round(x);
+        if (Math.abs(y - Math.round(y)) < 1e-3) y = Math.round(y);
+        ctx.setTransform(1, 0, 0, 1, x, y);
+        ctx.drawImage(l.cv, 0, 0);
+      } else {
+        ctx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, x, y);
+        ctx.drawImage(l.cv, 0, 0, l.cv.width / dpr, l.cv.height / dpr);
+      }
+    },
+    h_layer_drop(id) {
+      const l = layers.get(id);
+      if (l) { l.cv.width = l.cv.height = 0; layers.delete(id); }
+    },
+    c_save() { ctx.save(); },
+    c_restore() { ctx.restore(); font = null; dir = null; },
+    c_xf(a, b, c, d, e, f) { ctx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr); },
+    c_begin() { ctx.beginPath(); },
+    c_move(x, y) { ctx.moveTo(x, y); },
+    c_line(x, y) { ctx.lineTo(x, y); },
+    c_quad(cx, cy, x, y) { ctx.quadraticCurveTo(cx, cy, x, y); },
+    c_cubic(ax, ay, bx, by, x, y) { ctx.bezierCurveTo(ax, ay, bx, by, x, y); },
+    c_close() { ctx.closePath(); },
+    c_circle(x, y, r) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); },
+    c_rect(x, y, w, h) { ctx.rect(x, y, w, h); },
+    c_fill(c) { ctx.fillStyle = col(c); ctx.fill(); },
+    c_stroke(c, w) { ctx.strokeStyle = col(c); ctx.lineWidth = w; ctx.stroke(); },
+    c_clip() { ctx.clip(); },
+    c_dash(a, b) { ctx.setLineDash(a > 0 ? [a, b] : []); },
+    c_font(bits, px) {
+      const f = fontOf(bits, px);
+      if (f !== font) ctx.font = font = f;
+      // bit 8: the text reads from right to left. It is still placed by its left edge.
+      const d = bits & 8 ? 'rtl' : 'ltr';
+      if (d !== dir) ctx.direction = dir = d;
+    },
+    c_text(p, n, x, y, c) { ctx.fillStyle = col(c); ctx.fillText(str(p, n), x, y); },
+    c_measure(bits, px, p, n) {
+      const f = fontOf(bits, px);
+      if (f !== mfont) mctx.font = mfont = f;
+      return mctx.measureText(str(p, n)).width;
+    },
+
+    h_log(p, n) { console.log(str(p, n)); },
+    h_frame() { schedule(); },
+    h_wake(ms) {
+      const at = performance.now() + ms;
+      if (timer && timerAt <= at) return;
+      clearTimeout(timer);
+      timerAt = at;
+      timer = setTimeout(() => { timer = 0; schedule(); }, ms);
+    },
+    h_edit(p, n, s, e) {
+      const bytes = mem().slice(p, p + n);
+      quill.value = dec.decode(bytes);
+      quill.focus({ preventScroll: true });
+      quill.setSelectionRange(dec.decode(bytes.subarray(0, s)).length, dec.decode(bytes.subarray(0, e)).length);
+    },
+    h_edit_sel(s, e, back) {
+      const bytes = enc.encode(quill.value);
+      quill.setSelectionRange(dec.decode(bytes.subarray(0, s)).length, dec.decode(bytes.subarray(0, e)).length, back ? 'backward' : 'forward');
+    },
+    h_edit_at(x, y) {
+      // (the field follows the caret so that an input method opens beside it. Under a finger the
+      // keyboard is on the screen, and a field low down would have the browser push the page up
+      // to show it: there it stays in the upper part, and the program keeps the caret in sight)
+      if (fingers) y = Math.min(y, window.innerHeight * 0.3);
+      quill.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y - 20) + 'px)';
+    },
+    h_blur() { quill.blur(); },
+    h_open(p, n) {
+      // (a file the notebook carries is opened from where it is kept)
+      const to = str(p, n);
+      let plain = to;
+      try { plain = decodeURIComponent(to); } catch (_) { /* not an encoded address */ }
+      const own = attachments.get(plain) || attachments.get(to);
+      window.open(own ? own.url() : to, '_blank', 'noopener');
+    },
+    // (not from inside the program: saving asks it what there is to save, and it
+    // answers nothing while it is still busy with the key that asked for this)
+    h_save() { Promise.resolve().then(save); },
+    h_copy(p, n) {
+      const s = str(p, n);
+      if (navigator.clipboard) navigator.clipboard.writeText(s).catch(() => {});
+    },
+    h_cursor(i) { canvas.style.cursor = ['default', 'text', 'crosshair', 'pointer', 'grab', 'move', 'ew-resize'][i] || 'default'; },
+    h_rand() { return Math.random(); },
+    // What language to speak: a wish in the address (kubushka.html?lang=ar) on the first
+    // line, the browser's own preferences on the second.
+    h_lang(out, cap) {
+      const wish = new URLSearchParams(location.search).get('lang') || '';
+      const b = enc.encode(wish + '\n' + (navigator.languages || [navigator.language || '']).join(',')).subarray(0, cap);
+      mem().set(b, out);
+      return b.length;
+    },
+    h_locale(p, n, rtl, ap, an, kp, kn) {
+      document.documentElement.lang = str(p, n);
+      document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+      canvas.setAttribute('aria-label', str(ap, an));
+      fileKind = str(kp, kn);
+    },
+    h_attach() { chooser.click(); },
+    h_record(on) { record(on); },
+    // The earlier versions the page carries, the latest first: what each is called, and when it was saved.
+    h_versions() {
+      const lang = speech();
+      const lines = versions().reverse().map((el) => {
+        const t = whenOf(el.dataset.version);
+        let label = '';
+        try { if (t) label = new Date(t).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short', calendar: 'gregory', numberingSystem: 'latn' }); } catch (_) { label = new Date(t).toISOString().slice(0, 16).replace('T', ' '); }
+        return el.dataset.version + '\t' + label;
+      });
+      Promise.resolve().then(() => ex.versions(...put(lines.join('\n')), now()));
+    },
+    h_version(p, n) {
+      const id = str(p, n), el = versions().find((e) => e.dataset.version === id);
+      if (el) versionText(el).then((text) => ex.look_back(...put(text), now())).catch(() => {});
+    },
+    h_merge() { merger.click(); },
+    h_lock() { Promise.resolve().then(setLock); },
+    h_paper() { Promise.resolve().then(() => choosePaper(!night)); },
+    h_share() { Promise.resolve().then(handOver); },
+    // (the pieces of program a notebook carries: see `rooms`)
+    h_code(p, n) { rooms.code(str(p, n)); },
+    h_module(np, nn, ap, an, block, at, epoch, out, cap) { return rooms.module(str(np, nn), str(ap, an), block >>> 0, at >>> 0, epoch >>> 0, out, cap); },
+    h_module_test(np, nn, ap, an, kind, due, tp, tn, lp, ln) { return rooms.test(str(np, nn), str(ap, an), kind, due, str(tp, tn), str(lp, ln)); },
+    h_module_key(np, nn, kind, due, tp, tn, lp, ln, out, cap) {
+      const b = enc.encode(rooms.key(str(np, nn), kind, due, str(tp, tn), str(lp, ln))).subarray(0, cap);
+      mem().set(b, out);
+      return b.length;
+    },
+    h_module_command(i) { rooms.command(i >>> 0); },
+    h_module_event(kind, id) { if (kind === 1) rooms.event('leave', id >>> 0); },
+    h_widget_draw(id, x, y, w, h, c) { const m = media[id]; if (m && m.what === 5) rooms.draw(m, x, y, w, h, c); },
+    h_import() { importer.click(); },
+    // Notes as files of Markdown, packed into one: a name for the pack on the first
+    // line, then of each note its name and its text. The files the notes show go along.
+    h_export_md(p, n) {
+      const text = str(p, n), cut = text.indexOf('\n');
+      const title = text.slice(0, cut).replace(/[\u0000-\u001f"<>&()\[\]|#^\\/:*?]+/g, ' ').trim() || 'notes';
+      const notes = text.slice(cut + 1).split('\u001e').filter((r) => r.includes('\u001f')).map((r) => r.split('\u001f'));
+      const all = notes.map((r) => r[1]).join('\n');
+      const files = notes.map((r) => ({ name: r[0] + '.md', bytes: enc.encode(r[1] + '\n') }));
+      for (const [name, a] of attachments) {
+        if (all.includes('](' + name.replace(/ /g, '%20') + ')') || all.includes('](' + name + ')') || all.includes('](' + encodeURI(name) + ')')) files.push({ name, bytes: unbase64(a.el.textContent) });
+      }
+      // (one note and nothing with it: the file it is, not a pack of one)
+      Promise.resolve().then(() => (files.length === 1 ? download(new Blob([files[0].bytes], { type: 'text/markdown' }), files[0].name) : download(zip(files), title + '.zip')));
+    },
+    // A part of the notebook as a notebook of its own: a name, and under it the notes.
+    h_export(p, n) {
+      const text = str(p, n), cut = text.indexOf('\n');
+      const name = (text.slice(0, cut).replace(/[\u0000-\u001f"<>&()\[\]|#^\\/:*?]+/g, ' ').trim() || 'die') + '.html';
+      Promise.resolve().then(async () => download(lock ? await lockedPage(text.slice(cut + 1), false) : page(text.slice(cut + 1), false), name));
+    },
+    h_print(n) { Promise.resolve().then(() => printTalk(n)); },
+    // A talk takes the whole screen, where the browser lets it.
+    h_fullscreen(on) {
+      const d = document, el = d.documentElement;
+      try {
+        if (on) { if (!d.fullscreenElement && el.requestFullscreen) { const p = el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } }
+        else if (d.fullscreenElement && d.exitFullscreen) { const p = d.exitFullscreen(); if (p && p.catch) p.catch(() => {}); }
+      } catch (_) { /* then it stays in its window */ }
+    },
+
+    // Things that are not ink: pictures, films, sounds, pages.
+    h_media(p, n, what) { return mediaFor(str(p, n), what); },
+    h_media_info(id, out) {
+      const m = media[id], v = new Float64Array(ex.memory.buffer, out, 8);
+      v.fill(0);
+      if (!m) { v[0] = 2; return; }
+      v[0] = m.state; v[1] = m.w; v[2] = m.h;
+      if (m.what === 5) { v[4] = m.version; return; }
+      const el = m.el;
+      if (el && m.what !== 1) {
+        v[3] = isFinite(el.duration) ? el.duration : 0;
+        v[4] = el.currentTime || 0;
+        v[5] = !el.paused && !el.ended ? 1 : 0;
+      }
+      v[6] = m.open ? 1 : outside(m) ? 2 : 0;
+      v[7] = m.to && m.to.html !== undefined && scripted(m.to.html) ? (m.scripts ? 2 : 1) : 0;
+    },
+    h_media_draw(id, x, y, w, h) {
+      const m = media[id];
+      if (!m || !m.el || (m.what === 2 && m.el.readyState < 2)) return;
+      try { ctx.drawImage(m.el, x, y, w, h); } catch (_) { /* a picture that broke after all */ }
+    },
+    h_media_cmd(id, cmd, v) {
+      // (what a note itself says in HTML is part of the note: it is not put away)
+      if (cmd === 4) { for (const m of media) if (m && m.open && m.to && m.to.html === undefined) shut(m); return; }
+      const m = media[id];
+      if (!m) return;
+      if (cmd === 5) { if (m.what === 5) rooms.click(m, v); return; }
+      if (cmd === 3) {
+        const tab = outside(m);
+        if (m.to && m.to.html !== undefined) {
+          // an HTML note stays open; a click on its head turns its scripts on, or off again
+          if (scripted(m.to.html)) { m.scripts = !m.scripts; if (m.frame) m.frame.remove(); m.frame = null; schedule(); }
+        } else if (tab) window.open(tab, '_blank', 'noopener');
+        else if (m.open) shut(m);
+        else m.open = true;
+        return;
+      }
+      const el = m.el;
+      if (!el || m.what === 1) return;
+      if (cmd === 1) { if (el.paused || el.ended) el.play().catch(() => {}); else el.pause(); }
+      if (cmd === 2 && isFinite(el.duration)) el.currentTime = v * el.duration;
+    },
+    h_frame_place(id, a, b, c, d, e, f, w, h, top, bottom) {
+      const m = media[id];
+      if (!m || !m.open) return;
+      if (!m.frame) m.frame = makeFrame(m);
+      const st = m.frame.style;
+      st.width = Math.round(w) + 'px';
+      st.height = Math.round(h) + 'px';
+      st.transform = 'matrix(' + [a, b, c, d, e, f].map((n) => +n.toFixed(5)).join(',') + ')';
+      // (in a long note that is wound on, part of the page is out of sight)
+      st.clipPath = top > 0 || bottom > 0 ? 'inset(' + top.toFixed(1) + 'px 0 ' + bottom.toFixed(1) + 'px 0)' : '';
+      st.visibility = 'visible';
+      m.placed = true;
+    },
+    h_css(p, n) { setCss(str(p, n)); },
+    h_style(p, n) { return styleFor(str(p, n)); },
+    h_style_color(h) { const st = styleList[h]; return st ? st.color : ink(); },
+    h_style_box(h, x, y, w, hh) { const st = styleList[h]; if (st) styleBox(st, x, y, w, hh); },
+    h_style_sheet(h, x, y, w, hh) {
+      // (the box of a sheet is the sheet: its border and padding lie inside)
+      const st = styleList[h];
+      if (!st) return;
+      const l = st.pad[3] + st.border[3].w, t = st.pad[0] + st.border[0].w, r = st.pad[1] + st.border[1].w, b = st.pad[2] + st.border[2].w;
+      styleBox(st, x + l, y + t, w - l - r, hh - t - b);
+    },
+    h_style_on(h) {
+      const st = styleList[h];
+      ctx.save();
+      if (!st) return;
+      ctx.globalAlpha *= st.opacity;
+      if (st.filter) ctx.filter = st.filter;
+      if (st.blend) ctx.globalCompositeOperation = st.blend;
+    },
+    // (what is restored is also the font that was set before: it has to be set anew)
+    h_style_off() { ctx.restore(); font = null; dir = null; },
+    h_frames_sweep() {
+      for (const m of media) {
+        if (!m || !m.frame) continue;
+        if (!m.placed) m.frame.style.visibility = 'hidden';
+        m.placed = false;
+      }
+    },
+    // The days of the week as the language spoken names them - Monday's first, after
+    // the day a week begins with there - and a month with its year. (Counted the way
+    // the dates of the notebook are written: no other calendar, no other figures.)
+    // A day the way the language spoken writes it: 07.12.2026, 12/07/2026, 2026/12/07.
+    // (The days of a notebook are those of one calendar, in the digits its dates are written in.)
+    h_date(y, m, d, out, cap) {
+      const lang = speech(), key = lang + ' ' + y + '-' + m + '-' + d;
+      let s = dates.get(key);
+      if (s === undefined) {
+        try {
+          s = new Intl.DateTimeFormat(lang, { year: 'numeric', month: '2-digit', day: '2-digit', calendar: 'gregory', numberingSystem: 'latn', timeZone: 'UTC' })
+            .format(new Date(Date.UTC(y, m - 1, d))).replace(/[\u200e\u200f\u061c]/g, '');
+        } catch (e) { s = ''; }
+        if (dates.size > 4000) dates.clear();
+        dates.set(key, s);
+      }
+      const b = enc.encode(s).subarray(0, cap);
+      mem().set(b, out);
+      return b.length;
+    },
+    // Two numbers as the language spoken writes them: where the decimals begin, what
+    // sets the thousands apart, and from how many digits on.
+    h_numbers(out, cap) {
+      let s = '';
+      try {
+        const f = new Intl.NumberFormat(speech(), { numberingSystem: 'latn', maximumFractionDigits: 2 });
+        s = (f.format(1234567.5) + '\n' + f.format(1234)).replace(/[\u200e\u200f\u061c]/g, '');
+      } catch (e) {}
+      const b = enc.encode(s).subarray(0, cap);
+      mem().set(b, out);
+      return b.length;
+    },
+    h_weekdays(out, cap) {
+      const lang = speech();
+      let first = 0, names = [];
+      try {
+        const loc = new Intl.Locale(lang);
+        const info = loc.getWeekInfo ? loc.getWeekInfo() : loc.weekInfo;
+        if (info && info.firstDay) first = (info.firstDay + 6) % 7;
+        const f = new Intl.DateTimeFormat(lang, { weekday: 'short', calendar: 'gregory', timeZone: 'UTC' });
+        for (let i = 0; i < 7; i++) names.push(f.format(new Date(Date.UTC(1970, 0, 5 + i))));
+      } catch (e) { names = []; }
+      const b = enc.encode(first + '\n' + names.join('\n')).subarray(0, cap);
+      mem().set(b, out);
+      return b.length;
+    },
+    h_month(y, m, out, cap) {
+      let s = '';
+      try {
+        s = new Intl.DateTimeFormat(speech(), { month: 'long', year: 'numeric', calendar: 'gregory', numberingSystem: 'latn', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 15)));
+      } catch (e) {}
+      const b = enc.encode(s).subarray(0, cap);
+      mem().set(b, out);
+      return b.length;
+    },
+    h_now: () => Date.now() / 1000,
+    // (the day it was then, here: by the clock on the wall, not by Greenwich)
+    h_local_day(secs) {
+      const d = new Date(secs * 1000);
+      return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    },
+    h_when(secs, out, cap) {
+      let s = '';
+      try {
+        s = new Date(secs * 1000).toLocaleString(speech(), { dateStyle: 'medium', timeStyle: 'short', calendar: 'gregory', numberingSystem: 'latn' }).replace(/[\u200e\u200f\u061c]/g, '');
+      } catch (e) { try { s = new Date(secs * 1000).toISOString().slice(0, 16).replace('T', ' '); } catch (_) { /* no such moment */ } }
+      const b = enc.encode(s).subarray(0, cap);
+      mem().set(b, out);
+      return b.length;
+    },
+    // whoever writes here: a name this browser keeps, and gives to no one but the sheets written on
+    h_me(out, cap) {
+      let s = '';
+      try { s = localStorage.getItem('kubushka.me') || ''; } catch (_) { s = meNow; }
+      const b = enc.encode(s || meNow).subarray(0, cap);
+      mem().set(b, out);
+      return b.length;
+    },
+    h_set_me(p, n) {
+      meNow = str(p, n);
+      try { if (meNow) localStorage.setItem('kubushka.me', meNow); else localStorage.removeItem('kubushka.me'); } catch (_) { /* then for this sitting */ }
+    },
+    h_today(out) {
+      const d = new Date(), two = (v) => String(v).padStart(2, '0');
+      const b = enc.encode(d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()));
+      mem().set(b, out);
+      return b.length;
+    },
+  };
+
+  // ---------------------------------------------------------------- pictures, films, sounds, pages
+
+  // Files kept inside the notebook: script elements like the others, in base64.
+  const attachments = new Map();
+  let loose = false;   // files that have been put in but are not saved yet
+  // (large files: the browser's own decoder where there is one, and no call for every byte)
+  function unbase64(text) {
+    if (Uint8Array.fromBase64) { try { return Uint8Array.fromBase64(text); } catch (_) { /* the long way, then */ } }
+    const s = atob(text), out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+
+  function keep(el) {
+    attachments.set(el.dataset.file, {
+      el, mime: el.dataset.mime || '', link: '',
+      url() {
+        if (!this.link) this.link = URL.createObjectURL(new Blob([unbase64(el.textContent)], { type: this.mime }));
+        return this.link;
+      },
+    });
+  }
+
+  // Where an address leads: a file kept in the notebook, somewhere on the web,
+  // or a file next to the notebook.
+  function resolve(src) {
+    // (asked for by what a module has said: only what the notebook itself keeps is shown)
+    if (src.startsWith('kept:')) {
+      const name = src.slice(5);
+      let plain = name;
+      try { plain = decodeURIComponent(name); } catch (_) { /* not an encoded name */ }
+      const kept = attachments.get(plain) || attachments.get(name);
+      return kept ? { url: kept.url(), mime: kept.mime, kept: true, web: false } : null;
+    }
+    // a piece of HTML written into a note
+    if (src.startsWith('html:')) return { url: '', html: src.slice(5), mime: 'text/html', kept: false, web: false };
+    let plain = src;
+    try { plain = decodeURIComponent(src); } catch (_) { /* not an encoded address */ }
+    const kept = attachments.get(plain) || attachments.get(src);
+    if (kept) return { url: kept.url(), mime: kept.mime, kept: true, web: false };
+    if (/^[a-z][a-z0-9+.-]*:/i.test(src)) {
+      if (!/^(https?|data|blob|file):/i.test(src)) return null;
+      return { url: src, mime: '', kept: false, web: /^https?:/i.test(src) };
+    }
+    try { return { url: new URL(src, location.href).href, mime: '', kept: false, web: false }; } catch (_) { return null; }
+  }
+
+  const media = [null], mediaIds = new Map();
+  const changed = (relayout) => { if (ex) ex.media_changed(relayout ? 1 : 0); };
+  function mediaFor(src, what) {
+    const key = what + ' ' + src;
+    let id = mediaIds.get(key);
+    if (id) return id;
+    if (what === 5) {
+      // what a module of the notebook draws: it is the module's to say what is there
+      id = media.push(rooms.media(src)) - 1;
+      mediaIds.set(key, id);
+      return id;
+    }
+    const to = resolve(src);
+    const m = { what, src, to, state: 0, w: 0, h: 0, el: null, frame: null, open: false, placed: false };
+    id = media.push(m) - 1;
+    mediaIds.set(key, id);
+    if (!to) { m.state = 2; return id; }
+    const fail = () => { m.state = 2; changed(true); };
+    if (what === 1) {
+      const el = m.el = new Image();
+      el.referrerPolicy = 'no-referrer';
+      el.decoding = 'async';
+      el.onload = () => { m.state = 1; m.w = el.naturalWidth || 300; m.h = el.naturalHeight || 200; changed(true); };
+      el.onerror = fail;
+      el.src = to.url;
+    } else if (what === 2 || what === 3) {
+      const el = m.el = document.createElement(what === 2 ? 'video' : 'audio');
+      el.preload = 'metadata';
+      el.playsInline = true;
+      el.addEventListener('loadedmetadata', () => { m.state = 1; m.w = el.videoWidth || 0; m.h = el.videoHeight || 0; changed(true); });
+      el.addEventListener('error', fail);
+      for (const ev of ['loadeddata', 'play', 'pause', 'seeked', 'ended', 'timeupdate']) el.addEventListener(ev, () => changed(false));
+      el.src = to.url;
+    } else {
+      m.state = 1;
+      // what the note itself says in HTML is shown at once; the web waits to be asked
+      if (to.html !== undefined) m.open = true;
+    }
+    return id;
+  }
+
+  // The well-known film sites have addresses made for being shown inside a page.
+  function youtubeId(url) {
+    const m = /^https?:\/\/(?:www\.|m\.)?youtube\.com\/watch\?(?:.*&)?v=([\w-]{6,})/.exec(url) || /^https?:\/\/youtu\.be\/([\w-]{6,})/.exec(url) ||
+      /^https?:\/\/(?:www\.|m\.)?youtube(?:-nocookie)?\.com\/(?:shorts|live|embed|v)\/([\w-]{6,})/.exec(url);
+    return m ? m[1] : null;
+  }
+  function embeddable(url) {
+    const y = youtubeId(url);
+    if (y) return 'https://www.youtube-nocookie.com/embed/' + y;
+    const m = /^https?:\/\/(?:www\.)?vimeo\.com\/(\d+)/.exec(url);
+    if (m) return 'https://player.vimeo.com/video/' + m[1];
+    return url;
+  }
+  // Does a piece of HTML want to run something?
+  const scripted = (html) => /<script[\s>\/]|\son[a-z]+\s*=|javascript:/i.test(html);
+  // YouTube plays in a frame only for a page that says where it comes from (it
+  // answers "error 153" otherwise), and a notebook opened straight from a disk
+  // comes from nowhere: there its films open in a tab of their own.
+  const nowhere = location.protocol === 'file:' || location.origin === 'null';
+  function outside(m) {
+    if (!nowhere || !m.to || !m.to.web) return null;
+    const y = youtubeId(m.to.url);
+    return y ? 'https://www.youtube.com/watch?v=' + y : null;
+  }
+
+  // A page gets a frame of its own, with no more rights than it needs: pages from
+  // the web keep their own origin, files from the notebook or from next to it get
+  // none at all. Only PDFs go without a sandbox - the browser's reader needs that.
+  function makeFrame(m) {
+    const f = document.createElement('iframe');
+    if (m.to.html !== undefined) {
+      // What a note says in HTML is shown, not run: its scripts stay off until the
+      // reader asks for them (a click on the head of the frame), and that is not
+      // remembered - a notebook may come from somebody else. Even then the frame
+      // has no origin: it cannot reach the notebook, its notes or its files.
+      f.setAttribute('sandbox', (m.scripts ? 'allow-scripts allow-forms allow-presentation ' : '') + 'allow-popups allow-popups-to-escape-sandbox');
+      f.setAttribute('allow', 'fullscreen; picture-in-picture');
+      f.srcdoc = '<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:12px;font:16px/1.5 Georgia,serif;color:#1d2545;background:#f1e9d6}</style>' + m.to.html;
+      framesEl.appendChild(f);
+      return f;
+    }
+    const url = embeddable(m.to.url);
+    const pdf = m.to.mime === 'application/pdf' || /\.pdf([?#]|$)/i.test(m.src);
+    if (!pdf) {
+      let same = false;
+      try { same = new URL(url).origin === location.origin && location.origin !== 'null'; } catch (_) { /* opaque */ }
+      f.setAttribute('sandbox', m.to.web && !same ? 'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation' : m.to.web ? 'allow-scripts allow-popups allow-forms' : 'allow-scripts');
+    }
+    f.setAttribute('allow', 'fullscreen; picture-in-picture; encrypted-media; autoplay; clipboard-write; web-share');
+    f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.loading = 'eager';
+    f.src = url;
+    framesEl.appendChild(f);
+    return f;
+  }
+  function shut(m) {
+    m.open = false;
+    if (m.frame) m.frame.remove();
+    m.frame = null;
+    schedule();
+  }
+
+  // ---------------------------------------------------------------- styles
+  //
+  // A note may hold a fenced block of CSS, and that CSS styles the notebook's
+  // notes. The notebook is painted on a canvas, so there is nothing for a style
+  // sheet to take hold of - except here: for every note an element nobody sees,
+  //
+  //   <div class="note" data-tag="one-of-its-tags" data-tags="all of them"
+  //        data-title="its heading" data-die="3" data-face="1" id="n1f">
+  //
+  // inside a shadow root that holds the notebook's style sheet and nothing
+  // else. The browser works out selectors, cascade, variables and the rest; the
+  // program asks what came of it and paints accordingly. A note with several
+  // tags is asked about once for each, so that [data-tag="a"] matches whichever
+  // of its tags is a. What can be painted: color, background (a colour or a
+  // linear gradient), border, border-radius, padding, box-shadow, opacity,
+  // filter, mix-blend-mode. Lengths are in the note's own measure: 16px is the
+  // height of its writing.
+  // The ink where no style names one: dark on light paper, light on dark.
+  const DAY_INK = 0x18203eff, NIGHT_INK = 0xf1e6cdff;
+  let night = false;
+  const ink = () => (night ? NIGHT_INK : DAY_INK);
+  const bases = [];
+  const baseCss = () => ':host{all:initial}:where(.sheet){all:initial;display:block;box-sizing:border-box;color:' + (night ? 'rgb(241,230,205)' : 'rgb(24,32,62)') + ';font:16px Georgia,serif}'
+    + ':where(.note){all:initial;display:block;box-sizing:border-box;color:inherit;font:inherit}';
+  let styleRoot = null, plainRoot = null, userStyle = null, plainStyle, plainSheet = null;
+  const styleIds = new Map(), styleList = [null];
+  const WATCH = ['color', 'backgroundColor', 'backgroundImage', 'opacity', 'boxShadow', 'filter', 'mixBlendMode', 'borderTopLeftRadius',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+    'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle',
+    'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor'];
+  function shadow() {
+    const el = document.createElement('div');
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = 'position:fixed;left:-99999px;top:0;width:400px;height:0;overflow:hidden;visibility:hidden;pointer-events:none';
+    document.body.appendChild(el);
+    const root = el.attachShadow({ mode: 'closed' });
+    const base = document.createElement('style');
+    // (:where weighs nothing: whatever the notebook's own sheet says wins)
+    base.textContent = baseCss();
+    bases.push(base);
+    root.appendChild(base);
+    return root;
+  }
+  // A note lies on a sheet: `.sheet[data-tag="x"] .note` is a note on a sheet tagged x,
+  // and what a sheet says about colour and type, its notes inherit.
+  function read(root, sheetAttrs, noteAttrs) {
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    for (const k in sheetAttrs) if (sheetAttrs[k] !== '') sheet.setAttribute(k, sheetAttrs[k]);
+    let el = sheet;
+    if (noteAttrs) {
+      el = document.createElement('div');
+      el.className = 'note';
+      for (const k in noteAttrs) if (noteAttrs[k] !== '') el.setAttribute(k, noteAttrs[k]);
+      sheet.appendChild(el);
+    }
+    root.appendChild(sheet);
+    const cs = getComputedStyle(el), out = {};
+    for (const k of WATCH) out[k] = cs[k];
+    sheet.remove();
+    return out;
+  }
+  function setCss(text) {
+    if (!styleRoot) {
+      styleRoot = shadow();
+      userStyle = document.createElement('style');
+      styleRoot.appendChild(userStyle);
+      plainRoot = shadow();
+      plainStyle = read(plainRoot, {}, {});
+      plainSheet = read(plainRoot, {}, null);
+    }
+    userStyle.textContent = text;
+    styleIds.clear();
+    styleList.length = 1;
+  }
+  // Dark paper, or light: the ink that no style names changes with it, so every style is asked about anew.
+  function setNight(on) {
+    night = !!on;
+    for (const b of bases) b.textContent = baseCss();
+    if (plainRoot) {
+      plainStyle = read(plainRoot, {}, {});
+      plainSheet = read(plainRoot, {}, null);
+    }
+    styleIds.clear();
+    styleList.length = 1;
+    ex.night(night ? 1 : 0, now());
+  }
+  // Is this a ground that light ink cannot be read on?
+  function lightGround(css) {
+    const c = packed(css, 0);
+    if ((c & 255) < 128) return false;
+    return (0.2126 * (c >>> 24) + 0.7152 * ((c >> 16) & 255) + 0.0722 * ((c >> 8) & 255)) > 140;
+  }
+  // Any colour CSS knows, as the program packs colours: 0xRRGGBBAA.
+  const probe = document.createElement('canvas').getContext('2d');
+  function packed(css, otherwise) {
+    probe.fillStyle = '#000001';
+    probe.fillStyle = css;
+    const v = probe.fillStyle;
+    if (v === '#000001' && !/^\s*(#000001|rgb\(0,\s*0,\s*1\))\s*$/.test(css)) return otherwise;
+    if (v[0] === '#') return ((parseInt(v.slice(1), 16) << 8) | 255) >>> 0;
+    const m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(v);
+    if (!m) return otherwise;
+    return ((Math.round(+m[1]) << 24) | (Math.round(+m[2]) << 16) | (Math.round(+m[3]) << 8) | Math.round((m[4] === undefined ? 1 : +m[4]) * 255)) >>> 0;
+  }
+  // "a, b(c, d), e" → ["a", "b(c, d)", "e"]
+  function commas(text) {
+    const out = [];
+    let depth = 0, from = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '(') depth++;
+      else if (c === ')') depth--;
+      else if (c === ',' && depth === 0) { out.push(text.slice(from, i).trim()); from = i + 1; }
+    }
+    out.push(text.slice(from).trim());
+    return out;
+  }
+  function gradient(text) {
+    const m = /^linear-gradient\((.*)\)$/s.exec(text);
+    if (!m) return null;
+    const parts = commas(m[1]);
+    let angle = Math.PI;
+    const to = { 'to top': 0, 'to right': Math.PI / 2, 'to bottom': Math.PI, 'to left': Math.PI * 1.5, 'to top right': Math.PI / 4, 'to right top': Math.PI / 4,
+      'to bottom right': Math.PI * 0.75, 'to right bottom': Math.PI * 0.75, 'to bottom left': Math.PI * 1.25, 'to left bottom': Math.PI * 1.25, 'to top left': Math.PI * 1.75, 'to left top': Math.PI * 1.75 };
+    const a = /^(-?[\d.]+)(deg|rad|turn|grad)$/.exec(parts[0]);
+    if (a) { angle = +a[1] * { deg: Math.PI / 180, rad: 1, turn: Math.PI * 2, grad: Math.PI / 200 }[a[2]]; parts.shift(); }
+    else if (parts[0] in to) { angle = to[parts.shift()]; }
+    const stops = parts.map((part) => {
+      const at = /\s(-?[\d.]+)%$/.exec(part);
+      return { color: at ? part.slice(0, at.index) : part, at: at ? +at[1] / 100 : null };
+    });
+    if (stops.length < 2) return null;
+    if (stops[0].at === null) stops[0].at = 0;
+    if (stops[stops.length - 1].at === null) stops[stops.length - 1].at = 1;
+    for (let i = 1; i < stops.length - 1; i++) {
+      if (stops[i].at !== null) continue;
+      let j = i;
+      while (stops[j].at === null) j++;
+      for (let k = i; k < j; k++) stops[k].at = stops[i - 1].at + (stops[j].at - stops[i - 1].at) * (k - i + 1) / (j - i + 1);
+    }
+    return { angle, stops };
+  }
+  function shadows(text) {
+    if (!text || text === 'none') return [];
+    return commas(text).map((one) => {
+      const inset = /\binset\b/.test(one);
+      const nums = [];
+      const rest = one.replace(/\binset\b/, '').replace(/(-?[\d.]+)px/g, (_, n) => { nums.push(+n); return ''; }).trim();
+      return { inset, color: rest || 'rgba(0,0,0,0.5)', x: nums[0] || 0, y: nums[1] || 0, blur: nums[2] || 0, spread: nums[3] || 0 };
+    }).filter((sh) => !sh.inset);
+  }
+  function styleFor(key) {
+    let h = styleIds.get(key);
+    if (h !== undefined) return h;
+    const [tags, title, die, face, id, sheetTags = '', kind = ''] = key.split('\u0001');
+    const isSheet = kind === 'sheet';
+    const sheetAttrs = { 'data-tags': sheetTags, 'data-die': die, 'data-face': face };
+    const noteAttrs = isSheet ? null : { 'data-tags': tags, 'data-title': title, 'data-die': die, 'data-face': face, id: 'n' + id };
+    // without a tag of its own first; then what each tag (of the sheet, of the note) adds to that
+    const cs = read(styleRoot, sheetAttrs, noteAttrs);
+    const sheetTagList = [''].concat(sheetTags ? sheetTags.split(' ') : []);
+    const noteTagList = [''].concat(!isSheet && tags ? tags.split(' ') : []);
+    for (const st of sheetTagList) for (const nt of noteTagList) {
+      if (!st && !nt) continue;
+      const tagged = read(styleRoot, st ? { ...sheetAttrs, 'data-tag': st } : sheetAttrs, noteAttrs && (nt ? { ...noteAttrs, 'data-tag': nt } : noteAttrs));
+      for (const k of WATCH) if (tagged[k] !== cs[k]) cs[k] = tagged[k];
+    }
+    // On dark paper the ink is light. A style that gives a note, or its sheet, a light
+    // ground of its own and names no ink was written for dark ink: it gets that.
+    let own = packed(cs.color, ink());
+    if (night && own === NIGHT_INK) {
+      const solid = (g) => (packed(g, 0) & 255) >= 128;
+      let ground = solid(cs.backgroundColor) ? cs.backgroundColor : null;
+      if (!ground && !isSheet) {
+        for (const st of sheetTagList) {
+          const g = read(styleRoot, st ? { ...sheetAttrs, 'data-tag': st } : sheetAttrs, null).backgroundColor;
+          if (solid(g)) ground = g;
+        }
+      }
+      if (ground && lightGround(ground)) own = DAY_INK;
+    }
+    h = 0;
+    const plain = isSheet ? plainSheet : plainStyle;
+    if (own !== ink() || WATCH.some((k) => cs[k] !== plain[k])) {
+      const px = (k) => parseFloat(cs[k]) || 0;
+      const side = (s) => ({ w: cs['border' + s + 'Style'] === 'none' || cs['border' + s + 'Style'] === 'hidden' ? 0 : px('border' + s + 'Width'), style: cs['border' + s + 'Style'], color: cs['border' + s + 'Color'] });
+      h = styleList.push({
+        color: own,
+        background: packed(cs.backgroundColor, 0) & 255 ? cs.backgroundColor : null,
+        gradient: gradient(cs.backgroundImage),
+        opacity: Math.max(0, Math.min(1, parseFloat(cs.opacity))),
+        filter: cs.filter && cs.filter !== 'none' ? cs.filter : null,
+        blend: cs.mixBlendMode && cs.mixBlendMode !== 'normal' ? cs.mixBlendMode : null,
+        radius: px('borderTopLeftRadius'),
+        pad: [px('paddingTop'), px('paddingRight'), px('paddingBottom'), px('paddingLeft')],
+        border: ['Top', 'Right', 'Bottom', 'Left'].map(side),
+        shadows: shadows(cs.boxShadow),
+      }) - 1;
+    }
+    styleIds.set(key, h);
+    return h;
+  }
+  // What lies behind and around a note, in the transform the note is painted in.
+  function styleBox(st, x, y, w, h) {
+    const [bt, br, bb, bl] = st.border;
+    const l = x - st.pad[3] - bl.w, t = y - st.pad[0] - bt.w, r = x + w + st.pad[1] + br.w, b = y + h + st.pad[2] + bb.w;
+    const radius = Math.min(st.radius, (r - l) / 2, (b - t) / 2);
+    const box = (grow) => {
+      ctx.beginPath();
+      if (ctx.roundRect && radius > 0) ctx.roundRect(l - grow, t - grow, r - l + 2 * grow, b - t + 2 * grow, Math.max(0, radius + grow));
+      else ctx.rect(l - grow, t - grow, r - l + 2 * grow, b - t + 2 * grow);
+    };
+    ctx.save();
+    ctx.globalAlpha *= st.opacity;
+    if (st.filter) ctx.filter = st.filter;
+    if (st.blend) ctx.globalCompositeOperation = st.blend;
+    // shadows fall outside the box only; a canvas measures them in its own pixels
+    const m = ctx.getTransform(), scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+    for (const sh of st.shadows.slice().reverse()) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(l - 1e5, t - 1e5, 2e5, 2e5);
+      if (ctx.roundRect && radius > 0) ctx.roundRect(l, t, r - l, b - t, radius); else ctx.rect(l, t, r - l, b - t);
+      ctx.clip('evenodd');
+      ctx.shadowColor = sh.color;
+      ctx.shadowBlur = sh.blur * scale;
+      ctx.shadowOffsetX = sh.x * scale;
+      ctx.shadowOffsetY = sh.y * scale;
+      box(sh.spread);
+      ctx.fillStyle = '#000';
+      ctx.fill();
+      ctx.restore();
+    }
+    if (st.background) { box(0); ctx.fillStyle = st.background; ctx.fill(); }
+    if (st.gradient) {
+      const g = st.gradient, sin = Math.sin(g.angle), cos = Math.cos(g.angle);
+      const half = (Math.abs((r - l) * sin) + Math.abs((b - t) * cos)) / 2, cx = (l + r) / 2, cy = (t + b) / 2;
+      const paint = ctx.createLinearGradient(cx - sin * half, cy + cos * half, cx + sin * half, cy - cos * half);
+      try { for (const stop of g.stops) paint.addColorStop(Math.max(0, Math.min(1, stop.at)), stop.color); box(0); ctx.fillStyle = paint; ctx.fill(); } catch (_) { /* a colour the canvas does not know */ }
+    }
+    const dash = (b0) => ctx.setLineDash(b0.style === 'dashed' ? [b0.w * 3, b0.w * 2] : b0.style === 'dotted' ? [b0.w, b0.w] : []);
+    if (bt.w > 0 && [br, bb, bl].every((o) => o.w === bt.w && o.color === bt.color && o.style === bt.style)) {
+      // the same all round: one line, round corners and all
+      const k = bt.w / 2;
+      ctx.beginPath();
+      if (ctx.roundRect && radius > 0) ctx.roundRect(l + k, t + k, r - l - bt.w, b - t - bt.w, Math.max(0, radius - k));
+      else ctx.rect(l + k, t + k, r - l - bt.w, b - t - bt.w);
+      ctx.lineWidth = bt.w;
+      ctx.strokeStyle = bt.color;
+      dash(bt);
+      ctx.stroke();
+    } else {
+      const line = (b0, x0, y0, x1, y1) => {
+        if (!(b0.w > 0)) return;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+        ctx.lineWidth = b0.w; ctx.strokeStyle = b0.color; dash(b0); ctx.stroke();
+      };
+      line(bt, l, t + bt.w / 2, r, t + bt.w / 2);
+      line(bb, l, b - bb.w / 2, r, b - bb.w / 2);
+      line(bl, l + bl.w / 2, t, l + bl.w / 2, b);
+      line(br, r - br.w / 2, t, r - br.w / 2, b);
+    }
+    ctx.restore();
+  }
+
+  // A file comes into the notebook: dropped, pasted or chosen.
+  const LIMIT = 64 * 1024 * 1024;
+  const chooser = document.createElement('input');
+  chooser.type = 'file';
+  chooser.multiple = true;
+  chooser.addEventListener('change', () => { takeFiles([...chooser.files], -1, -1); chooser.value = ''; });
+  const safeName = (name) => {
+    const base = (name || 'file').replace(/[\u0000-\u001f"<>&()\[\]|#^\\/]+/g, '_').replace(/^\.+/, '').trim() || 'file';
+    if (!attachments.has(base)) return base;
+    const dot = base.lastIndexOf('.'), stem = dot > 0 ? base.slice(0, dot) : base, ext = dot > 0 ? base.slice(dot) : '';
+    for (let i = 2; ; i++) if (!attachments.has(stem + '-' + i + ext)) return stem + '-' + i + ext;
+  };
+  const base64 = (bytes) => {
+    let out = '';
+    // 75 bytes make a line of 100 letters, as weave writes them
+    for (let i = 0; i < bytes.length; i += 7500) {
+      let bin = '';
+      const chunk = bytes.subarray(i, i + 7500);
+      for (let j = 0; j < chunk.length; j++) bin += String.fromCharCode(chunk[j]);
+      out += (i ? '\n' : '') + btoa(bin).replace(/.{100}(?=.)/g, '$&\n');
+    }
+    return out;
+  };
+  // A note that is spoken: the microphone is recorded, and what was said is kept
+  // in the page like any other file.
+  let rec = null;
+  async function record(on) {
+    if (!on) { if (rec) rec.stop(); return; }
+    if (rec) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const r = rec = new MediaRecorder(stream);
+      const said = [];
+      r.ondataavailable = (e) => { if (e.data.size) said.push(e.data); };
+      r.onstop = () => {
+        rec = null;
+        for (const t of stream.getTracks()) t.stop();
+        ex.recording(0, now());
+        const mime = (r.mimeType || 'audio/webm').split(';')[0];
+        const ext = /ogg/.test(mime) ? 'ogg' : /mp4|aac/.test(mime) ? 'm4a' : 'weba';
+        const d = new Date(), two = (n) => String(n).padStart(2, '0');
+        const name = `spoken-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.${ext}`;
+        if (said.length) takeFiles([new File(said, name, { type: mime })], -1, -1);
+      };
+      r.start();
+      ex.recording(1, now());
+    } catch (_) { rec = null; ex.recording(2, now()); }
+  }
+
+  // A file becomes part of the page - and, until the page is saved, of the draft
+  // the browser keeps. `text` is what it holds, in base64 (worked out if not given).
+  function putFile(wish, mime, bytes, text) {
+    const name = safeName(wish);
+    const el = document.createElement('script');
+    el.type = 'application/octet-stream';
+    el.dataset.file = name;
+    el.dataset.mime = (mime || '').replace(/[^\w.+\/-]/g, '');
+    el.textContent = text || base64(bytes);
+    $('wasm').before(el, '\n');
+    keep(el);
+    keepLoose(name, el.dataset.mime, bytes || unbase64(text)).then((kept) => { if (!kept) loose = true; });
+    return name;
+  }
+  async function takeFiles(files, x, y) {
+    let i = 0;
+    for (const file of files) {
+      const at = x < 0 ? [-1, -1] : [x + 14 * i, y + 22 * i];
+      i++;
+      if (file.size > LIMIT) { ex.attached(...put(file.name), ...at, 0, now()); continue; }
+      let bytes;
+      try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (_) { continue; }
+      ex.attached(...put(putFile(file.name, file.type, bytes)), ...at, 1, now());
+    }
+  }
+
+  // ---------------------------------------------------------------- Markdown, in and out
+
+  // Files of Markdown become notes; the pictures and other files chosen with them
+  // travel inside the notebook, and the notes are told what they are called there.
+  // A packed folder (.zip) counts like the files in it.
+  const importer = document.createElement('input');
+  importer.type = 'file';
+  importer.multiple = true;
+  importer.addEventListener('change', () => { const files = [...importer.files]; importer.value = ''; if (files.length) importFiles(files); });
+  const KINDS = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif', mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', wav: 'audio/wav', weba: 'audio/webm', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', pdf: 'application/pdf', html: 'text/html', csv: 'text/csv' };
+  async function importFiles(files) {
+    const all = [];
+    for (const f of files) {
+      let bytes;
+      try { bytes = new Uint8Array(await f.arrayBuffer()); } catch (_) { continue; }
+      if (/\.zip$/i.test(f.name)) { try { all.push(...await unzip(bytes)); } catch (_) { /* not a pack that can be read */ } } else all.push({ name: f.webkitRelativePath || f.name, bytes });
+    }
+    const isNote = (n) => /\.(md|markdown|txt)$/i.test(n);
+    const last = (p) => p.split(/[\\/]/).pop();
+    const stemOf = (n) => last(n).replace(/\.(md|markdown|txt)$/i, '');
+    const notes = all.filter((f) => isNote(f.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const names = new Map(), stems = new Set(notes.map((f) => stemOf(f.name).toLowerCase()));
+    for (const f of all) {
+      // (what a system keeps for itself in a folder is no part of the notes)
+      if (isNote(f.name) || f.bytes.length > LIMIT || /(^|[\\/])[._]/.test(f.name)) continue;
+      const dot = last(f.name).lastIndexOf('.');
+      names.set(last(f.name).toLowerCase(), putFile(last(f.name), KINDS[last(f.name).slice(dot + 1).toLowerCase()] || '', f.bytes));
+    }
+    const kept = (k) => k.replace(/ /g, '%20');
+    const texts = notes.map((f) => {
+      let t = dec.decode(f.bytes);
+      // a file shown the way other notebooks write it: ![[picture.png]]
+      t = t.replace(/!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, (m, file, alt) => {
+        const k = names.get(last(file.trim()).toLowerCase());
+        return k ? '![' + (alt || '') + '](' + kept(k) + ')' : m;
+      });
+      // a link to a file that came along, or to another of the notes
+      t = t.replace(/(!?)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, bang, label, href) => {
+        if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href[0] === '#') return m;
+        let path = href;
+        try { path = decodeURIComponent(href); } catch (_) { /* as it is written */ }
+        const file = last(path.split('#')[0]), k = names.get(file.toLowerCase());
+        if (k) return bang + '[' + label + '](' + kept(k) + ')';
+        if (!bang && isNote(file) && stems.has(stemOf(file).toLowerCase())) return '[[' + stemOf(file) + (label && label !== stemOf(file) ? '|' + label : '') + ']]';
+        return m;
+      });
+      return f.name + '\u001f' + t.replace(/[\u001e\u001f]/g, ' ');
+    });
+    ex.import_notes(...put(texts.join('\u001e')), now());
+  }
+
+  // Many files as one: packed the plain way (nothing is pressed, so that anything
+  // can read it), and read back - pressed or not.
+  const crcTable = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  const crc32 = (b) => { let c = ~0; for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  function zip(files) {
+    const local = [], central = [];
+    const d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    let at = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), crc = crc32(f.bytes), n = f.bytes.length;
+      const h = new DataView(new ArrayBuffer(30));
+      [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x800, 2], [10, time, 2], [12, date, 2], [14, crc, 4], [18, n, 4], [22, n, 4], [26, name.length, 2]].forEach(([o, v, s]) => (s === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true)));
+      local.push(new Uint8Array(h.buffer), name, f.bytes);
+      const c = new DataView(new ArrayBuffer(46));
+      [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x800, 2], [12, time, 2], [14, date, 2], [16, crc, 4], [20, n, 4], [24, n, 4], [28, name.length, 2], [42, at, 4]].forEach(([o, v, s]) => (s === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true)));
+      central.push(new Uint8Array(c.buffer), name);
+      at += 30 + name.length + n;
+    }
+    const e = new DataView(new ArrayBuffer(22));
+    [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, central.reduce((s, p) => s + p.length, 0), 4], [16, at, 4]].forEach(([o, v, s]) => (s === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true)));
+    return new Blob([...local, ...central, new Uint8Array(e.buffer)], { type: 'application/zip' });
+  }
+  async function unzip(b) {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let e = b.length - 22;
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('no pack');
+    const out = [];
+    let at = v.getUint32(e + 16, true);
+    for (let i = v.getUint16(e + 10, true); i > 0 && v.getUint32(at, true) === 0x02014b50; i--) {
+      const how = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), nameLen = v.getUint16(at + 28, true), from = v.getUint32(at + 42, true);
+      const name = dec.decode(b.subarray(at + 46, at + 46 + nameLen));
+      at += 46 + nameLen + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+      if (name.endsWith('/')) continue;
+      const start = from + 30 + v.getUint16(from + 26, true) + v.getUint16(from + 28, true);
+      const raw = b.subarray(start, start + size);
+      const bytes = how === 0 ? raw : how === 8 ? new Uint8Array(await through(raw, new DecompressionStream('deflate-raw'))) : null;
+      if (bytes) out.push({ name, bytes });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- the words beside the picture
+
+  // Everything is painted: to a screen reader, to the browser's own search, its translation
+  // and its voice, a canvas is one picture without a word. So the sheet in view is kept as
+  // words as well - every note an article that lies where the note is painted, its letters
+  // unseen; the buttons as buttons; what the notebook says as a notice. Nothing of it takes
+  // a click from the hand (the paper below does), but what reads the page finds it all, and
+  // may follow a link, tick a box and press a button there.
+  const mirror = (() => {
+    const root = $('mirror');
+    if (!root) return { due() {}, now() {}, state: () => null };
+    const sheet = document.createElement('main'), bar = document.createElement('nav'), says = document.createElement('div');
+    says.setAttribute('role', 'status');
+    says.setAttribute('aria-live', 'polite');
+    root.append(sheet, bar, says);
+    const card = document.createElement('article');
+    const notes = new Map();
+    let timer = 0, first = 0, lastFrame = 0, last = '', buttons = [], labels = '';
+    // (words that are no longer what was put there: somebody has translated the page)
+    const translated = () => /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)
+      || [...notes.values()].some((el) => el.textContent !== el.said);
+    function refresh() {
+      if (!ex) return;
+      const n = ex.mirror(), json = str(ex.out_ptr(), n);
+      // (translated words are shown, over the note they are of: unseen they would help nobody)
+      root.classList.toggle('shown', translated());
+      root.classList.toggle('night', night);
+      if (json === last) return;
+      last = json;
+      const m = JSON.parse(json);
+      root.lang = m.lang;
+      root.dir = m.rtl ? 'rtl' : 'ltr';
+      sheet.setAttribute('aria-label', m.sheet || '');
+      const seen = new Set();
+      let prev = null;
+      for (const note of m.notes) {
+        let el = notes.get(note.id);
+        if (!el) {
+          el = document.createElement('article');
+          el.dataset.id = note.id;
+          notes.set(note.id, el);
+        }
+        if (el.html !== note.html) {
+          el.innerHTML = note.html;
+          el.html = note.html;
+          el.said = el.textContent;
+        }
+        el.style.width = note.w + 'px';
+        el.style.transform = 'matrix(' + note.m.join(',') + ')';
+        if (note.edit) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+        // (in the order they are read in)
+        const at = prev ? prev.nextSibling : sheet.firstChild;
+        if (at !== el) sheet.insertBefore(el, at);
+        prev = el;
+        seen.add(note.id);
+      }
+      for (const [id, el] of notes) if (!seen.has(id)) { el.remove(); notes.delete(id); }
+      // (a card that is gone through: what it asks and, once shown, what it answers)
+      if (m.card) {
+        card.textContent = '';
+        for (const line of m.card.split('\n')) { const q = document.createElement('p'); q.dir = 'auto'; q.textContent = line; card.append(q); }
+        if (!card.parentNode) sheet.append(card);
+      } else card.remove();
+      // the buttons: made anew only when they say something else
+      const said = m.buttons.map((b) => b.label).join('\n');
+      if (said !== labels) {
+        labels = said;
+        bar.textContent = '';
+        buttons = m.buttons.map((b) => {
+          const el = document.createElement('button');
+          el.type = 'button';
+          el.tabIndex = -1;
+          el.textContent = b.label;
+          bar.append(el);
+          return el;
+        });
+      }
+      m.buttons.forEach((b, i) => {
+        const el = buttons[i];
+        el.style.cssText = 'left:' + b.x + 'px;top:' + b.y + 'px;width:' + b.w + 'px;height:' + b.h + 'px';
+        el.setAttribute('aria-pressed', b.on ? 'true' : 'false');
+        el.at = [b.x + b.w / 2, b.y + b.h / 2];
+      });
+      if (says.textContent !== m.toast) says.textContent = m.toast;
+    }
+    function tick() {
+      timer = 0;
+      const t = performance.now();
+      // (while the view is on the move the words wait - but not for ever)
+      if (t - lastFrame < 140 && t - first < 900) { timer = setTimeout(tick, 160); return; }
+      first = 0;
+      refresh();
+    }
+    // What reads the page presses with a click that no hand made.
+    root.addEventListener('click', (e) => {
+      const t = e.target.closest ? e.target : e.target.parentElement;
+      const btn = t.closest('button'), link = t.closest('[data-go]'), box = t.closest('[data-box]'), note = t.closest('article');
+      e.preventDefault();
+      if (btn && btn.at) {
+        ex.pointer(0, 77, btn.at[0], btn.at[1], 0.5, 0, 0, 0, now());
+        ex.pointer(2, 77, btn.at[0], btn.at[1], 0, 0, 0, 0, now());
+      } else if (box && note) ex.mirror_box(+note.dataset.id, +box.dataset.box, now());
+      else if (link && note) ex.mirror_go(...put(link.dataset.go), +note.dataset.id, now());
+      schedule();
+    });
+    return {
+      due() {
+        lastFrame = performance.now();
+        if (!first) first = lastFrame;
+        if (!timer) timer = setTimeout(tick, 160);
+      },
+      now: refresh,
+      state: () => ({ notes: notes.size, buttons: buttons.length, shown: root.classList.contains('shown'), says: says.textContent, sheet: sheet.getAttribute('aria-label') }),
+    };
+  })();
+
+  function schedule() {
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; ex.frame(now()); mirror.due(); });
+  }
+
+  function resize(first) {
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const w = Math.max(window.innerWidth, 50), h = Math.max(window.innerHeight, 50);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.textAlign = 'left';
+    font = null;
+    dir = null;
+    if (first) ex.init(w, h); else ex.resize(w, h);
+  }
+
+  // ---------------------------------------------------------------- the page, in pieces
+
+  const parts = () => [...document.body.querySelectorAll(':scope > script')];
+  const sources = {};
+  for (const el of parts()) {
+    if (el.dataset.src) sources[el.dataset.src] = el.textContent;
+    if (el.dataset.file) keep(el);
+  }
+
+  function exportStore(stamp) {
+    const n = ex.export(...put(stamp));
+    return str(ex.out_ptr(), n);
+  }
+
+  // The whole page as text. Every piece is written back exactly as it was read,
+  // except the notes - and those too, unless something has changed.
+  function serialize(stamp) {
+    const fresh = ex.touched() ? exportStore(stamp) : null;
+    return { html: page(fresh, true), store: fresh };
+  }
+  // The pieces of the page that are written out, with these notes (null: those of
+  // the file); `whole`: with its earlier versions.
+  function pieces(fresh, whole) {
+    // a file that no note shows any more is not written out again
+    const shown = (name) => fresh === null || fresh.includes('](' + name.replace(/ /g, '%20') + ')') || fresh.includes('](' + name + ')') || fresh.includes('](' + encodeURI(name) + ')');
+    return parts().filter((el) => (!el.dataset.file || shown(el.dataset.file)) && (whole || !el.dataset.version));
+  }
+  const piece = (el, text) => {
+    let attrs = '';
+    for (const a of ['type', 'id', 'data-src', 'data-file', 'data-mime', 'data-version', 'data-z']) if (el.hasAttribute(a)) attrs += ' ' + a + '="' + el.getAttribute(a) + '"';
+    return '<script' + attrs + '>' + text + '</scr' + 'ipt>';
+  };
+  const bound = (list) => sources['web/shell.html'].replace('{{parts}}', () => list.join('\n'));
+  function page(fresh, whole) {
+    return bound(pieces(fresh, whole).map((el) => piece(el, el === storeEl && fresh !== null ? fresh : el.textContent)));
+  }
+
+  // ---------------------------------------------------------------- the lock
+
+  // A notebook under lock is saved in cipher: its notes, its earlier versions and
+  // the files it carries are one sealed piece (AES-GCM, under a key made from the
+  // password with PBKDF2). The program and its source stay as they are: they are
+  // no secret. In the open page everything is as in any notebook; only what is
+  // written out - the file, the draft - is sealed.
+  let lock = null;   // the password, the salt it is stirred with, and the key the two make
+  const ROUNDS = 600000;
+  const flat = (bytes) => base64(bytes).replace(/\n/g, '');
+  async function keyFor(pass, salt) {
+    const raw = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: ROUNDS, hash: 'SHA-256' }, raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function seal(bytes) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, lock.key, bytes));
+    const out = new Uint8Array(12 + c.length);
+    out.set(iv);
+    out.set(c, 12);
+    return out;
+  }
+  const unseal = async (bytes, key) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12)));
+  // What is sealed: a list of what follows (how long each piece is), and the pieces.
+  function pack(store, versions, files) {
+    const text = enc.encode(store);
+    const head = enc.encode(JSON.stringify({ store: text.length, versions: versions.map((v) => ({ id: v.id, z: v.z, len: v.bytes.length })), files: files.map((f) => ({ name: f.name, mime: f.mime, len: f.bytes.length })) }));
+    const all = [text, ...versions.map((v) => v.bytes), ...files.map((f) => f.bytes)];
+    const out = new Uint8Array(4 + head.length + all.reduce((n, b) => n + b.length, 0));
+    new DataView(out.buffer).setUint32(0, head.length);
+    out.set(head, 4);
+    let at = 4 + head.length;
+    for (const b of all) { out.set(b, at); at += b.length; }
+    return out;
+  }
+  function unpack(plain) {
+    const n = new DataView(plain.buffer, plain.byteOffset, plain.byteLength).getUint32(0);
+    const head = JSON.parse(dec.decode(plain.subarray(4, 4 + n)));
+    let at = 4 + n;
+    const cut = (len) => plain.subarray(at, at += len);
+    return { store: dec.decode(cut(head.store)), versions: head.versions.map((v) => ({ id: v.id, z: v.z, bytes: cut(v.len) })), files: head.files.map((f) => ({ name: f.name, mime: f.mime, bytes: cut(f.len) })) };
+  }
+  // What stands in place of the notes in a locked file - or null, for notes in the clear.
+  const stubOf = (text) => { try { const j = JSON.parse(text); return j && j.locked ? j : null; } catch (_) { return null; } };
+  async function lockedPage(fresh, whole) {
+    const els = pieces(fresh, whole);
+    const store = fresh !== null ? fresh : storeEl.textContent;
+    const sealed = await seal(pack(store,
+      els.filter((el) => el.dataset.version).map((el) => ({ id: el.dataset.version, z: el.dataset.z || '0', bytes: unbase64(el.textContent) })),
+      els.filter((el) => el.dataset.file).map((el) => ({ name: el.dataset.file, mime: el.dataset.mime || '', bytes: unbase64(el.textContent) }))));
+    // (which state of the notebook this is can be seen without the key: that is no secret)
+    let stamp = '';
+    try { stamp = JSON.parse(store).stamp || ''; } catch (_) { /* notes without a stamp */ }
+    const stub = JSON.stringify({ locked: 1, stamp, salt: flat(lock.salt), rounds: ROUNDS });
+    return bound(els.filter((el) => !el.dataset.version && !el.dataset.file).map((el) => (el === storeEl ? piece(el, stub) + '\n<script type="application/octet-stream" id="vault">' + base64(sealed) + '</scr' + 'ipt>' : piece(el, el.textContent))));
+  }
+  // Ask for a password: once to open something, twice to set one (nothing, twice: no lock).
+  function askPassword(twice, wrong, mayCancel) {
+    // (first the question, then where the answer lies: it lies somewhere new each time)
+    const said = ex.lock_words();
+    const words = str(ex.out_ptr(), said).split('\n');
+    return new Promise((res) => {
+      const box = document.createElement('form');
+      box.id = 'lock';
+      box.style.cssText = 'position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:rgba(11,15,30,.92);font:17px Georgia,serif;color:#f5edda';
+      const field = (hint) => {
+        const i = document.createElement('input');
+        i.type = 'password';
+        i.placeholder = hint;
+        i.setAttribute('aria-label', hint);
+        i.autocomplete = twice ? 'new-password' : 'current-password';
+        i.style.cssText = 'font:inherit;padding:8px 12px;width:16em;max-width:80vw;border:1px solid #f5edda;border-radius:6px;background:#f1e9d6;color:#1d2545;text-align:center';
+        box.append(i);
+        return i;
+      };
+      const a = field(words[0]), b = twice ? field(words[1]) : null;
+      const note = document.createElement('div');
+      note.style.minHeight = '1.4em';
+      note.textContent = wrong ? words[2] : '';
+      const row = document.createElement('div');
+      const button = (label, type) => {
+        const k = document.createElement('button');
+        k.type = type;
+        k.textContent = label;
+        k.style.cssText = 'font:inherit;margin:0 4px;padding:6px 16px;border:1px solid #f5edda;border-radius:6px;background:transparent;color:inherit;cursor:pointer';
+        row.append(k);
+        return k;
+      };
+      button(twice ? words[3] : '→', 'submit');
+      const done = (v) => { box.remove(); res(v); };
+      if (mayCancel) button('×', 'button').addEventListener('click', () => done(null));
+      box.append(note, row);
+      box.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (b && a.value !== b.value) { note.textContent = words[1]; b.value = ''; b.focus(); return; }
+        done(a.value);
+      });
+      // (what is typed here is for here alone)
+      box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape' && mayCancel) done(null); });
+      document.body.append(box);
+      a.focus();
+    });
+  }
+  // Open what was sealed under this salt: with the password in use, if it fits, or
+  // with one that is asked for until it does (or the asking is given up).
+  async function unlockWith(salt, sealed, mayCancel) {
+    const attempt = async (pass) => {
+      const key = await keyFor(pass, salt);
+      try { return { pass, salt, key, plain: await unseal(sealed, key) }; } catch (_) { return null; }
+    };
+    let got = lock ? await attempt(lock.pass) : null;
+    for (let wrong = false; !got; wrong = true) {
+      const pass = await askPassword(false, wrong, mayCancel);
+      if (pass === null) return null;
+      got = await attempt(pass);
+    }
+    return got;
+  }
+  async function setLock() {
+    if (!window.crypto || !crypto.subtle) { ex.lock_state(2, now()); return; }
+    const pass = await askPassword(true, false, true);
+    if (pass === null) return;
+    // (a draft is sealed with what was in use when it was written: it is written
+    // anew, and the files that belong to it are sealed, or laid open, like it)
+    const before = lock;
+    dropDraft();
+    draftRev = -1;
+    if (pass === '') {
+      if (lock) { lock = null; ex.lock_state(0, now()); await resealLoose(before); }
+      return;
+    }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    lock = { pass, salt, key: await keyFor(pass, salt) };
+    ex.lock_state(1, now());
+    await resealLoose(before);
+  }
+  // A locked file, opened: its notes, versions and files are put where an open notebook has them.
+  async function openOwn(stub) {
+    const vault = $('vault');
+    const got = await unlockWith(unbase64(stub.salt), unbase64(vault ? vault.textContent : ''), false);
+    lock = { pass: got.pass, salt: got.salt, key: got.key };
+    const held = unpack(got.plain);
+    storeEl.textContent = held.store;
+    for (const v of held.versions) {
+      const el = document.createElement('script');
+      el.type = 'application/octet-stream';
+      el.dataset.version = v.id;
+      el.dataset.z = v.z;
+      el.textContent = base64(v.bytes);
+      storeEl.before(el, '\n');
+    }
+    for (const f of held.files) {
+      const el = document.createElement('script');
+      el.type = 'application/octet-stream';
+      el.dataset.file = f.name;
+      el.dataset.mime = f.mime;
+      el.textContent = base64(f.bytes);
+      $('wasm').before(el, '\n');
+      keep(el);
+    }
+    if (vault) vault.remove();
+  }
+
+  // ---------------------------------------------------------------- earlier versions
+
+  // Each time the notebook is saved, what the file held until then stays in the
+  // page, packed small: a notebook carries its own past with it.
+  const versions = () => parts().filter((el) => el.dataset.version);
+  // (a stamp begins with the time it was made)
+  const whenOf = (id) => parseInt(String(id).split('-')[0], 36) || 0;
+  // (the name of a state of the notes: its stamp; '0' for notes that never were saved from here)
+  const stampIdOf = (text) => { const m = /"stamp":\s*"([^"]*)"/.exec(text.slice(0, 400)); return m ? m[1] || '0' : text.includes('"dice"') ? '0' : null; };
+  const through = (bytes, s) => new Response(new Blob([bytes]).stream().pipeThrough(s)).arrayBuffer();
+  async function versionText(el) {
+    const bytes = unbase64(el.textContent);
+    return dec.decode(el.dataset.z === '1' ? await through(bytes, new DecompressionStream('deflate-raw')) : bytes);
+  }
+  // (`text`: a state of the notes to keep - what the file holds, if none is given)
+  async function keepVersion(text = storeEl.textContent) {
+    const id = stampIdOf(text);
+    if (id === null || (text !== storeEl.textContent && (id === '0' || id === stampIdOf(storeEl.textContent))) || versions().some((el) => el.dataset.version === id)) return;
+    let z = null;
+    try { z = new Uint8Array(await through(enc.encode(text), new CompressionStream('deflate-raw'))); } catch (_) { /* then it is kept as it is */ }
+    const el = document.createElement('script');
+    el.type = 'application/octet-stream';
+    el.dataset.version = id;
+    el.dataset.z = z ? '1' : '0';
+    el.textContent = base64(z || enc.encode(text));
+    storeEl.before(el, '\n');
+    // not without end: of the older ones, those go first that share a day with a later one
+    const all = versions(), day = (e) => Math.floor(whenOf(e.dataset.version) / 864e5);
+    let total = all.reduce((n, e) => n + e.textContent.length, 0);
+    while (all.length > 24 || (total > 8e6 && all.length > 2)) {
+      let i = all.findIndex((e, k) => k < all.length - 8 && day(e) === day(all[k + 1]));
+      if (i < 0) i = 0;
+      total -= all[i].textContent.length;
+      all[i].remove();
+      all.splice(i, 1);
+    }
+  }
+
+  // Another copy of this notebook, to be taken in note by note. The state both
+  // copies come from - the latest that both have kept - tells what was changed where.
+  const merger = document.createElement('input');
+  merger.type = 'file';
+  merger.accept = '.html,text/html';
+  merger.addEventListener('change', async () => {
+    const file = merger.files[0];
+    merger.value = '';
+    if (file) mergeWith(await file.text());
+  });
+  // What another copy holds: its notes, the names of the states it has kept, and its
+  // files. (A locked copy is opened with the password in use here, or one that is asked for.)
+  async function readCopy(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const theirs = doc.getElementById('store');
+    if (!theirs || !doc.getElementById('wasm')) throw new Error('no notebook');
+    const stub = stubOf(theirs.textContent);
+    if (!stub) {
+      return {
+        store: theirs.textContent,
+        kept: [...doc.querySelectorAll('script[data-version]')].map((el) => el.dataset.version),
+        files: [...doc.querySelectorAll('script[data-file]')].map((el) => ({ name: el.dataset.file, mime: el.dataset.mime || '', text: el.textContent })),
+      };
+    }
+    const vault = doc.getElementById('vault');
+    const got = await unlockWith(unbase64(stub.salt), unbase64(vault ? vault.textContent : ''), true);
+    if (!got) throw new Error('not opened');
+    const held = unpack(got.plain);
+    return { store: held.store, kept: held.versions.map((v) => v.id), files: held.files.map((f) => ({ name: f.name, mime: f.mime, bytes: f.bytes })) };
+  }
+  // (says whether the copy was taken in)
+  async function mergeWith(html) {
+    try {
+      const copy = await readCopy(html);
+      if (!JSON.parse(copy.store).dice) throw new Error('no notes');
+      const there = new Set([...copy.kept, stampIdOf(copy.store)]);
+      const mine = [[stampIdOf(storeEl.textContent), storeEl], ...versions().map((el) => [el.dataset.version, el])];
+      const both = mine.filter(([id]) => id && id !== '0' && there.has(id)).sort((a, b) => whenOf(b[0]) - whenOf(a[0]))[0];
+      const base = !both ? '' : both[1] === storeEl ? storeEl.textContent : await versionText(both[1]);
+      // the files the other copy carries and this one does not
+      for (const f of copy.files) if (!attachments.has(f.name)) putFile(f.name, f.mime, f.bytes, f.text);
+      ex.merge(...put(base + '\n' + copy.store), now());
+      // what the other copy holds is a state both now come from: the next merge goes by it
+      await keepVersion(copy.store);
+      return true;
+    } catch (_) { ex.merge(0, 0, now()); return false; }
+  }
+
+  // A talk on paper (or as a PDF, where the printer is one): every slide is drawn
+  // without the tools and kept as a picture, and the pictures are printed, one a page.
+  // What a note says in HTML, as a picture for the paper: drawn through an SVG,
+  // without its scripts. (null where the browser will not have such a picture read.)
+  async function htmlPicture(html, w, h, k) {
+    try {
+      const doc = new DOMParser().parseFromString('<!doctype html><body>' + html, 'text/html');
+      for (const el of doc.querySelectorAll('script,iframe,object,embed,link,meta,base')) el.remove();
+      const ser = new XMLSerializer();
+      const inner = [...doc.body.childNodes].map((node) => ser.serializeToString(node)).join('');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * k}" height="${h * k}" viewBox="0 0 ${w} ${h}"><foreignObject width="${w}" height="${h}">` +
+        `<div xmlns="http://www.w3.org/1999/xhtml" style="box-sizing:border-box;width:${w}px;height:${h}px;overflow:hidden;padding:12px;font:16px/1.5 Georgia,serif;color:#1d2545;background:#f1e9d6">${inner}</div></foreignObject></svg>`;
+      const im = new Image();
+      await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * k));
+      c.height = Math.max(1, Math.round(h * k));
+      const g = c.getContext('2d');
+      g.drawImage(im, 0, 0, c.width, c.height);
+      g.getImageData(0, 0, 1, 1);
+      return c;
+    } catch (_) { return null; }
+  }
+  // The paper as it is painted, and on it what lies over it in frames of its own:
+  // HTML written in a note as a picture of it, a page from elsewhere as its address.
+  async function pictureOfPaper() {
+    const open = media.filter((m) => m && m.frame && m.frame.style.visibility !== 'hidden');
+    if (!open.length) return canvas;
+    const shot = document.createElement('canvas');
+    shot.width = canvas.width;
+    shot.height = canvas.height;
+    const g = shot.getContext('2d'), k = canvas.width / Math.max(1, canvas.clientWidth);
+    g.drawImage(canvas, 0, 0);
+    for (const m of open) {
+      const r = m.frame.getBoundingClientRect();
+      const pic = m.to && m.to.html !== undefined ? await htmlPicture(m.to.html, m.frame.offsetWidth, m.frame.offsetHeight, k * r.width / Math.max(1, m.frame.offsetWidth)) : null;
+      if (pic) {
+        g.drawImage(pic, r.left * k, r.top * k, r.width * k, r.height * k);
+      } else {
+        g.fillStyle = '#f1e9d6';
+        g.fillRect(r.left * k, r.top * k, r.width * k, r.height * k);
+        g.fillStyle = '#1d2545';
+        g.font = `italic ${13 * k}px Georgia, serif`;
+        g.textBaseline = 'top';
+        g.fillText(m.to && m.to.html !== undefined ? 'HTML' : m.src, (r.left + 10) * k, (r.top + 10) * k, Math.max(10, (r.width - 20) * k));
+      }
+      g.strokeStyle = '#1d2545';
+      g.lineWidth = k;
+      g.strokeRect(r.left * k, r.top * k, r.width * k, r.height * k);
+    }
+    return shot;
+  }
+
+  async function printTalk(n) {
+    const pages = [];
+    // (paper from a printer is light, whatever the paper on the screen)
+    const dark = night;
+    if (dark) setNight(false);
+    for (let i = 0; i < n; i++) {
+      ex.print_page(i, now());
+      ex.frame(now());
+      await new Promise((r) => setTimeout(r, 70));
+      ex.frame(now());
+      const shot = await pictureOfPaper();
+      const blob = await new Promise((r) => { try { shot.toBlob(r, 'image/png'); } catch (_) { r(null); } });
+      if (blob) { pages.push(URL.createObjectURL(blob)); continue; }
+      // (a picture from another site is on the paper: the browser hands out no copy
+      // of such a canvas, but it prints one)
+      const copy = document.createElement('canvas');
+      copy.width = shot.width;
+      copy.height = shot.height;
+      copy.getContext('2d').drawImage(shot, 0, 0);
+      pages.push(copy);
+    }
+    if (dark) setNight(true);
+    ex.print_page(-1, now());
+    const box = document.createElement('div'), style = document.createElement('style');
+    box.id = 'print';
+    // (the page itself is as high as its window and shows nothing beyond: on paper it has to run on)
+    style.textContent = '@page{size:landscape;margin:0}@media screen{#print{display:none}}@media print{html,body{height:auto!important;overflow:visible!important;background:#fff!important}body>:not(#print){display:none!important}#print .page{display:block;width:100vw;height:100vh;object-fit:contain;break-after:page;break-inside:avoid}#print .page:last-child{break-after:auto}}';
+    box.append(style);
+    await Promise.all(pages.map((u) => new Promise((r) => {
+      if (typeof u !== 'string') { u.className = 'page'; box.append(u); r(); return; }
+      const im = new Image();
+      im.className = 'page';
+      im.onload = im.onerror = r;
+      im.src = u;
+      box.append(im);
+    })));
+    document.body.append(box);
+    const done = () => { removeEventListener('afterprint', done); box.remove(); for (const u of pages) if (typeof u === 'string') URL.revokeObjectURL(u); };
+    addEventListener('afterprint', done);
+    window.print();
+  }
+
+  // ---------------------------------------------------------------- saving
+
+  // A browser does not tell a page where its file lies, and lets no page write
+  // to disk unasked. So the notebook saves itself over itself in the ways that
+  // are open to it:
+  //  - served by something that takes PUT (WebDAV and the like), it is sent back
+  //    to the address it came from;
+  //  - where the browser lets a page hold on to a file (Chromium), the first
+  //    save asks which file this is, and from then on - in later sittings too,
+  //    the browser asking once whether it still may - it is written in place;
+  //  - anywhere else, saving hands the file to the browser as a download.
+  // Nothing is written over a file that is not the one that was opened: what
+  // lies there is read first, and if it has changed, the reader is asked.
+  let handle = null, dav = null, etag = null;
+  // ---------------------------------------------------------------- modules and plugins
+  //
+  // A notebook may carry pieces of program of its own: fenced blocks named
+  // `module` and `plugin`, written in JavaScript. A module makes things a note
+  // can call upon - macros, widgets, filters, sorters, sums. A plugin may also
+  // act on the notebook: commands among the buttons, moments it is told of,
+  // ways out of the notebook and into it.
+  //
+  // None of it runs in this page. It runs in a worker inside a frame that is
+  // shut off from everything: no network, no storage, no page to reach into.
+  // What it may do, it asks for by message; and it does not run at all before
+  // the reader has let it - unless they wrote it themselves in this browser, or
+  // it is one of the examples the notebook is planted with.
+
+  // What runs in there: the `kubushka` a block is handed, and the answering of calls.
+  function moduleRoom(post, listen) {
+    let reg = null, provided = new Map(), asks = new Map(), askN = 0, asked = 0;
+    let lang = 'en', today = '', night = false;
+    const fresh = () => ({ macro: new Map(), widget: new Map(), block: new Map(), filter: new Map(), sorter: new Map(), command: [], exporter: [], importer: [], offer: [], on: { open: [], leave: [], save: [] } });
+    const ask = (what, data) => new Promise((res) => { asks.set(++askN, res); post({ t: 'ask', n: askN, what, data }); });
+    const named = (n) => {
+      n = String(n).trim().toLowerCase();
+      if (!/^\p{L}[\p{L}\p{N}_-]*$/u.test(n)) throw new Error('not a name: ' + n);
+      return n;
+    };
+    const line = (s) => String(s).replace(/\s+/g, ' ').trim().slice(0, 60);
+    const api = (block) => {
+      const plugin = block.kind === 'plugin', id = block.id;
+      const only = (what) => { if (!plugin) throw new Error('kubushka.' + what + ': only a plugin can do that'); };
+      const fn = (f) => { if (typeof f !== 'function') throw new Error('a function is wanted'); return f; };
+      const a = {
+        // ---- what a note can call upon
+        macro(n, f) { reg.macro.set(named(n), { fn: fn(f), block: id }); },
+        widget(n, draw, click) { reg.widget.set(named(n), { fn: fn(draw), click: typeof click === 'function' ? click : null, block: id }); },
+        // (a fenced block named so is drawn: `text` is what stands between the fences)
+        block(n, draw, click) {
+          const name = named(n);
+          if (['html', 'css', 'module', 'plugin'].includes(name)) throw new Error('that name is taken: ' + name);
+          reg.block.set(name, { fn: fn(draw), click: typeof click === 'function' ? click : null, block: id });
+        },
+        filter(n, f) { reg.filter.set(named(n), { fn: fn(f), block: id }); },
+        sorter(n, f) { reg.sorter.set(named(n), { fn: fn(f), block: id }); },
+        calc(n, f) {
+          fn(f);
+          reg.macro.set(named(n), { calc: true, block: id, fn: async (args, ctx) => {
+            const things = await a.notes(args, ctx.block);
+            const out = await f(things.map((t) => t.n).filter((v) => typeof v === 'number'), things);
+            return typeof out === 'number' ? a.number(out) : out == null ? '—' : String(out);
+          } });
+        },
+        // ---- what blocks have for one another
+        provide(n, what) { provided.set(String(n), what); reg.offer.push([line(n), id]); },
+        use(n) {
+          n = String(n);
+          return new Proxy({}, { get: (_, key) => {
+            const p = provided.get(n);
+            if (p) return p[key];
+            return (...args) => { const q = provided.get(n); if (!q) throw new Error('nothing provides ' + n); return q[key](...args); };
+          } });
+        },
+        // ---- what there is to know
+        // (`near`: the note from which `sheet:here` and `die:here` are meant)
+        notes(filter, near) { asked++; return ask('notes', { filter: String(filter || ''), near: near | 0 }); },
+        tasks(filter, near) { return a.notes('is:task ' + String(filter || ''), near); },
+        note(id) { return ask('here', id | 0); },
+        today() { return today; },
+        get lang() { return lang; },
+        get night() { return night; },
+        number(v, digits) { try { return new Intl.NumberFormat(lang, { maximumFractionDigits: digits === undefined ? 2 : digits, numberingSystem: 'latn' }).format(v); } catch (_) { return String(v); } },
+        date(day, how) { try { return new Intl.DateTimeFormat(lang, how || { dateStyle: 'medium' }).format(new Date(day + 'T12:00:00')); } catch (_) { return String(day); } },
+        say(text) { post({ t: 'say', text: line(text) }); },
+        // ---- what only a plugin may do
+        command(label, f) { only('command'); reg.command.push({ label: line(label), fn: fn(f), block: id }); },
+        exporter(label, how, f) { only('exporter'); reg.exporter.push({ label: line(label), how: { ext: String((how && how.ext) || 'txt').replace(/[^\w]/g, '').slice(0, 8), mime: String((how && how.mime) || 'text/plain'), filter: String((how && how.filter) || '') }, fn: fn(f), block: id }); },
+        importer(label, how, f) { only('importer'); reg.importer.push({ label: line(label), how: { accept: String((how && how.accept) || '') }, fn: fn(f), block: id }); },
+        on(what, f) { only('on'); if (!reg.on[what]) throw new Error('no such moment: ' + what); reg.on[what].push({ fn: fn(f), block: id }); },
+        change(note, text) { only('change'); return ask('edit', [{ op: 'set', id: note | 0, text: String(text) }]); },
+        add(text, how) { only('add'); return ask('edit', [{ op: 'add', near: ((how && how.near) || 0) | 0, text: String(text) }]); },
+        save(file, text, mime) { only('save'); return ask('save', { file: String(file), text: String(text), mime: String(mime || 'text/plain') }); },
+        async run(label, note) { only('run'); const c = reg.command.find((x) => x.label === line(label)); if (!c) throw new Error('no such command: ' + label); await c.fn(context({ note: note || await ask('here', 0) })); },
+      };
+      return a;
+    };
+    const context = (m) => {
+      const c = { note: m.note || null, block: m.block || 0, today, lang, night, wait: 0, again(seconds) { c.wait = Math.max(1, +seconds || 0); } };
+      return c;
+    };
+    // What a widget draws with: it is written down here, and painted by the page.
+    const pen = () => {
+      const list = [];
+      let w = 120, h = 24;
+      const o = (how) => (how && typeof how === 'object' ? how : {});
+      const g = {
+        size(a, b) { w = Math.min(2000, Math.max(1, +a || w)); h = Math.min(2000, Math.max(1, +b || h)); return g; },
+        rect(x, y, ww, hh, how) { list.push(['r', +x, +y, +ww, +hh, o(how)]); return g; },
+        line(x1, y1, x2, y2, how) { list.push(['l', +x1, +y1, +x2, +y2, o(how)]); return g; },
+        circle(x, y, r, how) { list.push(['c', +x, +y, +r, o(how)]); return g; },
+        arc(x, y, r, from, to, how) { list.push(['a', +x, +y, +r, +from, +to, o(how)]); return g; },
+        path(points, how) { list.push(['p', [].concat(...points).map(Number), o(how)]); return g; },
+        text(s, x, y, how) { list.push(['t', String(s).slice(0, 400), +x, +y, o(how)]); return g; },
+      };
+      return { g, done: () => ({ w, h, list: list.slice(0, 4000) }) };
+    };
+    // (of a task, the words: not the box in front of them)
+    const thing = (t) => ({ kind: t[0], due: t[1], tags: t[2] ? t[2].split(' ') : [], text: t[0] === 'task' || t[0] === 'done' ? t[3].replace(/^\s*[-*+]\s+\[.\]\s*/, '') : t[3] });
+    const calls = {
+      async macro(m) { const c = context(m); const out = await reg.macro.get(m.name).fn(m.args, c); return { text: out == null ? '' : String(out), wait: c.wait }; },
+      async widget(m) { const c = context(m), p = pen(); await (m.fence ? reg.block : reg.widget).get(m.name).fn(m.args, p.g, c); return Object.assign(p.done(), { wait: c.wait }); },
+      async click(m) {
+        const e = (m.fence ? reg.block : reg.widget).get(m.name);
+        if (!e || !e.click) return {};
+        // (whoever is clicked is told which note it stands in)
+        const c = context(m);
+        c.note = m.block ? await ask('here', m.block) : null;
+        const out = await e.click(m.args, { x: m.x, y: m.y, w: m.w, h: m.h }, c);
+        return { args: out == null ? null : String(out) };
+      },
+      async filter(m) { const out = []; for (const [name, arg, t] of m.items) { let ok = false; try { ok = !!(await reg.filter.get(name).fn(thing(t), arg)); } catch (_) { /* then it is not let through */ } out.push(ok); } return out; },
+      async sorter(m) { const out = []; for (const [name, t] of m.items) { let k = ''; try { k = await reg.sorter.get(name).fn(thing(t)); } catch (_) { /* then it comes first */ } out.push(typeof k === 'number' ? k : String(k == null ? '' : k).slice(0, 200)); } return out; },
+      async command(m) { await reg.command[m.i].fn(context(m)); return {}; },
+      async exporter(m) { const e = reg.exporter[m.i]; const things = await ask('notes', { filter: e.how.filter, near: 0 }); return { text: String(await e.fn(things, context(m))) }; },
+      async importer(m) {
+        const out = await reg.importer[m.i].fn(m.text, m.file);
+        const notes = (Array.isArray(out) ? out : [out]).filter((x) => x != null && String(x).trim()).map(String).slice(0, 500);
+        if (notes.length) await ask('edit', notes.map((text) => ({ op: 'add', near: 0, text })));
+        return { n: notes.length };
+      },
+      async on(m) {
+        let note = m.note;
+        for (const h of reg.on[m.moment]) {
+          if (m.only && !m.only.includes(h.block)) continue;
+          const out = await h.fn(note, context(m));
+          // (whoever is told that a note was left may say how it should read)
+          if (m.moment === 'leave' && note && typeof out === 'string' && out !== note.text) { await ask('edit', [{ op: 'set', id: note.id, text: out }]); note = { id: note.id, text: out }; }
+        }
+        return {};
+      },
+    };
+    listen(async (m) => {
+      if (m.t === 'load') {
+        reg = fresh(); provided = new Map(); lang = m.lang; today = m.today; night = m.night;
+        const errors = {};
+        for (const b of m.blocks) {
+          try { new Function('kubushka', '"use strict";' + b.src + '\n')(api(b)); } catch (err) { errors[b.id] = String((err && err.message) || err); }
+        }
+        const of = (map) => [...map].map(([n, e]) => [n, e.block, e.calc ? 1 : 0]);
+        post({ t: 'loaded', gen: m.gen, errors, macro: of(reg.macro), widget: of(reg.widget), block: of(reg.block), filter: of(reg.filter), sorter: of(reg.sorter),
+          command: reg.command.map((c) => [c.label, c.block]), exporter: reg.exporter.map((c) => [c.label, c.block, c.how]), importer: reg.importer.map((c) => [c.label, c.block, c.how]), offer: reg.offer,
+          on: Object.keys(reg.on).map((k) => [k, reg.on[k].map((h) => h.block)]) });
+      } else if (m.t === 'answer') {
+        const r = asks.get(m.n);
+        asks.delete(m.n);
+        if (r) r(m.value);
+      } else if (m.t === 'call') {
+        const before = asked;
+        today = m.today; night = m.night;
+        try { post({ t: 'done', n: m.n, value: await calls[m.what](m), dep: asked !== before }); } catch (err) { post({ t: 'done', n: m.n, error: String((err && err.message) || err) }); }
+      }
+    });
+    post({ t: 'up' });
+  }
+
+  // A hash of a piece of program: what the reader has let run is remembered by it.
+  function sha256(s) {
+    const K = [], H = [], frac = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+    for (let n = 2, c = 0; c < 64; n++) {
+      let prime = true;
+      for (let i = 2; i * i <= n; i++) if (n % i === 0) { prime = false; break; }
+      if (prime) { if (c < 8) H[c] = frac(Math.sqrt(n)); K[c++] = frac(Math.cbrt(n)); }
+    }
+    const b = enc.encode(s), l = b.length, w = new Int32Array(((l + 72) >> 6) << 4);
+    for (let i = 0; i < l; i++) w[i >> 2] |= b[i] << (24 - (i % 4) * 8);
+    w[l >> 2] |= 0x80 << (24 - (l % 4) * 8);
+    w[w.length - 2] = (l / 536870912) | 0;
+    w[w.length - 1] = l << 3;
+    const r = (x, k) => (x >>> k) | (x << (32 - k)), m = new Int32Array(64);
+    for (let o = 0; o < w.length; o += 16) {
+      let [a, bb, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        if (i < 16) m[i] = w[o + i];
+        else { const x = m[i - 15], y = m[i - 2]; m[i] = (m[i - 16] + (r(x, 7) ^ r(x, 18) ^ (x >>> 3)) + m[i - 7] + (r(y, 17) ^ r(y, 19) ^ (y >>> 10))) | 0; }
+        const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + m[i]) | 0;
+        const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+      }
+      [a, bb, c, d, e, f, g, h].forEach((v, i) => { H[i] = (H[i] + v) | 0; });
+    }
+    return H.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+
+  const rooms = (() => {
+    const PATIENCE = 4000;
+    let frame = null, gen = 0, up = false, loaded = false, direct = false;
+    let blocks = [], known = new Map(), running = '', reg = null, errors = {}, waiting = 0, timer = 0;
+    let told = '', opened = new Set(), actions = [], dead = new Set(), again = false, seen = false, held = [];
+    const pending = new Map();
+    let callN = 0;
+    // what the modules have said, kept until the notes or the modules change
+    const macros = new Map(), widgets = new Map(), widgetList = [], tests = new Map(), keys = new Map();
+    let queue = { filter: [], sorter: [] }, flushing = false, wake = 0, careful = false, line = [], alone = 0;
+    const approved = new Set();
+    try { for (const h of JSON.parse(localStorage.getItem('kubushka.code') || '[]')) approved.add(h); } catch (_) { /* a browser that keeps nothing */ }
+    const keep = () => { try { localStorage.setItem('kubushka.code', JSON.stringify([...approved].slice(-400))); } catch (_) { /* then for this sitting */ } };
+    const hashOf = (b) => b.hash || (b.hash = sha256(b.kind + '\n' + b.src.trim()));
+    const todayIs = () => { const d = new Date(), two = (v) => String(v).padStart(2, '0'); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); };
+    const relayout = () => changed(true);
+    const send = (m) => { if (frame && frame.contentWindow) frame.contentWindow.postMessage(m, '*'); };
+
+    function build() {
+      if (frame) frame.remove();
+      for (const [, p] of pending) { clearTimeout(p.timer); p.rej(new Error('started again')); }
+      pending.clear();
+      line = [];
+      alone = 0;
+      queue = { filter: [], sorter: [] };
+      up = loaded = false;
+      gen++;
+      const src = '(' + moduleRoom.toString() + ')(' + (direct
+        ? "function (m) { parent.postMessage(m, '*'); }, function (f) { addEventListener('message', function (e) { if (e.source === parent) f(e.data); }); }"
+        : 'function (m) { self.postMessage(m); }, function (f) { self.onmessage = function (e) { f(e.data); }; }') + ');';
+      const inner = direct ? src : '(function () {' +
+        'var w, alive = false, fail = function () { if (!alive) parent.postMessage({ t: "noworker" }, "*"); };' +
+        'try { w = new Worker(URL.createObjectURL(new Blob([' + JSON.stringify(src) + '], { type: "text/javascript" }))); } catch (e) { fail(); return; }' +
+        'w.onmessage = function (e) { alive = true; parent.postMessage(e.data, "*"); };' +
+        'w.onerror = fail;' +
+        'addEventListener("message", function (e) { if (e.source === parent) w.postMessage(e.data); });' +
+        '})();';
+      frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.tabIndex = -1;
+      frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden;left:-10px;top:-10px';
+      // (nothing may be fetched, and nothing sent: there is no address this frame may speak to)
+      frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\' blob:; worker-src blob:"><script>' +
+        inner.replace(/<\/(script)/gi, '<\\/$1').replace(new RegExp('<!' + '--', 'g'), '<\\!--') + '<\/script>';
+      document.body.appendChild(frame);
+    }
+
+    function call(what, m, act, tag) {
+      return new Promise((res, rej) => {
+        if (!loaded) { rej(new Error('not ready')); return; }
+        const n = ++callN;
+        pending.set(n, { res, rej, act: act || '', what, tag: tag || '', timer: 0, msg: Object.assign({ t: 'call', n, what, today: todayIs(), night }, m) });
+        if (careful) { line.push(n); pump(); } else go(n);
+      });
+    }
+    const go = (n) => { const p = pending.get(n); p.timer = setTimeout(() => late(n), PATIENCE); send(p.msg); };
+    // (one at a time, once something has hung: so that it is known which one it is)
+    const pump = () => {
+      while (!alone && line.length) { const n = line.shift(); if (pending.has(n)) { alone = n; go(n); } }
+    };
+    // Something in there does not come back: the room is torn down and built again. The
+    // first time, it is not known which call it is that hangs - they were all in there
+    // together - and nothing is blamed; from then on they are let in one at a time, and
+    // the one that does not come back is not asked again, until the program is another.
+    function late(n) {
+      const p = pending.get(n);
+      if (!p) return;
+      if (careful) {
+        pending.delete(n);
+        if (p.tag) dead.add(p.tag);
+        p.rej(new Error('took too long'));
+      }
+      careful = again = true;
+      build();
+    }
+    const acting = (...kinds) => [...pending.values()].some((p) => kinds.includes(p.act));
+
+    addEventListener('message', (e) => {
+      if (!frame || e.source !== frame.contentWindow || !e.data || typeof e.data !== 'object') return;
+      const m = e.data;
+      if (m.t === 'noworker') {
+        // (a browser that will not start a worker in there: the frame runs it itself)
+        if (!direct) { direct = true; build(); }
+      } else if (m.t === 'up') {
+        up = true;
+        load();
+      } else if (m.t === 'loaded') {
+        if (m.gen !== gen) return;
+        loaded = true;
+        reg = m;
+        errors = m.errors || {};
+        for (const k of ['macro', 'widget', 'block', 'filter', 'sorter']) m[k + 's'] = new Map(m[k].map((x) => [x[0], x]));
+        forget();
+        tell();
+        const fresh = blocks.filter((b) => b.go && !opened.has(hashOf(b))).map((b) => b.id);
+        for (const b of blocks) if (b.go) opened.add(hashOf(b));
+        if (fresh.length && (m.on.find((x) => x[0] === 'open') || [0, []])[1].some((id) => fresh.includes(id))) call('on', { moment: 'open', only: fresh }, 'moment').catch(() => {});
+      } else if (m.t === 'done') {
+        const p = pending.get(m.n);
+        if (!p) return;
+        pending.delete(m.n);
+        clearTimeout(p.timer);
+        if (alone === m.n) { alone = 0; pump(); }
+        if (m.error !== undefined) { p.rej(new Error(m.error)); return; }
+        const v = Array.isArray(m.value) ? { list: m.value } : m.value && typeof m.value === 'object' ? m.value : {};
+        v.dep = !!m.dep;
+        p.res(v);
+      } else if (m.t === 'say') {
+        say(String(m.text || ''));
+      } else if (m.t === 'ask') {
+        let value = null;
+        try {
+          if (m.what === 'notes') { const n = ex.module_query(...put(String((m.data && m.data.filter) || '')), (m.data && m.data.near) >>> 0); value = JSON.parse(str(ex.out_ptr(), n)); }
+          else if (m.what === 'here') { const n = ex.module_here(m.data >>> 0); value = JSON.parse(str(ex.out_ptr(), n)); }
+          // (notes are changed while something is being done, not while something is being shown)
+          else if (m.what === 'edit' && acting('act', 'moment')) value = ex.module_edit(...put(JSON.stringify(m.data)), now());
+          else if (m.what === 'save' && acting('act')) { download(new Blob([m.data.text], { type: m.data.mime }), String(m.data.file).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 120) || 'kubushka.txt'); value = true; }
+        } catch (_) { /* then there is no answer */ }
+        send({ t: 'answer', n: m.n, value });
+      }
+    });
+
+    const say = (text) => { if (ex && text) ex.say(...put(text.slice(0, 300)), now()); };
+    const forget = () => {
+      macros.clear(); tests.clear(); keys.clear();
+      if (!again) { dead.clear(); careful = false; }
+      again = false;
+      for (const w of widgets.values()) { w.fresh = false; w.dead = false; }
+    };
+
+    function load() {
+      if (!up) return;
+      send({ t: 'load', gen, lang: speech(), today: todayIs(), night, blocks: blocks.filter((b) => b.go).map((b) => ({ id: b.id, kind: b.kind, src: b.src })) });
+    }
+
+    // What the program is told of it all: how many blocks wait, the names lists may use, the buttons.
+    function tell() {
+      actions = [];
+      held = blocks.filter((b) => !b.go);
+      const lines = [[String(waiting)].concat(held.map((b) => b.id + ':' + b.kind)).join(' '), '', ''];
+      if (reg && loaded) {
+        lines[1] = reg.filter.map((x) => x[0]).join(' ');
+        lines[2] = reg.sorter.map((x) => x[0]).join(' ');
+        for (const [kind, list] of [['command', reg.command], ['exporter', reg.exporter], ['importer', reg.importer]]) list.forEach((c, i) => { actions.push({ kind, i, how: c[2] }); lines.push(c[0]); });
+      }
+      const said = lines.join('\n');
+      if (!ex) return;
+      if (said !== told) { told = said; ex.modules(...put(said), now()); }
+      relayout();
+    }
+
+    // The blocks the notebook carries have changed (or are told for the first time).
+    function take(list) {
+      const first = !seen;
+      seen = true;
+      for (const b of list) {
+        const was = known.get(b.id);
+        // written here and now, by the hand at this browser: that needs nobody's leave
+        if (b.typed && !first && was !== b.src) approved.add(hashOf(b));
+        b.go = !!b.own || approved.has(hashOf(b));
+      }
+      known = new Map(list.map((b) => [b.id, b.src]));
+      blocks = list;
+      keep();
+      waiting = blocks.filter((b) => !b.go).length;
+      const now_ = blocks.filter((b) => b.go).map((b) => b.id + ':' + hashOf(b)).join(' ');
+      if (now_ === running) { tell(); return; }
+      running = now_;
+      if (!now_ && !frame) { reg = null; loaded = false; tell(); return; }
+      build();
+    }
+
+    // The words `{{modules}}` come to: every block, what it has made, and how it stands.
+    function listing() {
+      if (!blocks.length) return '—';
+      const out = [];
+      for (const b of blocks) {
+        const made = [];
+        if (reg && loaded && b.go) {
+          for (const k of ['macro', 'widget', 'block', 'filter', 'sorter']) { const names = reg[k].filter((x) => x[1] === b.id).map((x) => (x[2] ? 'calc ' : k + ' ') + x[0]); made.push(...names); }
+          for (const k of ['command', 'exporter', 'importer']) made.push(...reg[k].filter((x) => x[1] === b.id).map((x) => k + ' “' + x[0] + '”'));
+          made.push(...(reg.offer || []).filter((x) => x[1] === b.id).map((x) => 'provide ' + x[0]));
+          for (const [what, ids] of reg.on) if (ids.includes(b.id)) made.push('on ' + what);
+        }
+        const state = !b.go ? '◌' : errors[b.id] ? '⚠ ' + errors[b.id] : '✓';
+        out.push('[[^b' + b.id.split('.')[0] + '|' + b.kind + ']] ' + state + (made.length ? ' ' + made.join(' · ') : ''));
+      }
+      return out.join('\n');
+    }
+
+    const give = (text, out, cap, state) => {
+      let b = enc.encode(text);
+      if (b.length > cap) b = enc.encode(text.slice(0, Math.floor(cap / 4)));
+      mem().set(b, out);
+      return state | (b.length << 2);
+    };
+
+    // A macro or a widget is asked for - again, if what it was made of has changed.
+    function refresh(e, epoch, tag) {
+      if (e.busy || e.dead || !loaded) return;
+      if (dead.has(tag)) {
+        e.fresh = e.dead = true;
+        if (e.widget) { e.failed = true; if (e.media) e.media.state = 2; } else e.text = '⚠ ' + e.name;
+        return;
+      }
+      const stale = !e.fresh || (e.dep && e.epoch !== epoch) || (e.until && Date.now() >= e.until);
+      if (!stale) return;
+      e.busy = true;
+      const asked = epoch;
+      call(e.widget ? 'widget' : 'macro', { name: e.name, args: e.args, block: e.block, fence: !!e.fence }, '', tag).then((v) => {
+        e.busy = false; e.fresh = true; e.dep = v.dep; e.epoch = asked; e.until = v.wait ? Date.now() + v.wait * 1000 : 0;
+        if (v.wait) { clearTimeout(wake); wake = setTimeout(relayout, v.wait * 1000 + 20); }
+        if (e.widget) {
+          const m = e.media, grew = !m || m.w !== v.w || m.h !== v.h || m.state !== 1;
+          e.w = v.w; e.h = v.h; e.list = v.list; e.failed = false;
+          if (m) { m.state = 1; m.w = v.w; m.h = v.h; m.version++; }
+          changed(grew);
+        } else if (e.text !== v.text) { e.text = v.text; relayout(); }
+      }, (err) => {
+        e.busy = false;
+        if (err.message === 'started again' || err.message === 'not ready') return;
+        e.fresh = true; e.dead = true;
+        if (e.widget) { e.failed = true; if (e.media) { e.media.state = 2; e.media.version++; } changed(true); } else { e.text = '⚠ ' + e.name + ': ' + err.message; relayout(); }
+        say('⚠ ' + e.name + ': ' + err.message);
+      });
+    }
+
+    function flush() {
+      flushing = false;
+      if (!loaded) return;
+      for (const what of ['filter', 'sorter']) {
+        const all = queue[what];
+        if (!all.length) continue;
+        queue[what] = [];
+        const store = what === 'filter' ? tests : keys;
+        // (each name by itself: if one does not come back, it is known which)
+        for (const name of new Set(all.map((x) => x.item[0]))) {
+          const q = all.filter((x) => x.item[0] === name);
+          call(what, { items: q.map((x) => x.item) }, '', what + ' ' + name).then((v) => {
+            q.forEach((x, i) => store.set(x.key, v.list[i]));
+            relayout();
+          }, (err) => {
+            // (a filter that does not come back lets nothing through from now on)
+            if (err.message === 'took too long') say('⚠ ' + what + ' ' + name + ': ' + err.message);
+            for (const x of q) store.delete(x.key);
+            if (err.message !== 'started again' && err.message !== 'not ready') relayout();
+          });
+        }
+      }
+    }
+    const later = (what, key, item) => {
+      const store = what === 'filter' ? tests : keys;
+      if (store.size > 60000) store.clear();
+      store.set(key, undefined);
+      queue[what].push({ key, item });
+      if (!flushing) { flushing = true; setTimeout(flush, 0); }
+    };
+    const KINDS = ['note', 'task', 'done', 'card', 'sheet', 'drawing'];
+    const dayOf = (n) => (n === -2147483648 ? null : new Date(n * 86400000).toISOString().slice(0, 10));
+
+    return {
+      code(json) {
+        let list = [];
+        try { list = JSON.parse(json); } catch (_) { /* nothing to run */ }
+        clearTimeout(timer);
+        // (while somebody types, not every letter starts the room again)
+        timer = setTimeout(() => take(list), list.some((b) => b.typed) ? 350 : 0);
+      },
+      module(name, args, block, at, epoch, out, cap) {
+        name = name.toLowerCase();
+        // (a name that begins with a backtick is that of a fenced block: what stands between the fences is its args)
+        const fence = name[0] === '`';
+        if (fence) name = name.slice(1);
+        const w = reg && loaded && (fence ? reg.blocks : reg.widgets).get(name), m = !fence && reg && loaded && reg.macros.get(name);
+        if (!w && !m) return name === 'modules' && !fence ? give(listing(), out, cap, 2) : 0;
+        const key = (fence ? '`' : '') + name + '\0' + args + '\0' + block + '\0' + at;
+        if (w) {
+          let e = widgets.get(key);
+          if (!e) { e = { widget: true, fence, name, args, block, at, n: widgetList.length, fresh: false, media: null, list: null, w: 0, h: 0 }; widgets.set(key, e); widgetList.push(e); }
+          refresh(e, epoch, (fence ? 'block ' : 'widget ') + name);
+          return give('module:' + e.n, out, cap, 3);
+        }
+        let e = macros.get(key);
+        if (!e) macros.set(key, (e = { name, args, block, fresh: false, text: null }));
+        refresh(e, epoch, 'macro ' + name);
+        return e.text === null ? 1 : give(e.text, out, cap, 2);
+      },
+      test(name, arg, kind, due, tags, low) {
+        if (!loaded || dead.has('filter ' + name)) return 0;
+        const key = name + '\0' + arg + '\0' + kind + '\0' + due + '\0' + tags + '\0' + low;
+        const v = tests.get(key);
+        if (v === undefined && !tests.has(key)) later('filter', key, [name, arg, [KINDS[kind], dayOf(due), tags, low]]);
+        return v === undefined ? -1 : v ? 1 : 0;
+      },
+      key(name, kind, due, tags, low) {
+        if (!loaded || dead.has('sorter ' + name)) return '';
+        const key = name + '\0' + kind + '\0' + due + '\0' + tags + '\0' + low;
+        const v = keys.get(key);
+        if (v === undefined && !keys.has(key)) later('sorter', key, [name, [KINDS[kind], dayOf(due), tags, low]]);
+        return v === undefined ? '' : String(v);
+      },
+      // A button of a plugin was clicked; or (all ones) the reader lets what waits run.
+      command(i) {
+        if (i === 0xffffffff) {
+          Promise.resolve().then(() => { for (const b of blocks) approved.add(hashOf(b)); take(blocks); });
+          return;
+        }
+        // (one of those that wait, and that one alone)
+        if (i >= 0x80000000) {
+          const b = held[i - 0x80000000];
+          if (b) Promise.resolve().then(() => { approved.add(hashOf(b)); take(blocks); });
+          return;
+        }
+        const a = actions[i];
+        if (!a || !loaded) return;
+        const failed = (err) => say('⚠ ' + err.message);
+        if (a.kind === 'command') {
+          Promise.resolve().then(() => { const n = ex.module_here(0); return call('command', { i: a.i, note: JSON.parse(str(ex.out_ptr(), n)) }, 'act'); }).catch(failed);
+        } else if (a.kind === 'exporter') {
+          Promise.resolve().then(() => call('exporter', { i: a.i }, 'act')).then((v) => {
+            download(new Blob([v.text], { type: a.how.mime }), savedName().replace(/\.html?$/i, '') + '.' + a.how.ext);
+          }).catch(failed);
+        } else {
+          // (a file is chosen while the click still counts as the reader's own)
+          const pick = document.createElement('input');
+          pick.type = 'file';
+          if (a.how.accept) pick.accept = a.how.accept;
+          pick.addEventListener('change', async () => {
+            const f = pick.files[0];
+            if (!f) return;
+            try { await call('importer', { i: a.i, text: await f.text(), file: f.name }, 'act'); } catch (err) { failed(err); }
+          });
+          rooms.picker = pick;
+          pick.click();
+        }
+      },
+      // Something has happened that a plugin may have asked to be told of.
+      event(what, id) {
+        if (!loaded || !reg || !(reg.on.find((x) => x[0] === what) || [0, []])[1].length) return;
+        Promise.resolve().then(() => {
+          let note = null;
+          if (id) { const n = ex.module_here(id); note = JSON.parse(str(ex.out_ptr(), n)); if (!note) return null; }
+          return call('on', { moment: what, note }, 'moment');
+        }).catch((err) => say('⚠ on ' + what + ': ' + err.message));
+      },
+      media(src) {
+        const e = widgetList[+src.slice(7)];
+        const m = { what: 5, src, to: null, state: e && e.list ? 1 : e && e.failed ? 2 : 0, w: e ? e.w : 0, h: e ? e.h : 0, el: null, frame: null, open: false, placed: false, version: 0, widget: e || null };
+        if (e) e.media = m;
+        return m;
+      },
+      click(m, v) {
+        const e = m.widget;
+        if (!e || !e.list || !loaded) return;
+        const fx = Math.floor(v) / 10000, fy = v - Math.floor(v);
+        Promise.resolve().then(() => call('click', { name: e.name, args: e.args, block: e.block, fence: !!e.fence, x: fx * e.w, y: fy * e.h, w: e.w, h: e.h }, 'act')).then((r) => {
+          if (typeof r.args !== 'string' || r.args === e.args || e.at === 0xffffffff) return;
+          ex.module_edit(...put(JSON.stringify([e.fence ? { op: 'fence', id: e.block, at: e.at, old: e.args, text: r.args } : { op: 'args', id: e.block, at: e.at, name: e.name, old: e.args, text: r.args }])), now());
+        }).catch((err) => say('⚠ ' + e.name + ': ' + err.message));
+      },
+      // What a widget has drawn, set into a rectangle of the sheet, in the ink of the place.
+      draw(m, x, y, w, h, inkc) {
+        const e = m.widget;
+        if (!e || !e.list || !(e.w > 0)) return;
+        const k = w / e.w, base = col(inkc);
+        // (where on the window it was last painted: for scripts and tests)
+        const t = ctx.getTransform(), spot = (px, py) => [(t.a * px + t.c * py + t.e) / dpr, (t.b * px + t.d * py + t.f) / dpr];
+        e.seen = [...spot(x, y), ...spot(x + w, y + h)];
+        const paint = (c, alpha) => {
+          ctx.globalAlpha = Math.min(1, Math.max(0, alpha === undefined ? 1 : +alpha || 0)) * (c === 'faint' ? 0.22 : 1);
+          return c === undefined || c === 'ink' || c === 'faint' || c === true ? base : String(c).slice(0, 64);
+        };
+        const done = (o, filled) => {
+          if (o.fill !== undefined || (filled && o.stroke === undefined)) { ctx.fillStyle = base; ctx.fillStyle = paint(o.fill, o.alpha); ctx.fill(); }
+          if (o.stroke !== undefined) { ctx.strokeStyle = base; ctx.strokeStyle = paint(o.stroke, o.alpha); ctx.lineWidth = Math.min(60, Math.max(0.1, +o.width || 1)); ctx.lineCap = ctx.lineJoin = 'round'; ctx.stroke(); }
+        };
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(k, k);
+        ctx.beginPath();
+        ctx.rect(0, 0, e.w, e.h);
+        ctx.clip();
+        ctx.setLineDash([]);
+        for (const s of e.list) {
+          const o = s[s.length - 1] || {};
+          ctx.beginPath();
+          if (s[0] === 'r') {
+            if (o.round && ctx.roundRect) ctx.roundRect(s[1], s[2], s[3], s[4], Math.max(0, +o.round || 0)); else ctx.rect(s[1], s[2], s[3], s[4]);
+            done(o, true);
+          } else if (s[0] === 'l') {
+            ctx.moveTo(s[1], s[2]); ctx.lineTo(s[3], s[4]);
+            done({ stroke: o.stroke === undefined ? 'ink' : o.stroke, width: o.width, alpha: o.alpha }, false);
+          } else if (s[0] === 'c') {
+            ctx.arc(s[1], s[2], Math.max(0, s[3]), 0, TAU);
+            done(o, true);
+          } else if (s[0] === 'a') {
+            ctx.arc(s[1], s[2], Math.max(0, s[3]), s[4], s[5]);
+            done({ stroke: o.stroke === undefined ? 'ink' : o.stroke, width: o.width, alpha: o.alpha, fill: o.fill }, false);
+          } else if (s[0] === 'p') {
+            const p = s[1];
+            for (let i = 0; i + 1 < p.length; i += 2) if (i) ctx.lineTo(p[i], p[i + 1]); else ctx.moveTo(p[0], p[1]);
+            if (o.close) ctx.closePath();
+            done(o.fill === undefined && o.stroke === undefined ? { stroke: 'ink', width: o.width, alpha: o.alpha } : o, false);
+          } else if (s[0] === 't') {
+            ctx.font = fontOf((o.bold ? 1 : 0) | (o.italic ? 2 : 0) | (o.mono ? 4 : 0), Math.min(400, Math.max(1, +o.size || 12)));
+            ctx.textAlign = o.align === 'center' || o.align === 'right' || o.align === 'left' ? o.align : 'left';
+            ctx.textBaseline = o.base === 'top' || o.base === 'middle' ? o.base : 'alphabetic';
+            ctx.direction = 'ltr';
+            ctx.fillStyle = base;
+            ctx.fillStyle = paint(o.fill, o.alpha);
+            ctx.fillText(s[1], s[2], s[3]);
+          }
+        }
+        ctx.restore();
+      },
+      state: () => ({ loaded, direct, waiting, gen, told, tests: tests.size, blocks: blocks.map((b) => ({ id: b.id, kind: b.kind, go: b.go, error: errors[b.id] || null })), reg: reg && loaded ? { macro: reg.macro.map((x) => x[0]), widget: reg.widget.map((x) => x[0]), block: reg.block.map((x) => x[0]), filter: reg.filter.map((x) => x[0]), sorter: reg.sorter.map((x) => x[0]), command: reg.command.map((x) => x[0]), exporter: reg.exporter.map((x) => x[0]), importer: reg.importer.map((x) => x[0]) } : null, listing: listing() }),
+      forgetLeave() { approved.clear(); keep(); },
+      // (as in a browser that will not start a worker in the frame: for tests)
+      goDirect() { direct = true; build(); },
+      widgets: () => widgetList.filter((e) => e.list && e.seen).map((e) => ({ name: e.name, args: e.args, note: e.block, at: e.seen, fence: !!e.fence })),
+      picker: null,
+    };
+  })();
+
+  const fileName = () => decodeURIComponent(location.pathname.split('/').pop() || '') || 'kubushka.html';
+  const here = location.protocol + '//' + location.host + location.pathname;
+  const newStamp = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  const stopped = () => new DOMException('not allowed', 'AbortError');
+
+  function download(html, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(html instanceof Blob ? html : new Blob([html], { type: 'text/html' }));
+    // (opened from the files of a phone, a page may have an address that ends in no name at all)
+    a.download = name || savedName();
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
+  // The file a notebook was saved to is remembered by the browser, under the
+  // address the notebook was opened from.
+  const shelf = () => new Promise((res) => {
+    try {
+      const r = indexedDB.open('kubushka', 2);
+      r.onupgradeneeded = () => { for (const n of ['files', 'loose']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(null);
+    } catch (_) { res(null); }
+  });
+  async function remembered() {
+    const db = await shelf();
+    if (!db) return null;
+    return new Promise((res) => {
+      try {
+        const q = db.transaction('files').objectStore('files').get(here);
+        q.onsuccess = () => res(q.result || null);
+        q.onerror = () => res(null);
+      } catch (_) { res(null); }
+    });
+  }
+  async function remember(h) {
+    const db = await shelf();
+    try { if (db) db.transaction('files', 'readwrite').objectStore('files').put(h, here); } catch (_) { /* a file that cannot be kept is asked for again */ }
+  }
+
+  // Which state of which notebook a page of HTML is: the stamp its notes carry.
+  function stampIn(html) {
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const store = doc.getElementById('store'), prog = doc.getElementById('wasm');
+      if (!store || !prog) return null;
+      return stampOf(store.textContent, prog.textContent);
+    } catch (_) { return null; }
+  }
+
+  // What the file behind a handle holds now, if it is no longer the notebook that was
+  // opened here - null if it still is. (An empty file is: it was just made to be written to.)
+  async function elsewhere(h) {
+    if ((await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw stopped();
+    const text = await (await h.getFile()).text();
+    return text === '' || stampIn(text) === fileStamp ? null : text;
+  }
+
+  // Can the notebook be sent back to where it came from?
+  async function canPut() {
+    if (dav !== null) return dav;
+    dav = false;
+    if (!/^https?:$/.test(location.protocol)) return false;
+    try {
+      const r = await fetch(here, { method: 'OPTIONS', cache: 'no-store' });
+      dav = r.ok && (r.headers.has('dav') || /\bPUT\b/i.test(r.headers.get('allow') || ''));
+      if (dav) etag = (await fetch(here, { method: 'HEAD', cache: 'no-store' })).headers.get('etag');
+    } catch (_) { dav = false; }
+    return dav;
+  }
+  // true: written; false: not possible here; 'changed': somebody else has written it meanwhile
+  async function sendBack(html) {
+    if (!(await canPut())) return false;
+    const headers = { 'Content-Type': 'text/html; charset=utf-8' };
+    if (etag) headers['If-Match'] = etag;
+    const r = await fetch(here, { method: 'PUT', headers, body: html });
+    if (r.status === 412) return 'changed';
+    if (!r.ok) { dav = false; return false; }
+    etag = r.headers.get('etag');
+    if (!etag) try { etag = (await fetch(here, { method: 'HEAD', cache: 'no-store' })).headers.get('etag'); } catch (_) { etag = null; }
+    return true;
+  }
+
+  async function save() {
+    const stamp = newStamp();
+    // (what the file holds until now becomes an earlier version)
+    if (ex.touched()) await keepVersion();
+    let store = ex.touched() ? exportStore(stamp) : null;
+    let html = lock ? await lockedPage(store, true) : page(store, true);
+    let ok = false, taken = false;
+    // What somebody else has saved there meanwhile - on another computer, in another
+    // window - is taken in note by note, and all of it is what is written.
+    const takeIn = async (other) => {
+      if (!other || stampIn(other) === null || !(await mergeWith(other))) return false;
+      store = exportStore(stamp);
+      html = lock ? await lockedPage(store, true) : page(store, true);
+      taken = true;
+      return true;
+    };
+    try {
+      let sent = await sendBack(html);
+      for (let i = 0; sent === 'changed' && i < 3; i++) {
+        let other = null;
+        try {
+          // (the mark of what lies there is asked for first: if it is saved once more
+          // while it is read, the next writing is refused again, and it is read again)
+          const mark = (await fetch(here, { method: 'HEAD', cache: 'no-store' })).headers.get('etag');
+          const r = await fetch(here, { cache: 'no-store' });
+          if (r.ok) { other = await r.text(); etag = r.headers.get('etag') || mark || etag; }
+        } catch (_) { /* then it is as it was: not written over */ }
+        if (!(await takeIn(other))) break;
+        sent = await sendBack(html);
+      }
+      if (sent === true) {
+        ok = true;
+      } else if (window.showSaveFilePicker) {
+        let changed = sent === 'changed';
+        if (handle && !changed) {
+          try {
+            const other = await elsewhere(handle);
+            if (other !== null && !(await takeIn(other))) changed = true;
+          } catch (err) { if (err && err.name === 'AbortError') throw err; handle = null; }
+        }
+        if (changed) {
+          // not over somebody else's work: say so, and ask where this is to go
+          handle = null;
+          tellSaved(2);
+        }
+        const asked = !handle;
+        if (asked) handle = await window.showSaveFilePicker({ id: 'kubushka', suggestedName: fileName(), types: [{ description: fileKind, accept: { 'text/html': ['.html'] } }] });
+        const w = await handle.createWritable();
+        await w.write(html);
+        await w.close();
+        // (a file of another name is a copy: this notebook is not that file)
+        if (asked && handle.name === fileName()) remember(handle);
+        ok = true;
+      } else {
+        if (sent === 'changed') tellSaved(2);
+        download(html);
+        ok = true;
+      }
+    } catch (err) {
+      if (!err || err.name !== 'AbortError') {
+        handle = null;
+        try { download(html); ok = true; } catch (_) { /* nothing more to try */ }
+      }
+    }
+    if (ok && store !== null) {
+      storeEl.textContent = store;
+      fileStamp = stamp;
+      dropDraft();
+    }
+    if (ok) { loose = false; dropLoose(); }
+    tellSaved(!ok ? 0 : taken ? 3 : 1);
+    if (ok) draftRev = ex.rev();
+  }
+
+  // Where a page cannot write a file in place - on a phone - every save is one more
+  // download. But a phone can hand a file to another app: its file manager, a folder
+  // in the cloud, a letter. That counts as saved, as a download does.
+  // (a plugin may have asked to be told when the notebook has been saved)
+  const tellSaved = (how) => { ex.saved(how); if (how) rooms.event('save', 0); };
+  const savedName = () => (/\.html?$/i.test(fileName()) ? fileName() : 'kubushka.html');
+  const canShare = () => {
+    try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['<!doctype html>'], 'kubushka.html', { type: 'text/html' })] })); } catch (_) { return false; }
+  };
+  async function handOver() {
+    const stamp = newStamp();
+    if (ex.touched()) await keepVersion();
+    const store = ex.touched() ? exportStore(stamp) : null;
+    const html = lock ? await lockedPage(store, true) : page(store, true);
+    let ok = false;
+    try {
+      await navigator.share({ files: [new File([html], savedName(), { type: 'text/html' })], title: savedName().replace(/\.html?$/i, '') });
+      ok = true;
+    } catch (err) {
+      // (the reader thought better of it: nothing is saved. Anything else: the file goes the way a save would send it)
+      if (!err || err.name !== 'AbortError') { try { download(html); ok = true; } catch (_) { /* nothing more to try */ } }
+    }
+    if (ok && store !== null) {
+      storeEl.textContent = store;
+      fileStamp = stamp;
+      dropDraft();
+    }
+    if (ok) { loose = false; dropLoose(); }
+    tellSaved(ok ? 1 : 0);
+    if (ok) draftRev = ex.rev();
+  }
+
+  // ---------------------------------------------------------------- a draft, in case the tab closes
+
+  // Changes are kept in the browser's storage until they are saved to the file.
+  // A draft belongs to one state of one file and is ignored by any other.
+  const draftKey = 'kubushka:' + location.pathname;
+  const hash = (s) => {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i += 7) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return (h >>> 0).toString(36);
+  };
+  // (a notebook that was never saved is known by the program it carries)
+  function stampOf(storeText, wasmText) {
+    let stamp = '';
+    try { stamp = JSON.parse(storeText).stamp || ''; } catch (_) { /* a broken store starts a fresh notebook */ }
+    return stamp || 'new:' + hash(wasmText);
+  }
+  let fileStamp = stampOf(storeEl.textContent, $('wasm').textContent), fileRev = 0, draftRev = 0;
+  try { fileRev = JSON.parse(storeEl.textContent).rev || 0; } catch (_) { /* as above */ }
+
+  // (the draft of a notebook under lock is sealed like its file; one that was locked
+  // but not yet saved is opened with the password it was given)
+  async function readDraft() {
+    try {
+      const d = JSON.parse(localStorage.getItem(draftKey) || 'null');
+      if (!d || d.base !== fileStamp || !(d.rev > fileRev)) return null;
+      if (typeof d.json === 'string') return d;
+      if (typeof d.sealed !== 'string') return null;
+      const got = await unlockWith(unbase64(d.salt), unbase64(d.sealed), true);
+      if (!got) return null;
+      lock = { pass: got.pass, salt: got.salt, key: got.key };
+      d.json = dec.decode(got.plain);
+      return d;
+    } catch (_) { /* no storage, no draft */ }
+    return null;
+  }
+  // The files put in since the last save are part of the draft: they are kept where
+  // the browser keeps large things, each under the address of the page and its name.
+  const looseRange = () => IDBKeyRange.bound(draftKey + '\n', draftKey + '\n\uffff');
+  async function keepLoose(name, mime, bytes) {
+    const db = await shelf();
+    if (!db) return false;
+    const held = lock ? { bytes: await seal(bytes), sealed: true } : { bytes, sealed: false };
+    return new Promise((res) => {
+      try {
+        const tx = db.transaction('loose', 'readwrite');
+        tx.objectStore('loose').put({ base: fileStamp, name, mime, ...held }, draftKey + '\n' + name);
+        tx.oncomplete = () => res(true);
+        tx.onerror = tx.onabort = () => res(false);
+      } catch (_) { res(false); }
+    });
+  }
+  async function dropLoose() {
+    const db = await shelf();
+    try { if (db) db.transaction('loose', 'readwrite').objectStore('loose').delete(looseRange()); } catch (_) { /* nothing to drop */ }
+  }
+  async function looseFiles() {
+    const db = await shelf();
+    if (!db) return [];
+    return new Promise((res) => {
+      try {
+        const q = db.transaction('loose').objectStore('loose').getAll(looseRange());
+        q.onsuccess = () => res(q.result || []);
+        q.onerror = () => res([]);
+      } catch (_) { res([]); }
+    });
+  }
+  // (`before`: the lock they were kept under until now)
+  async function resealLoose(before) {
+    for (const f of await looseFiles()) {
+      try { await keepLoose(f.name, f.mime, f.sealed ? await unseal(f.bytes, before.key) : f.bytes); } catch (_) { /* it stays as it is */ }
+    }
+  }
+  async function takeLoose() {
+    for (const f of await looseFiles()) {
+      if (f.base !== fileStamp || attachments.has(f.name)) continue;
+      try {
+        const bytes = f.sealed ? await unseal(f.bytes, lock.key) : f.bytes;
+        const el = document.createElement('script');
+        el.type = 'application/octet-stream';
+        el.dataset.file = f.name;
+        el.dataset.mime = f.mime || '';
+        el.textContent = base64(bytes);
+        $('wasm').before(el, '\n');
+        keep(el);
+      } catch (_) { /* sealed with a key that is not in use: it stays where it is */ }
+    }
+  }
+  // The draft is the whole notebook, written in one go - a pause that grows with the
+  // notebook. So it is written when the hands rest (or, if they never do, twice a minute).
+  let lastAct = 0, lastDraft = 0;
+  for (const kind of ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel']) addEventListener(kind, () => { lastAct = performance.now(); }, { capture: true, passive: true });
+  function draftWhenIdle() {
+    const t = performance.now();
+    if (t - lastAct > 1200 || t - lastDraft > 30000) writeDraft();
+  }
+  function writeDraft() {
+    if (!ex || ex.rev() === draftRev) return;
+    lastDraft = performance.now();
+    draftRev = ex.rev();
+    const d = { base: fileStamp, rev: draftRev }, json = exportStore(fileStamp);
+    const write = (more) => { try { localStorage.setItem(draftKey, JSON.stringify({ ...d, ...more })); } catch (_) { /* full or forbidden */ } };
+    if (!lock) { write({ json }); return; }
+    const salt = flat(lock.salt);
+    seal(enc.encode(json)).then((b) => write({ sealed: flat(b), salt })).catch(() => {});
+  }
+  function dropDraft() {
+    try { localStorage.removeItem(draftKey); } catch (_) { /* nothing to drop */ }
+  }
+
+  // ---------------------------------------------------------------- start
+
+  const wasm = unbase64($('wasm').textContent);
+  ex = (await WebAssembly.instantiate(wasm, { env })).instance.exports;
+  resize(true);
+  for (const path in sources) ex.add_source(...put(path), ...put(sources[path]));
+  // a notebook under lock is opened with its password - and then is like any other
+  const stub = stubOf(storeEl.textContent);
+  if (stub) {
+    await openOwn(stub);
+    fileStamp = stampOf(storeEl.textContent, $('wasm').textContent);
+    try { fileRev = JSON.parse(storeEl.textContent).rev || 0; } catch (_) { /* as above */ }
+  }
+  const draft = await readDraft();
+  if (draft) await takeLoose(); else dropLoose();
+  ex.load(...put(draft ? draft.json : storeEl.textContent));
+  if (lock) ex.lock_state(3, now());
+  if (draft) ex.unsaved();
+  draftRev = ex.rev();
+  setInterval(draftWhenIdle, 1500);
+  // where this notebook was saved to the last time, and whether it can be sent back
+  remembered().then((h) => { if (h && !handle && h.name === fileName()) handle = h; });
+  canPut();
+  addEventListener('pagehide', writeDraft);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) writeDraft(); });
+
+  // ---------------------------------------------------------------- hands
+
+  const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 4 : 0);
+  const kind = { mouse: 0, touch: 1, pen: 2 };
+  const point = (k, e) => ex.pointer(k, e.pointerId, e.clientX, e.clientY, e.pressure || 0, kind[e.pointerType] || 0, e.button, mods(e), now());
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* a pointer that is already gone */ }
+    point(0, e);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const many = e.buttons && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    if (many.length > 1) for (const c of many) point(1, c); else point(1, e);
+  });
+  canvas.addEventListener('pointerup', (e) => point(2, e));
+  canvas.addEventListener('pointercancel', (e) => point(3, e));
+  canvas.addEventListener('mousedown', (e) => e.preventDefault());
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+    ex.wheel(e.clientX, e.clientY, e.deltaX * unit, e.deltaY * unit, mods(e), now());
+  }, { passive: false });
+  for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, (e) => e.preventDefault());
+
+  // Files and addresses can be dropped onto the paper, and files pasted.
+  addEventListener('dragover', (e) => e.preventDefault());
+  addEventListener('drop', (e) => {
+    e.preventDefault();
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    if (dt.files && dt.files.length) { takeFiles([...dt.files], e.clientX, e.clientY); return; }
+    const link = (dt.getData('text/uri-list') || '').split('\n').find((l) => l && l[0] !== '#');
+    if (link && /^https?:/i.test(link.trim())) ex.attached(...put(link.trim()), e.clientX, e.clientY, 1, now());
+  });
+  addEventListener('paste', (e) => {
+    const files = e.clipboardData ? [...e.clipboardData.files] : [];
+    if (!files.length) return;
+    e.preventDefault();
+    takeFiles(files, -1, -1);
+  });
+  // Files that were put in and could not be kept with the draft live only in this page until it is saved.
+  addEventListener('beforeunload', (e) => { if (loose) { e.preventDefault(); e.returnValue = ''; } });
+
+  // A keyboard on a screen may break the line without ever saying that Enter was pressed.
+  let entered = false;
+  addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') { entered = true; setTimeout(() => { entered = false; }, 0); }
+    let done = ex.key(...put(e.key), mods(e), now());
+    // a keyboard that writes other letters: the keys still lie where they lie
+    if (!done && e.key.length === 1 && e.key.charCodeAt(0) > 127 && /^Key[A-Z]$/.test(e.code)) done = ex.key(...put(e.code[3].toLowerCase()), mods(e), now());
+    if (done) e.preventDefault();
+  });
+  // Letting go of Ctrl lets a die that was being turned or zoomed come to rest.
+  addEventListener('keyup', (e) => ex.key_up(...put(e.key), now()));
+  addEventListener('blur', () => ex.key_up(...put('Control'), now()));
+
+  // The hidden text field does the typing: keyboards, input methods, paste and
+  // dictation all work as they do anywhere. The program is told what the text is.
+  const offsets = () => {
+    const v = quill.value, s = quill.selectionStart, e = quill.selectionEnd;
+    return [enc.encode(v.slice(0, s)).length, enc.encode(v.slice(0, e)).length, quill.selectionDirection === 'backward' ? 1 : 0];
+  };
+  quill.addEventListener('input', () => ex.editor_input(...put(quill.value), ...offsets(), now()));
+  // ... then the line break itself is the news: the program is asked what Enter does here - go on with
+  // a list, take what was typed to find a note - before the field breaks the line on its own.
+  quill.addEventListener('beforeinput', (e) => {
+    if (entered || e.isComposing || (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph')) return;
+    if (ex.key(...put('Enter'), 0, now())) e.preventDefault();
+  });
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement === quill) ex.editor_sel(...offsets(), now());
+  });
+
+  // A keyboard on the screen covers the foot of the window without making the window smaller. The
+  // program is told how much of it: it keeps its buttons, and the line being written, above the keyboard.
+  const vv = window.visualViewport;
+  const covered = () => {
+    const c = Math.abs(vv.scale - 1) < 0.02 ? window.innerHeight - vv.height - vv.offsetTop : 0;
+    ex.cover(c > 80 ? c : 0, now());
+  };
+  if (vv) for (const what of ['resize', 'scroll']) vv.addEventListener(what, covered);
+  ex.hands(fingers ? 1 : 0, now());
+  ex.sharing(canShare() ? 1 : 0, now());
+
+  // Dark paper where the device is set to dark - unless the reader has said otherwise: in
+  // the address (kubushka.html?paper=light), or with the button, which this browser remembers
+  // for as long as it is not what the device says anyway.
+  const scheme = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  const deviceDark = () => !!(scheme && scheme.matches);
+  let paperWish = null;
+  try { paperWish = localStorage.getItem('kubushka.paper'); } catch (_) { /* a browser that keeps nothing */ }
+  const asked = new URLSearchParams(location.search).get('paper');
+  if (asked === 'dark' || asked === 'light') paperWish = asked;
+  if (paperWish !== 'dark' && paperWish !== 'light') paperWish = null;
+  function choosePaper(dark) {
+    paperWish = dark === deviceDark() ? null : dark ? 'dark' : 'light';
+    try { if (paperWish) localStorage.setItem('kubushka.paper', paperWish); else localStorage.removeItem('kubushka.paper'); } catch (_) { /* then for this sitting */ }
+    setNight(dark);
+  }
+  // (a style sheet may ask about the device too: every style is asked about anew either way)
+  if (scheme) scheme.addEventListener('change', () => setNight(paperWish ? night : deviceDark()));
+  if (paperWish ? paperWish === 'dark' : deviceDark()) setNight(true);
+
+  // Esc gives the screen back - and that ends a talk.
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) ex.talk(0, now()); });
+  addEventListener('resize', () => resize(false));
+  if (window.matchMedia) {
+    const watch = () => matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)').addEventListener('change', () => { resize(false); watch(); }, { once: true });
+    watch();
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
+
+  // For scripts, tests and the curious: the program, the page as text, and two questions to ask.
+  window.kubushka = {
+    // (a day as the language spoken writes it - what the program is told when it asks)
+    day: (y, m, d) => { const at = ex.out_ptr(); return str(at, env.h_date(y, m, d, at, 96)); },
+    numbers: () => { const at = ex.out_ptr(); return str(at, env.h_numbers(at, 96)); },
+    ex, serialize, save, sources, media, attachments, takeFiles, mergeWith, versions, htmlPicture, importFiles, zip, unzip, stamp: () => fileStamp,
+    locked: () => !!lock,
+    // (a hand with fingers, and a keyboard on the screen: what a phone would say)
+    hands: (n) => ex.hands(n, now()), cover: (px) => ex.cover(px, now()),
+    // (dark paper or light, as the button would have it)
+    paper: (dark) => choosePaper(!!dark),
+    // (is there another app to hand the notebook to? asked again, for a browser that has learnt to)
+    sharing: () => { const can = canShare(); ex.sharing(can ? 1 : 0, now()); return can; },
+    // (the pieces of program the notebook carries, and how they stand)
+    modules: () => rooms.state(),
+    forgetLeave: () => rooms.forgetLeave(),
+    modulesDirect: () => rooms.goDirect(),
+    // (the sheet as words, brought up to date now; and how that stands)
+    mirror: () => { mirror.now(); return mirror.state(); },
+    widgets: () => rooms.widgets(),
+    styled: () => styleList.length - 1,
+    inks: () => styleList.slice(1).map((st) => st.color),
+    probe: () => { const n = ex.probe(); return JSON.parse(str(ex.out_ptr(), n)); },
+    locate: (name) => { const n = ex.locate(...put(name)); return n ? JSON.parse(str(ex.out_ptr(), n)) : null; },
+    notes: () => exportStore(fileStamp),
+  };
+  schedule();
+})();

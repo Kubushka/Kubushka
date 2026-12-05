@@ -1,0 +1,2011 @@
+//! What the notebook is made of: dice, their six sheets of paper, the text
+//! blocks and ink strokes on them - and the index that knows how they link.
+
+use crate::geom::*;
+use crate::json::{self, J};
+use crate::mark::{self, LinkKind};
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// A number no text has had before - not in this notebook, and not in one that was
+/// loaded or brought back before it. What is worked out from a text (how it is laid
+/// out, what it links to) is kept against it.
+pub fn fresh() -> u32 {
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// What the notes link to and are called, kept from one index to the next: by note,
+/// with the number its text had.
+pub type Scans = HashMap<u32, (u32, Rc<mark::Scan>)>;
+
+pub const NONE: u32 = u32::MAX;
+
+/// A piece of text, written somewhere on a sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    pub id: u32,
+    pub x: f64,
+    pub y: f64,
+    /// Width at which the text wraps, in paper units.
+    pub w: f64,
+    /// Size of the letters (one em), in paper units.
+    pub size: f64,
+    pub text: String,
+    /// The number of its text (see `fresh`); layouts are cached against it.
+    pub rev: u32,
+}
+
+/// A line of ink. Points are whole numbers of `q` paper units away from (ox, oy);
+/// the third number is the pressure of the pen (128 = the nominal width `w`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stroke {
+    pub id: u32,
+    /// The sketch this stroke belongs to, or 0.
+    pub g: u32,
+    pub ox: f64,
+    pub oy: f64,
+    pub q: f64,
+    pub w: f64,
+    pub pts: Vec<[i32; 3]>,
+    /// Its colour: 0 the ink of its sheet, 1 to 5 red, blue, green, orange, violet;
+    /// and 8 more for a marker - broad, and the paper shows through.
+    pub c: u8,
+    /// An arrow that holds on: the notes it leads from and to (0: a line like any
+    /// other). Its points are worked out from where those notes are.
+    pub a: u32,
+    pub b: u32,
+}
+
+impl Stroke {
+    /// A number for the line as it is drawn: the same line, the same number.
+    pub fn key(&self) -> u64 {
+        let mut h = 0xcbf29ce484222325u64;
+        let mut eat = |v: u64| h = (h ^ v).wrapping_mul(0x100000001b3);
+        for v in [self.ox, self.oy, self.q, self.w] {
+            eat((v * 1e6).round() as i64 as u64);
+        }
+        eat(self.c as u64);
+        for p in &self.pts {
+            for v in p {
+                eat(*v as u64);
+            }
+        }
+        h
+    }
+}
+
+/// The line of an arrow from one note to another (each: left, top, width, height):
+/// from edge to edge along the line between their middles, with a head at its end.
+/// Notes that touch have no arrow between them.
+pub fn arrow_points(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64), w: f64) -> Vec<(f64, f64, f64)> {
+    let (ca, cb) = ((a.0 + a.2 / 2.0, a.1 + a.3 / 2.0), (b.0 + b.2 / 2.0, b.1 + b.3 / 2.0));
+    let (dx, dy) = (cb.0 - ca.0, cb.1 - ca.1);
+    let len = dx.hypot(dy);
+    if len < 1e-9 {
+        return Vec::new();
+    }
+    let (ux, uy) = (dx / len, dy / len);
+    let gap = w * 2.5;
+    // how far from the middle of a box its edge is, going this way
+    let reach = |r: (f64, f64, f64, f64)| {
+        let (hw, hh) = (r.2 / 2.0 + gap, r.3 / 2.0 + gap);
+        (if ux.abs() > 1e-12 { hw / ux.abs() } else { f64::INFINITY }).min(if uy.abs() > 1e-12 { hh / uy.abs() } else { f64::INFINITY })
+    };
+    let (ra, rb) = (reach(a), reach(b));
+    let run = len - ra - rb;
+    if run < w * 4.0 {
+        return Vec::new();
+    }
+    let p = (ca.0 + ux * ra, ca.1 + uy * ra);
+    let q = (cb.0 - ux * rb, cb.1 - uy * rb);
+    let head = (w * 5.5).min(run * 0.45);
+    let barb = |side: f64| (q.0 - ux * head + side * uy * head * 0.5, q.1 - uy * head - side * ux * head * 0.5);
+    let (b1, b2) = (barb(1.0), barb(-1.0));
+    vec![(p.0, p.1, 1.0), (q.0, q.1, 1.0), (b1.0, b1.1, 1.0), (q.0, q.1, 1.0), (b2.0, b2.1, 1.0)]
+}
+
+impl Stroke {
+    /// Build a stroke from points (x, y, pressure 0..2) in paper units.
+    pub fn from_points(id: u32, pts: &[(f64, f64, f64)], w: f64) -> Stroke {
+        let (ox, oy) = pts.first().map(|p| (p.0, p.1)).unwrap_or((0.0, 0.0));
+        let q = w / 8.0;
+        let mut out: Vec<[i32; 3]> = Vec::with_capacity(pts.len());
+        for p in pts {
+            let n = [
+                ((p.0 - ox) / q).round() as i32,
+                ((p.1 - oy) / q).round() as i32,
+                (p.2 * 128.0).round().clamp(8.0, 255.0) as i32,
+            ];
+            if out.last().map(|l| l[0] == n[0] && l[1] == n[1]).unwrap_or(false) {
+                continue;
+            }
+            out.push(n);
+        }
+        Stroke { id, g: 0, ox, oy, q, w, pts: out, c: 0, a: 0, b: 0 }
+    }
+    pub fn pt(&self, i: usize) -> (f64, f64) {
+        (self.ox + self.pts[i][0] as f64 * self.q, self.oy + self.pts[i][1] as f64 * self.q)
+    }
+    /// Bounding box (x0, y0, x1, y1) in paper units.
+    pub fn bbox(&self) -> (f64, f64, f64, f64) {
+        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for p in &self.pts {
+            x0 = x0.min(p[0]);
+            y0 = y0.min(p[1]);
+            x1 = x1.max(p[0]);
+            y1 = y1.max(p[1]);
+        }
+        if self.pts.is_empty() {
+            return (self.ox, self.oy, self.ox, self.oy);
+        }
+        let h = self.w * 0.5;
+        (
+            self.ox + x0 as f64 * self.q - h,
+            self.oy + y0 as f64 * self.q - h,
+            self.ox + x1 as f64 * self.q + h,
+            self.oy + y1 as f64 * self.q + h,
+        )
+    }
+    /// Distance from a point to the stroke, in paper units.
+    pub fn dist(&self, x: f64, y: f64) -> f64 {
+        let mut best = f64::INFINITY;
+        if self.pts.len() == 1 {
+            let (px, py) = self.pt(0);
+            return ((px - x).powi(2) + (py - y).powi(2)).sqrt();
+        }
+        for i in 1..self.pts.len() {
+            let (ax, ay) = self.pt(i - 1);
+            let (bx, by) = self.pt(i);
+            best = best.min(dist_seg(x, y, ax, ay, bx, by));
+        }
+        best
+    }
+}
+
+/// What is known of a sheet besides what stands on it: when it was first written on
+/// and when last changed (seconds since 1970; 0: not known), and by whom ("": not said).
+#[derive(Default, Clone, Debug, PartialEq)]
+pub struct Meta {
+    pub created: f64,
+    pub modified: f64,
+    pub creator: String,
+    pub modifier: String,
+}
+
+#[derive(Default, Clone, Debug, PartialEq)]
+pub struct Face {
+    pub blocks: Vec<Block>,
+    pub strokes: Vec<Stroke>,
+    /// The tags given to the sheet itself: words, with blanks between them.
+    pub tags: String,
+    pub meta: Meta,
+}
+
+impl Face {
+    pub fn is_empty(&self) -> bool {
+        self.blocks.is_empty() && self.strokes.is_empty() && self.tags.is_empty()
+    }
+
+    /// A number that is another one whenever something on the sheet may have changed:
+    /// quickly worked out, and now and then another one for nothing.
+    fn glance(&self) -> u64 {
+        let mut h = text_key(&self.tags);
+        let mut eat = |v: u64| h = (h ^ v).wrapping_mul(0x100000001b3);
+        for b in &self.blocks {
+            for v in [b.id as u64, b.rev as u64, b.text.len() as u64, b.x.to_bits(), b.y.to_bits(), b.w.to_bits(), b.size.to_bits()] {
+                eat(v);
+            }
+        }
+        for s in &self.strokes {
+            for v in [s.id as u64, s.g as u64, s.pts.len() as u64, s.ox.to_bits(), s.oy.to_bits(), s.q.to_bits(), s.w.to_bits(), s.c as u64, s.a as u64, s.b as u64] {
+                eat(v);
+            }
+        }
+        h
+    }
+
+    /// A number for what the sheet holds: the same for as long as nothing on it has changed.
+    fn content(&self) -> u64 {
+        let mut h = text_key(&self.tags);
+        let mut eat = |v: u64| h = (h ^ v).wrapping_mul(0x100000001b3);
+        // (a note nothing is written in yet - the paper was only clicked - is no change)
+        for b in self.blocks.iter().filter(|b| !b.text.trim().is_empty()) {
+            for v in [b.id as u64, text_key(&b.text), b.x.to_bits(), b.y.to_bits(), b.w.to_bits(), b.size.to_bits()] {
+                eat(v);
+            }
+        }
+        for s in &self.strokes {
+            // (an arrow that holds on to two notes runs where they lie: its points are not its own)
+            for v in [s.id as u64, s.g as u64, s.c as u64, s.a as u64, s.b as u64, if s.a != 0 { 0 } else { s.key() }] {
+                eat(v);
+            }
+        }
+        h
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Die {
+    /// The die whose pip this die lives in, and which pip.
+    pub parent: Option<(usize, usize)>,
+    /// How the die lies in its pip.
+    pub rot: Quat,
+    pub kids: [u32; SLOTS],
+    pub faces: [Face; 6],
+    /// What is out of sight (see `Store::hide`): sheet by sheet, where it belongs.
+    pub aside: Option<Box<[Face; 6]>>,
+}
+
+impl Die {
+    fn new(parent: Option<(usize, usize)>, rot: Quat) -> Die {
+        Die { parent, rot, kids: [NONE; SLOTS], faces: Default::default(), aside: None }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.faces.iter().all(|f| f.is_empty())
+    }
+    /// Empty, and nothing of it put out of sight either.
+    pub fn bare(&self) -> bool {
+        self.is_empty() && self.aside.is_none()
+    }
+    /// Empty, and nothing known of its sheets either.
+    fn void(&self) -> bool {
+        self.faces.iter().all(|f| f.is_empty() && f.meta == Meta::default())
+    }
+}
+
+/// A named group of strokes: a drawing that can be linked to, transcluded, and link onward.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sketch {
+    pub name: String,
+    pub links: Vec<String>,
+}
+
+/// The camera as it is written to disk (sizes relative to the window).
+#[derive(Clone, Copy, Debug)]
+pub struct CamState {
+    pub base: usize,
+    pub q: Quat,
+    pub k: f64,
+    pub tx: f64,
+    pub ty: f64,
+}
+
+/// The notebook as it was at one moment, for undo (see `Store::snapshot`).
+pub struct Snap {
+    next: u32,
+    /// The six sheets of every die (None: an empty die).
+    dice: Vec<Option<Rc<[Face; 6]>>>,
+    sketches: Rc<BTreeMap<u32, Sketch>>,
+    /// What was out of sight then, die by die - and whether the notebook hid how it works.
+    aside: Rc<Vec<Option<Box<[Face; 6]>>>>,
+    plain: bool,
+}
+
+/// The tag of what belongs to how a notebook works - its program, its explanations:
+/// a note that carries it, or a whole sheet, goes out of sight with them (see `Store::hide`).
+pub const WORKINGS: &str = "workings";
+
+/// A number for a text: the same text, the same number.
+pub fn text_key(text: &str) -> u64 {
+    text.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+}
+
+pub struct Store {
+    pub dice: Vec<Die>,
+    pub sketches: BTreeMap<u32, Sketch>,
+    pub next: u32,
+    /// Counts every change, for caches.
+    pub epoch: u32,
+    /// Counts changes of content, for saving.
+    pub rev: u32,
+    /// The program's own source files, by path. They are part of the page, not of the data.
+    pub sources: Vec<(String, String)>,
+    /// The language this notebook was told to speak ("" = whatever the reader's browser prefers).
+    pub lang: String,
+    /// Cards learnt by heart, by note and question: the day each is next due, the
+    /// days since it was last shown, and how easy it is (in thousandths).
+    pub cards: BTreeMap<String, [i32; 3]>,
+    /// The notes last gone to, the latest first.
+    pub recent: Vec<u32>,
+    /// A copy made for readers: it is looked at, not written in.
+    pub ro: bool,
+    /// How the notebook works - its first notes, its source, what is tagged so - is out of sight.
+    pub plain: bool,
+    /// Told apart from every other notebook that was ever held here.
+    pub born: u32,
+    /// The sheets as they were last looked at (see `stamp`), die by die: two numbers each.
+    seen: Vec<[(u64, u64); 6]>,
+}
+
+impl Default for Store {
+    fn default() -> Self {
+        Store::new()
+    }
+}
+
+impl Store {
+    pub fn new() -> Store {
+        Store {
+            dice: vec![Die::new(None, Quat::I)],
+            sketches: BTreeMap::new(),
+            next: 1,
+            epoch: fresh(),
+            rev: 0,
+            sources: Vec::new(),
+            lang: String::new(),
+            cards: BTreeMap::new(),
+            recent: Vec::new(),
+            ro: false,
+            plain: false,
+            born: fresh(),
+            seen: Vec::new(),
+        }
+    }
+    pub fn id(&mut self) -> u32 {
+        let i = self.next;
+        self.next += 1;
+        i
+    }
+    /// Call after every change of content.
+    pub fn touch(&mut self) {
+        self.epoch = fresh();
+        self.rev += 1;
+    }
+
+    /// Take the sheets as they are now for what was last looked at: whatever has
+    /// changed on them up to here is nobody's change.
+    pub fn settle(&mut self) {
+        self.seen = self.dice.iter().map(|d| std::array::from_fn(|f| (d.faces[f].glance(), d.faces[f].content()))).collect();
+    }
+
+    /// Write on every sheet that has changed since it was last looked at when that was
+    /// and who did it - and on one that had nothing on it, when it was begun and by
+    /// whom. A sheet wiped clean is a new sheet. How many sheets were written on.
+    pub fn stamp(&mut self, now: f64, who: &str) -> usize {
+        let void = Face::default();
+        let void = (void.glance(), void.content());
+        self.seen.resize(self.dice.len(), [void; 6]);
+        // (what is shown of it - to the minute - is another thing now: lists are made anew)
+        let mut shown = false;
+        let mut n = 0;
+        for (di, d) in self.dice.iter_mut().enumerate() {
+            for f in 0..6 {
+                let face = &mut d.faces[f];
+                let g = face.glance();
+                if g == self.seen[di][f].0 {
+                    continue;
+                }
+                let was = std::mem::replace(&mut self.seen[di][f], (g, face.content()));
+                if was.1 == self.seen[di][f].1 {
+                    continue;
+                }
+                n += 1;
+                if face.is_empty() {
+                    // (unless something of it is only out of sight)
+                    if d.aside.as_ref().is_none_or(|a| a[f].is_empty()) {
+                        face.meta = Meta::default();
+                        shown = true;
+                    }
+                    continue;
+                }
+                if was.1 == void.1 && face.meta.created == 0.0 {
+                    face.meta.created = now;
+                    face.meta.creator = who.to_string();
+                    shown = true;
+                }
+                shown |= face.meta.modifier != who || (face.meta.modified / 60.0).floor() != (now / 60.0).floor();
+                face.meta.modified = now;
+                face.meta.modifier = who.to_string();
+            }
+        }
+        if shown {
+            self.epoch = fresh();
+        }
+        n
+    }
+
+    /// Put how the notebook works out of sight: the notes that are its own (`notes`: the
+    /// numbers of their texts) with their ink (`ink`), every note tagged `#workings`, and
+    /// all that lies on a sheet tagged so. They stay in the notebook, each where it
+    /// belongs, and what they hold of program goes on running. How many notes went.
+    pub fn hide(&mut self, notes: &std::collections::HashSet<u64>, ink: &std::collections::HashSet<u64>) -> usize {
+        let mut n = 0;
+        for d in &mut self.dice {
+            for f in 0..6 {
+                let face = &mut d.faces[f];
+                let all = face.tags.split_whitespace().any(|t| t.trim_start_matches('#').eq_ignore_ascii_case(WORKINGS));
+                let (gone, stay): (Vec<Block>, Vec<Block>) = std::mem::take(&mut face.blocks)
+                    .into_iter()
+                    .partition(|b| all || notes.contains(&text_key(&b.text)) || (b.text.contains('#') && crate::query::carries_tag(&b.text, WORKINGS)));
+                face.blocks = stay;
+                // (an arrow that holds on to a note goes with it)
+                let ids: Vec<u32> = gone.iter().map(|b| b.id).collect();
+                let (ink_gone, ink_stay): (Vec<Stroke>, Vec<Stroke>) =
+                    std::mem::take(&mut face.strokes).into_iter().partition(|s| all || if s.a != 0 { ids.contains(&s.a) || ids.contains(&s.b) } else { ink.contains(&s.key()) });
+                face.strokes = ink_stay;
+                if gone.is_empty() && ink_gone.is_empty() {
+                    continue;
+                }
+                n += gone.len();
+                let aside = d.aside.get_or_insert_with(Default::default);
+                aside[f].blocks.extend(gone);
+                aside[f].strokes.extend(ink_gone);
+            }
+        }
+        self.plain = true;
+        self.epoch = fresh();
+        // (what went out of sight was changed by nobody)
+        self.settle();
+        n
+    }
+
+    /// Bring back what was put out of sight, each thing to its sheet.
+    pub fn show(&mut self) -> usize {
+        let mut n = 0;
+        for d in &mut self.dice {
+            if let Some(aside) = d.aside.take() {
+                for (f, a) in aside.into_iter().enumerate() {
+                    n += a.blocks.len();
+                    d.faces[f].blocks.extend(a.blocks);
+                    d.faces[f].strokes.extend(a.strokes);
+                }
+            }
+        }
+        self.plain = false;
+        self.epoch = fresh();
+        self.settle();
+        n
+    }
+
+    /// How many notes are out of sight.
+    pub fn aside_count(&self) -> usize {
+        self.dice.iter().filter_map(|d| d.aside.as_ref()).flat_map(|a| a.iter()).map(|f| f.blocks.len()).sum()
+    }
+
+    /// Every note there is: those on the sheets, and those out of sight.
+    pub fn all_blocks(&self) -> impl Iterator<Item = &Block> {
+        self.dice.iter().flat_map(|d| d.faces.iter().chain(d.aside.iter().flat_map(|a| a.iter()))).flat_map(|f| f.blocks.iter())
+    }
+    /// Do two notebooks hold the same notes, drawings and dice? (However the dice are
+    /// turned; and numbers that went through a file and back may differ by a hair.)
+    pub fn same_notes(&self, o: &Store) -> bool {
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-4;
+        let face = |a: &Face, b: &Face| {
+            a.tags == b.tags
+                && a.blocks.len() == b.blocks.len()
+                && a.strokes.len() == b.strokes.len()
+                && a.blocks.iter().zip(&b.blocks).all(|(x, y)| x.id == y.id && x.text == y.text && near(x.x, y.x) && near(x.y, y.y) && near(x.w, y.w) && near(x.size, y.size))
+                // (an arrow that holds on to two notes runs where they lie: it is the same arrow if they are the same notes)
+                && a.strokes.iter().zip(&b.strokes).all(|(x, y)| x.id == y.id && x.g == y.g && x.a == y.a && x.b == y.b && near(x.w, y.w) && (x.a != 0 || x.pts == y.pts && near(x.ox, y.ox) && near(x.oy, y.oy) && near(x.q, y.q)))
+        };
+        self.dice.len() == o.dice.len()
+            && self.sketches == o.sketches
+            && self.dice.iter().zip(&o.dice).all(|(a, b)| a.parent == b.parent && a.kids == b.kids && a.faces.iter().zip(&b.faces).all(|(x, y)| face(x, y)))
+    }
+    /// Where a die lies, told from the first die of the notebook: how many dice up
+    /// from it, and from there down through which wells.
+    pub fn place(&self, d: usize) -> (usize, Vec<u8>) {
+        let mut chain = vec![0usize];
+        while let Some((p, _)) = self.dice[chain[chain.len() - 1]].parent {
+            chain.push(p);
+        }
+        let (mut down, mut at) = (Vec::new(), d);
+        loop {
+            if let Some(k) = chain.iter().position(|c| *c == at) {
+                down.reverse();
+                return (k, down);
+            }
+            match self.dice[at].parent {
+                Some((p, s)) => {
+                    down.push(s as u8);
+                    at = p;
+                }
+                None => return (chain.len() - 1, Vec::new()),
+            }
+        }
+    }
+    /// The die at a place (see `place`): made, with the dice on the way to it, if it is not there.
+    pub fn die_at(&mut self, place: &(usize, Vec<u8>)) -> usize {
+        let mut d = 0;
+        for _ in 0..place.0 {
+            d = self.ensure_parent(d, Quat::I);
+        }
+        for s in &place.1 {
+            d = self.ensure_child(d, (*s as usize).min(SLOTS - 1));
+        }
+        d
+    }
+
+    /// Hold what another state of this notebook holds - its notes, drawings and
+    /// tags, die by die. (Dice are never taken away, only emptied; and what was
+    /// learnt by heart stays learnt.)
+    pub fn take_on(&mut self, o: &Store) {
+        let mut held = vec![false; self.dice.len()];
+        for d in 0..o.dice.len() {
+            let me = self.die_at(&o.place(d));
+            if held.len() < self.dice.len() {
+                held.resize(self.dice.len(), false);
+            }
+            held[me] = true;
+            if self.dice[me].faces != o.dice[d].faces {
+                self.dice[me].faces = o.dice[d].faces.clone();
+            }
+        }
+        for (d, h) in held.iter().enumerate() {
+            if !h && !self.dice[d].is_empty() {
+                self.dice[d].faces = Default::default();
+            }
+        }
+        self.sketches = o.sketches.clone();
+        self.next = self.next.max(o.next);
+        self.touch();
+    }
+
+    /// The die `d` and all that lies in it, as a notebook of its own.
+    pub fn subtree(&self, d: usize) -> Store {
+        let mut out = Store::new();
+        out.lang = self.lang.clone();
+        out.next = self.next;
+        out.ro = self.ro;
+        let mut todo = vec![(d, 0usize)];
+        while let Some((from, to)) = todo.pop() {
+            out.dice[to].faces = self.dice[from].faces.clone();
+            for s in 0..SLOTS {
+                if let Some(k) = self.kid(from, s) {
+                    let n = out.ensure_child(to, s);
+                    out.dice[n].rot = self.dice[k].rot;
+                    todo.push((k, n));
+                }
+            }
+        }
+        for die in &out.dice {
+            for f in &die.faces {
+                for s in f.strokes.iter().filter(|s| s.g != 0) {
+                    if let Some(k) = self.sketches.get(&s.g) {
+                        out.sketches.insert(s.g, k.clone());
+                    }
+                }
+                for b in &f.blocks {
+                    let key = format!("{}:", b.id);
+                    for (k, v) in self.cards.range(key.clone()..).take_while(|c| c.0.starts_with(&key)) {
+                        out.cards.insert(k.clone(), *v);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Take in what another copy of this notebook holds, note by note. With `base` -
+    /// the state both copies come from - a note changed in one copy only is taken as
+    /// it was changed, and one deleted in one copy only goes; a note changed in both
+    /// is kept twice, the other copy's tagged #conflict. Without a base nothing is
+    /// deleted, and whatever differs is kept twice.
+    /// Says how many notes were added, changed, taken away, and kept twice.
+    pub fn merge(&mut self, base: Option<&Store>, theirs: &Store) -> [usize; 4] {
+        type Place = (usize, Vec<u8>);
+        fn notes(s: &Store) -> BTreeMap<u32, (Place, usize, Block)> {
+            let mut m = BTreeMap::new();
+            for d in 0..s.dice.len() {
+                let p = s.place(d);
+                for (f, face) in s.dice[d].faces.iter().enumerate() {
+                    for b in &face.blocks {
+                        m.insert(b.id, (p.clone(), f, b.clone()));
+                    }
+                }
+            }
+            m
+        }
+        fn lines(s: &Store) -> BTreeMap<u32, (Place, usize, Stroke)> {
+            let mut m = BTreeMap::new();
+            for d in 0..s.dice.len() {
+                let p = s.place(d);
+                for (f, face) in s.dice[d].faces.iter().enumerate() {
+                    for k in &face.strokes {
+                        m.insert(k.id, (p.clone(), f, k.clone()));
+                    }
+                }
+            }
+            m
+        }
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-4 * a.abs().max(b.abs()).max(1e-9);
+        let same = |a: &(Place, usize, Block), b: &(Place, usize, Block)| {
+            a.0 == b.0 && a.1 == b.1 && a.2.text == b.2.text && near(a.2.x, b.2.x) && near(a.2.y, b.2.y) && near(a.2.w, b.2.w) && near(a.2.size, b.2.size)
+        };
+        self.next = self.next.max(theirs.next);
+        let (mine, there, was) = (notes(self), notes(theirs), base.map(notes));
+        let (my_lines, their_lines, old_lines) = (lines(self), lines(theirs), base.map(lines));
+        let mut n = [0usize; 4];
+        // 0: with its own number; 1: with a new one; 2: with a new one, beside mine and tagged
+        let put = |me: &mut Store, at: &(Place, usize, Block), how: u8| {
+            let d = me.die_at(&at.0);
+            let mut b = at.2.clone();
+            b.rev = fresh();
+            if how > 0 {
+                b.id = me.id();
+            }
+            if how == 2 {
+                b.text = format!("{}\n#conflict", b.text.trim_end());
+                b.x += b.size;
+                b.y += b.size;
+            }
+            // (what was taken in before is not taken in again)
+            if how > 0 && me.dice[d].faces[at.1].blocks.iter().any(|x| x.text == b.text) {
+                return 0;
+            }
+            me.dice[d].faces[at.1].blocks.push(b);
+            1
+        };
+        let drop = |me: &mut Store, at: &(Place, usize, Block)| {
+            let d = me.die_at(&at.0);
+            me.dice[d].faces[at.1].blocks.retain(|b| b.id != at.2.id);
+        };
+        for (id, t) in &there {
+            let old = was.as_ref().and_then(|w| w.get(id));
+            match (mine.get(id), old) {
+                // gone here: it stays away, unless the other copy has gone on writing it
+                (None, Some(o)) => {
+                    if !same(t, o) {
+                        n[0] += put(self, t, 0);
+                    }
+                }
+                (None, None) => {
+                    n[0] += put(self, t, if my_lines.contains_key(id) || self.sketches.contains_key(id) { 1 } else { 0 });
+                }
+                (Some(m), _) if same(m, t) => {}
+                (Some(m), Some(o)) => {
+                    if same(t, o) {
+                        // (changed here only)
+                    } else if same(m, o) {
+                        drop(self, m);
+                        n[1] += put(self, t, 0);
+                    } else {
+                        n[3] += put(self, t, 2);
+                    }
+                }
+                // two notes written since the copies parted, that happen to bear one number
+                (Some(_), None) if was.is_some() => {
+                    n[0] += put(self, t, 1);
+                }
+                (Some(_), None) => {
+                    n[3] += put(self, t, 2);
+                }
+            }
+        }
+        if let Some(w) = &was {
+            for (id, m) in &mine {
+                if !there.contains_key(id) && w.get(id).is_some_and(|o| same(m, o)) {
+                    drop(self, m);
+                    n[2] += 1;
+                }
+            }
+        }
+        // drawings: lines are not changed, only drawn and rubbed out
+        let mut groups: BTreeMap<u32, u32> = BTreeMap::new();
+        for (id, t) in &their_lines {
+            if my_lines.contains_key(id) || old_lines.as_ref().is_some_and(|o| o.contains_key(id)) {
+                continue;
+            }
+            let mut k = t.2.clone();
+            if mine.contains_key(id) {
+                k.id = self.id();
+            }
+            if k.g != 0 {
+                // (a drawing of the other copy that bears the number of another drawing here)
+                let known = base.is_some_and(|b| b.sketches.contains_key(&k.g)) || !my_lines.values().any(|l| l.2.g == k.g);
+                if !known {
+                    k.g = match groups.get(&k.g) {
+                        Some(g) => *g,
+                        None => {
+                            let g = self.id();
+                            groups.insert(t.2.g, g);
+                            g
+                        }
+                    };
+                }
+                if let Some(sk) = theirs.sketches.get(&t.2.g) {
+                    let mine = self.sketches.entry(k.g).or_insert_with(|| sk.clone());
+                    if mine.name.is_empty() {
+                        mine.name = sk.name.clone();
+                    }
+                    for l in &sk.links {
+                        if !mine.links.contains(l) {
+                            mine.links.push(l.clone());
+                        }
+                    }
+                }
+            }
+            let d = self.die_at(&t.0);
+            self.dice[d].faces[t.1].strokes.push(k);
+            n[0] += 1;
+        }
+        if let Some(o) = &old_lines {
+            for (id, m) in &my_lines {
+                if !their_lines.contains_key(id) && o.contains_key(id) {
+                    let d = self.die_at(&m.0);
+                    self.dice[d].faces[m.1].strokes.retain(|s| s.id != *id);
+                    n[2] += 1;
+                }
+            }
+        }
+        // the tags of sheets: the other copy's, where this one has not given its own
+        for d in 0..theirs.dice.len() {
+            let p = theirs.place(d);
+            for f in 0..6 {
+                let tags = &theirs.dice[d].faces[f].tags;
+                if tags.is_empty() {
+                    continue;
+                }
+                let before = base.map(|b| (0..b.dice.len()).find(|x| b.place(*x) == p).map(|x| b.dice[x].faces[f].tags.clone()).unwrap_or_default());
+                let me = self.die_at(&p);
+                let own = &mut self.dice[me].faces[f].tags;
+                if own.is_empty() || before.as_ref().is_some_and(|b| b == own) {
+                    *own = tags.clone();
+                }
+            }
+        }
+        // what is known of the sheets: begun when either copy says it was begun first,
+        // and changed when either says it was changed last
+        for d in 0..theirs.dice.len() {
+            let p = theirs.place(d);
+            for f in 0..6 {
+                let t = &theirs.dice[d].faces[f].meta;
+                if *t == Meta::default() {
+                    continue;
+                }
+                let Some(me) = (0..self.dice.len()).find(|x| self.place(*x) == p) else { continue };
+                let face = &mut self.dice[me].faces[f];
+                if face.is_empty() {
+                    continue;
+                }
+                if t.modified > face.meta.modified {
+                    face.meta.modified = t.modified;
+                    face.meta.modifier = t.modifier.clone();
+                }
+                if t.created > 0.0 && (face.meta.created == 0.0 || t.created < face.meta.created) {
+                    face.meta.created = t.created;
+                    face.meta.creator = t.creator.clone();
+                }
+            }
+        }
+        // what was learnt by heart: of each card, the schedule that reaches further
+        for (k, v) in &theirs.cards {
+            let e = self.cards.entry(k.clone()).or_insert(*v);
+            if v[0] > e[0] {
+                *e = *v;
+            }
+        }
+        self.touch();
+        n
+    }
+
+    pub fn kid(&self, d: usize, slot: usize) -> Option<usize> {
+        let k = self.dice[d].kids[slot];
+        (k != NONE).then_some(k as usize)
+    }
+    pub fn ensure_child(&mut self, d: usize, slot: usize) -> usize {
+        if let Some(k) = self.kid(d, slot) {
+            return k;
+        }
+        let k = self.dice.len();
+        self.dice.push(Die::new(Some((d, slot)), default_rot(slot)));
+        self.dice[d].kids[slot] = k as u32;
+        k
+    }
+    /// The die around `d`. If there is none yet, the world grows by one: `d` turns out
+    /// to have been lying in the single pip of a bigger die all along.
+    pub fn ensure_parent(&mut self, d: usize, rot: Quat) -> usize {
+        if let Some((p, _)) = self.dice[d].parent {
+            return p;
+        }
+        let p = self.dice.len();
+        self.dice.push(Die::new(None, Quat::I));
+        self.dice[p].kids[0] = d as u32;
+        self.dice[d].parent = Some((p, 0));
+        self.dice[d].rot = rot;
+        self.epoch = fresh();
+        p
+    }
+    /// The transform from `d`'s own space into its parent's space.
+    pub fn up(&self, d: usize) -> Sim {
+        match self.dice[d].parent {
+            Some((_, slot)) => child_sim(slot, &self.dice[d].rot),
+            None => Sim::I,
+        }
+    }
+    pub fn is_ancestor(&self, a: usize, mut d: usize) -> bool {
+        while let Some((p, _)) = self.dice[d].parent {
+            if p == a {
+                return true;
+            }
+            d = p;
+        }
+        false
+    }
+    fn chain(&self, mut d: usize) -> Vec<usize> {
+        let mut v = vec![d];
+        while let Some((p, _)) = self.dice[d].parent {
+            v.push(p);
+            d = p;
+        }
+        v
+    }
+    fn to_ancestor(&self, mut d: usize, anc: usize) -> Sim {
+        let mut s = Sim::I;
+        while d != anc {
+            s = self.up(d).mul(&s);
+            d = self.dice[d].parent.map(|p| p.0).unwrap_or(anc);
+        }
+        s
+    }
+    /// The transform from the space of die `from` into the space of die `to`.
+    pub fn rel(&self, from: usize, to: usize) -> Sim {
+        if from == to {
+            return Sim::I;
+        }
+        let (a, b) = (self.chain(from), self.chain(to));
+        let lca = a.iter().copied().find(|d| b.contains(d)).unwrap_or(*a.last().unwrap());
+        self.to_ancestor(to, lca).inv().mul(&self.to_ancestor(from, lca))
+    }
+    /// The die and the sheet a note lies on.
+    pub fn find_block(&self, id: u32) -> Option<(usize, usize)> {
+        self.dice.iter().enumerate().find_map(|(d, die)| die.faces.iter().position(|f| f.blocks.iter().any(|b| b.id == id)).map(|f| (d, f)))
+    }
+
+    pub fn block_at(&self, d: usize, f: usize, id: u32) -> Option<usize> {
+        self.dice.get(d)?.faces[f].blocks.iter().position(|b| b.id == id)
+    }
+    pub fn block(&self, d: usize, f: usize, id: u32) -> Option<&Block> {
+        self.dice.get(d)?.faces[f].blocks.iter().find(|b| b.id == id)
+    }
+    pub fn block_mut(&mut self, d: usize, f: usize, id: u32) -> Option<&mut Block> {
+        self.dice.get_mut(d)?.faces[f].blocks.iter_mut().find(|b| b.id == id)
+    }
+    /// Replace the text of a block. Returns false when nothing changed.
+    pub fn set_text(&mut self, d: usize, f: usize, id: u32, text: &str) -> bool {
+        match self.block_mut(d, f, id) {
+            Some(b) if b.text != text => {
+                b.text = text.to_string();
+                b.rev = fresh();
+                self.touch();
+                true
+            }
+            _ => false,
+        }
+    }
+    pub fn add_block(&mut self, d: usize, f: usize, x: f64, y: f64, w: f64, size: f64, text: &str) -> u32 {
+        let id = self.id();
+        self.dice[d].faces[f].blocks.push(Block { id, x, y, w, size, text: text.to_string(), rev: fresh() });
+        self.touch();
+        id
+    }
+    /// Bounding box of a sketch (all strokes of group `g` on a face).
+    pub fn sketch_bbox(&self, d: usize, f: usize, g: u32) -> Option<(f64, f64, f64, f64)> {
+        let mut bb: Option<(f64, f64, f64, f64)> = None;
+        for s in self.dice.get(d)?.faces[f].strokes.iter().filter(|s| s.g == g) {
+            let b = s.bbox();
+            bb = Some(match bb {
+                None => b,
+                Some(a) => (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)),
+            });
+        }
+        bb
+    }
+    pub fn source(&self, name: &str) -> Option<usize> {
+        let path = split_range(name).0.strip_prefix("$:/")?;
+        self.sources.iter().position(|(p, _)| p.eq_ignore_ascii_case(path))
+    }
+
+    // ------------------------------------------------------------ writing
+
+    fn face_json(f: &Face, out: &mut String) {
+        let known = f.meta != Meta::default();
+        if f.is_empty() && !known {
+            out.push('0');
+            return;
+        }
+        out.push('{');
+        if known {
+            // when it was begun and last changed (whole seconds), and by whom
+            out.push_str("\"m\":[");
+            json::num(f.meta.created.floor(), out);
+            out.push(',');
+            json::num(f.meta.modified.floor(), out);
+            out.push(',');
+            json::esc(&f.meta.creator, out);
+            out.push(',');
+            json::esc(&f.meta.modifier, out);
+            out.push_str("],");
+        }
+        if !f.tags.is_empty() {
+            out.push_str("\"t\":");
+            json::esc(&f.tags, out);
+            out.push(',');
+        }
+        out.push_str("\"b\":[");
+        for (i, b) in f.blocks.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('[');
+            json::num(b.id as f64, out);
+            for v in [b.x, b.y, b.w, b.size] {
+                out.push(',');
+                json::num(v, out);
+            }
+            out.push(',');
+            json::esc(&b.text, out);
+            out.push(']');
+        }
+        out.push_str("],\"s\":[");
+        for (i, s) in f.strokes.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('[');
+            json::num(s.id as f64, out);
+            for v in [s.g as f64, s.ox, s.oy, s.q, s.w] {
+                out.push(',');
+                json::num(v, out);
+            }
+            out.push_str(",[");
+            for (k, p) in s.pts.iter().enumerate() {
+                if k > 0 {
+                    out.push(',');
+                }
+                json::num(p[0] as f64, out);
+                out.push(',');
+                json::num(p[1] as f64, out);
+                out.push(',');
+                json::num(p[2] as f64, out);
+            }
+            out.push(']');
+            if s.c != 0 || s.a != 0 {
+                out.push(',');
+                json::num(s.c as f64, out);
+            }
+            if s.a != 0 {
+                out.push(',');
+                json::num(s.a as f64, out);
+                out.push(',');
+                json::num(s.b as f64, out);
+            }
+            out.push(']');
+        }
+        out.push_str("]}");
+    }
+
+    fn face_from(j: &J) -> Face {
+        let m = j.get("m");
+        let meta = Meta { created: m.at(0).num(), modified: m.at(1).num(), creator: m.at(2).str().to_string(), modifier: m.at(3).str().to_string() };
+        let mut f = Face { tags: j.get("t").str().to_string(), meta, ..Face::default() };
+        for b in j.get("b").arr() {
+            f.blocks.push(Block {
+                id: b.at(0).int(),
+                x: b.at(1).num(),
+                y: b.at(2).num(),
+                w: b.at(3).num(),
+                size: b.at(4).num().max(1e-12),
+                text: b.at(5).str().to_string(),
+                rev: fresh(),
+            });
+        }
+        for s in j.get("s").arr() {
+            let flat = s.at(6).arr();
+            let mut pts = Vec::with_capacity(flat.len() / 3);
+            for c in flat.chunks_exact(3) {
+                pts.push([c[0].num() as i32, c[1].num() as i32, c[2].num() as i32]);
+            }
+            f.strokes.push(Stroke {
+                id: s.at(0).int(),
+                g: s.at(1).int(),
+                ox: s.at(2).num(),
+                oy: s.at(3).num(),
+                q: s.at(4).num().max(1e-15),
+                w: s.at(5).num().max(1e-15),
+                pts,
+                c: s.at(7).num() as u8,
+                a: s.at(8).num() as u32,
+                b: s.at(9).num() as u32,
+            });
+        }
+        f
+    }
+
+    fn sketches_json(&self, out: &mut String) {
+        out.push('[');
+        for (i, (g, s)) in self.sketches.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('[');
+            json::num(*g as f64, out);
+            out.push(',');
+            json::esc(&s.name, out);
+            out.push_str(",[");
+            for (k, l) in s.links.iter().enumerate() {
+                if k > 0 {
+                    out.push(',');
+                }
+                json::esc(l, out);
+            }
+            out.push_str("]]");
+        }
+        out.push(']');
+    }
+
+    fn sketches_from(j: &J) -> BTreeMap<u32, Sketch> {
+        let mut m = BTreeMap::new();
+        for s in j.arr() {
+            m.insert(
+                s.at(0).int(),
+                Sketch { name: s.at(1).str().to_string(), links: s.at(2).arr().iter().map(|l| l.str().to_string()).collect() },
+            );
+        }
+        m
+    }
+
+    /// The whole notebook as JSON. Dice that nobody ever wrote on are left out.
+    pub fn to_json(&self, cam: &CamState, stamp: &str) -> String {
+        let n = self.dice.len();
+        let mut keep = vec![false; n];
+        for i in 0..n {
+            let d = &self.dice[i];
+            let turned = d.parent.map(|(_, s)| d.rot.angle_to(&default_rot(s)) > 1e-6).unwrap_or(false);
+            if !d.bare() || i == cam.base || turned {
+                let mut j = i;
+                while !keep[j] {
+                    keep[j] = true;
+                    if let Some((p, _)) = self.dice[j].parent {
+                        j = p;
+                    }
+                }
+            }
+        }
+        let mut map = vec![0usize; n];
+        let mut c = 0;
+        for i in 0..n {
+            map[i] = c;
+            if keep[i] {
+                c += 1;
+            }
+        }
+        let mut o = String::with_capacity(4096);
+        o.push_str("{\"v\":1,\"stamp\":");
+        json::esc(stamp, &mut o);
+        o.push_str(",\"rev\":");
+        json::num(self.rev as f64, &mut o);
+        if !self.lang.is_empty() {
+            o.push_str(",\"lang\":");
+            json::esc(&self.lang, &mut o);
+        }
+        if self.ro {
+            o.push_str(",\"ro\":1");
+        }
+        if self.plain {
+            o.push_str(",\"plain\":1");
+        }
+        if !self.cards.is_empty() {
+            o.push_str(",\"cards\":[");
+            for (i, (k, v)) in self.cards.iter().enumerate() {
+                o.push_str(if i > 0 { ",[" } else { "[" });
+                json::esc(k, &mut o);
+                for x in v {
+                    o.push(',');
+                    json::num(*x as f64, &mut o);
+                }
+                o.push(']');
+            }
+            o.push(']');
+        }
+        if !self.recent.is_empty() {
+            o.push_str(",\"recent\":[");
+            for (i, id) in self.recent.iter().enumerate() {
+                if i > 0 {
+                    o.push(',');
+                }
+                json::num(*id as f64, &mut o);
+            }
+            o.push(']');
+        }
+        o.push_str(",\"next\":");
+        json::num(self.next as f64, &mut o);
+        o.push_str(",\"cam\":{\"base\":");
+        json::num(map[cam.base] as f64, &mut o);
+        o.push_str(",\"q\":[");
+        for (i, v) in [cam.q.w, cam.q.x, cam.q.y, cam.q.z].iter().enumerate() {
+            if i > 0 {
+                o.push(',');
+            }
+            json::num(*v, &mut o);
+        }
+        o.push_str("],\"k\":");
+        json::num(cam.k, &mut o);
+        o.push_str(",\"t\":[");
+        json::num(cam.tx, &mut o);
+        o.push(',');
+        json::num(cam.ty, &mut o);
+        o.push_str("]},\"dice\":[");
+        let mut first = true;
+        for i in 0..n {
+            if !keep[i] {
+                continue;
+            }
+            if !first {
+                o.push(',');
+            }
+            first = false;
+            let d = &self.dice[i];
+            o.push('{');
+            if let Some((p, s)) = d.parent {
+                o.push_str("\"p\":[");
+                json::num(map[p] as f64, &mut o);
+                o.push(',');
+                json::num(s as f64, &mut o);
+                o.push_str("],\"q\":[");
+                for (k, v) in [d.rot.w, d.rot.x, d.rot.y, d.rot.z].iter().enumerate() {
+                    if k > 0 {
+                        o.push(',');
+                    }
+                    json::num(*v, &mut o);
+                }
+                o.push_str("],");
+            }
+            o.push_str("\"f\":[");
+            for (k, f) in d.faces.iter().enumerate() {
+                if k > 0 {
+                    o.push(',');
+                }
+                Store::face_json(f, &mut o);
+            }
+            o.push(']');
+            // (what is out of sight, sheet by sheet)
+            if let Some(aside) = &d.aside {
+                o.push_str(",\"h\":[");
+                for (k, f) in aside.iter().enumerate() {
+                    if k > 0 {
+                        o.push(',');
+                    }
+                    Store::face_json(f, &mut o);
+                }
+                o.push(']');
+            }
+            o.push('}');
+        }
+        o.push_str("],\"sk\":");
+        self.sketches_json(&mut o);
+        o.push('}');
+        o
+    }
+
+    pub fn from_json(j: &J) -> Option<(Store, Option<CamState>)> {
+        let dice = j.get("dice").arr();
+        if dice.is_empty() {
+            return None;
+        }
+        let mut s = Store::new();
+        s.dice.clear();
+        s.ro = j.get("ro").num() != 0.0;
+        s.plain = j.get("plain").num() != 0.0;
+        for d in dice {
+            let p = d.get("p");
+            let parent = if p.is_null() { None } else { Some((p.at(0).int() as usize, (p.at(1).int() as usize).min(SLOTS - 1))) };
+            let q = d.get("q");
+            let rot = if q.is_null() {
+                Quat::I
+            } else {
+                Quat { w: q.at(0).num(), x: q.at(1).num(), y: q.at(2).num(), z: q.at(3).num() }.norm()
+            };
+            let mut die = Die::new(parent, rot);
+            for (k, f) in d.get("f").arr().iter().take(6).enumerate() {
+                die.faces[k] = Store::face_from(f);
+            }
+            let hidden = d.get("h").arr();
+            if !hidden.is_empty() {
+                let mut aside: Box<[Face; 6]> = Default::default();
+                for (k, f) in hidden.iter().take(6).enumerate() {
+                    aside[k] = Store::face_from(f);
+                }
+                die.aside = Some(aside);
+            }
+            s.dice.push(die);
+        }
+        let n = s.dice.len();
+        for i in 0..n {
+            match s.dice[i].parent {
+                Some((p, slot)) if p < n && p != i && s.dice[p].kids[slot] == NONE => s.dice[p].kids[slot] = i as u32,
+                Some(_) => return None,
+                None => {}
+            }
+        }
+        // exactly one die may be without a parent, and there must be no loops
+        if s.dice.iter().filter(|d| d.parent.is_none()).count() != 1 {
+            return None;
+        }
+        for i in 0..n {
+            let (mut d, mut steps) = (i, 0);
+            while let Some((p, _)) = s.dice[d].parent {
+                d = p;
+                steps += 1;
+                if steps > n {
+                    return None;
+                }
+            }
+        }
+        s.sketches = Store::sketches_from(j.get("sk"));
+        s.rev = j.get("rev").int();
+        s.lang = j.get("lang").str().to_string();
+        for c in j.get("cards").arr() {
+            if !c.at(0).str().is_empty() {
+                s.cards.insert(c.at(0).str().to_string(), [c.at(1).num() as i32, c.at(2).num() as i32, c.at(3).num() as i32]);
+            }
+        }
+        s.recent = j.get("recent").arr().iter().map(|x| x.int()).collect();
+        let mut top = j.get("next").int().max(1);
+        for d in &s.dice {
+            for f in d.faces.iter().chain(d.aside.iter().flat_map(|a| a.iter())) {
+                for b in &f.blocks {
+                    top = top.max(b.id + 1);
+                }
+                for st in &f.strokes {
+                    top = top.max(st.id + 1).max(st.g + 1);
+                }
+            }
+        }
+        s.next = top;
+        let c = j.get("cam");
+        let cam = if c.is_null() || c.get("base").int() as usize >= n || c.get("k").num() <= 0.0 {
+            None
+        } else {
+            let q = c.get("q");
+            Some(CamState {
+                base: c.get("base").int() as usize,
+                q: Quat { w: q.at(0).num(), x: q.at(1).num(), y: q.at(2).num(), z: q.at(3).num() }.norm(),
+                k: c.get("k").num(),
+                tx: c.get("t").at(0).num(),
+                ty: c.get("t").at(1).num(),
+            })
+        };
+        Some((s, cam))
+    }
+
+    /// Everything that undo must be able to bring back. What has not changed since
+    /// `prev` was taken is shared with it and not copied: a memory of a large notebook
+    /// costs what was changed, not what there is.
+    pub fn snapshot(&self, prev: Option<&Snap>) -> Snap {
+        let dice = self
+            .dice
+            .iter()
+            .enumerate()
+            .map(|(i, d)| {
+                if d.void() {
+                    return None;
+                }
+                match prev.and_then(|p| p.dice.get(i)).and_then(|x| x.as_ref()) {
+                    Some(old) if **old == d.faces => Some(old.clone()),
+                    _ => Some(Rc::new(d.faces.clone())),
+                }
+            })
+            .collect();
+        let sketches = match prev {
+            Some(p) if *p.sketches == self.sketches => p.sketches.clone(),
+            _ => Rc::new(self.sketches.clone()),
+        };
+        let aside: Vec<Option<Box<[Face; 6]>>> = self.dice.iter().map(|d| d.aside.clone()).collect();
+        let aside = match prev {
+            Some(p) if *p.aside == aside => p.aside.clone(),
+            _ => Rc::new(aside),
+        };
+        Snap { next: self.next, dice, sketches, aside, plain: self.plain }
+    }
+
+    /// (Notes that come back carry the number their text had: what was worked out
+    /// from it then still holds.)
+    pub fn restore(&mut self, snap: &Snap) {
+        for (i, d) in self.dice.iter_mut().enumerate() {
+            match snap.dice.get(i).and_then(|x| x.as_ref()) {
+                Some(f) => {
+                    if **f != d.faces {
+                        d.faces = (**f).clone();
+                    }
+                }
+                None => {
+                    if !d.void() {
+                        d.faces = Default::default();
+                    }
+                }
+            }
+        }
+        if *snap.sketches != self.sketches {
+            self.sketches = (*snap.sketches).clone();
+        }
+        for (i, d) in self.dice.iter_mut().enumerate() {
+            let then = snap.aside.get(i).and_then(|a| a.as_ref());
+            if d.aside.as_ref() != then {
+                d.aside = then.cloned();
+            }
+        }
+        self.plain = snap.plain;
+        self.next = self.next.max(snap.next);
+        self.touch();
+    }
+}
+
+// ---------------------------------------------------------------- the index
+
+/// Something a link can point at.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Target {
+    /// A block; `off` is the byte offset of the heading that was named (0: the whole block).
+    Block { die: usize, face: usize, id: u32, off: u32 },
+    Sketch { die: usize, face: usize, g: u32 },
+    /// One of the program's own source files.
+    Source(usize),
+}
+
+impl Target {
+    /// Do two targets mean the same thing on paper?
+    pub fn same(&self, o: &Target) -> bool {
+        match (self, o) {
+            (Target::Block { id: a, .. }, Target::Block { id: b, .. }) => a == b,
+            (Target::Sketch { g: a, .. }, Target::Sketch { g: b, .. }) => a == b,
+            (Target::Source(a), Target::Source(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// Where a link starts.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Origin {
+    Block { id: u32, s: u32, e: u32 },
+    Sketch { g: u32 },
+}
+
+#[derive(Clone, Debug)]
+pub struct LinkRec {
+    pub die: usize,
+    pub face: usize,
+    pub from: Origin,
+    pub name: String,
+    pub embed: bool,
+    pub to: Option<Target>,
+}
+
+#[derive(Default)]
+pub struct Index {
+    pub epoch: u32,
+    names: HashMap<String, Target>,
+    /// Every name as it was written, for searching.
+    pub titles: Vec<(String, Target)>,
+    pub blocks: HashMap<u32, (usize, usize)>,
+    pub sketches: HashMap<u32, (usize, usize)>,
+    pub links: Vec<LinkRec>,
+}
+
+impl Index {
+    pub fn build(store: &Store) -> Index {
+        Index::build_with(store, &mut Scans::new())
+    }
+
+    /// The index, reading only the notes that changed since `scans` was last filled.
+    pub fn build_with(store: &Store, scans: &mut Scans) -> Index {
+        let mut ix = Index { epoch: store.epoch, ..Default::default() };
+        let mut raw: Vec<(usize, usize, Origin, String, bool)> = Vec::new();
+        for (di, d) in store.dice.iter().enumerate() {
+            for (fi, f) in d.faces.iter().enumerate() {
+                for b in &f.blocks {
+                    ix.blocks.insert(b.id, (di, fi));
+                    let sc = match scans.get(&b.id) {
+                        Some((rev, sc)) if *rev == b.rev => sc.clone(),
+                        _ => {
+                            let sc = Rc::new(mark::scan(&b.text));
+                            scans.insert(b.id, (b.rev, sc.clone()));
+                            sc
+                        }
+                    };
+                    for (_, title, off) in &sc.heads {
+                        if title.is_empty() {
+                            continue;
+                        }
+                        let t = Target::Block { die: di, face: fi, id: b.id, off: *off };
+                        let key = title.to_lowercase();
+                        if !ix.names.contains_key(&key) {
+                            ix.names.insert(key, t);
+                            ix.titles.push((title.clone(), t));
+                        }
+                    }
+                    for l in &sc.links {
+                        if l.kind != LinkKind::Url {
+                            raw.push((di, fi, Origin::Block { id: b.id, s: l.s, e: l.e }, l.name.clone(), l.kind == LinkKind::Embed));
+                        }
+                    }
+                }
+                for s in &f.strokes {
+                    if s.g != 0 && store.sketches.contains_key(&s.g) {
+                        ix.sketches.entry(s.g).or_insert((di, fi));
+                    }
+                }
+            }
+        }
+        for (g, sk) in &store.sketches {
+            let Some(&(di, fi)) = ix.sketches.get(g) else { continue };
+            let t = Target::Sketch { die: di, face: fi, g: *g };
+            if !sk.name.trim().is_empty() {
+                let key = sk.name.trim().to_lowercase();
+                if !ix.names.contains_key(&key) {
+                    ix.names.insert(key, t);
+                    ix.titles.push((sk.name.trim().to_string(), t));
+                }
+            }
+            for l in &sk.links {
+                raw.push((di, fi, Origin::Sketch { g: *g }, l.clone(), false));
+            }
+        }
+        for (i, (path, _)) in store.sources.iter().enumerate() {
+            ix.names.insert(format!("$:/{}", path.to_lowercase()), Target::Source(i));
+            ix.titles.push((format!("$:/{path}"), Target::Source(i)));
+        }
+        ix.titles.sort_by_cached_key(|t| t.0.to_lowercase());
+        // (notes that are gone need not be remembered)
+        if scans.len() > ix.blocks.len() * 2 + 256 {
+            scans.retain(|id, _| ix.blocks.contains_key(id));
+        }
+        for (die, face, from, name, embed) in raw {
+            let to = ix.resolve(&name);
+            ix.links.push(LinkRec { die, face, from, name, embed, to });
+        }
+        ix
+    }
+
+    pub fn resolve(&self, name: &str) -> Option<Target> {
+        let name = name.trim();
+        if let Some(r) = name.strip_prefix('^') {
+            // (`^b12.340`: the line of block 12 that begins at byte 340)
+            let (n, off): (u32, u32) = match r.get(1..)?.split_once('.') {
+                Some((n, off)) => (n.parse().ok()?, off.parse().ok()?),
+                None => (r.get(1..)?.parse().ok()?, 0),
+            };
+            return match r.as_bytes().first()? {
+                b'b' => self.blocks.get(&n).map(|&(die, face)| Target::Block { die, face, id: n, off }),
+                b's' => self.sketches.get(&n).map(|&(die, face)| Target::Sketch { die, face, g: n }),
+                _ => None,
+            };
+        }
+        let name = if name.starts_with("$:/") { split_range(name).0 } else { name };
+        self.names.get(&name.to_lowercase()).copied()
+    }
+
+    /// All links that arrive at `t`.
+    pub fn backlinks(&self, t: &Target) -> Vec<usize> {
+        (0..self.links.len()).filter(|&i| self.links[i].to.map(|x| x.same(t)).unwrap_or(false)).collect()
+    }
+}
+
+/// Split "$:/path:10-20" into the path and the range of lines (counted from 1).
+pub fn split_range(name: &str) -> (&str, Option<(usize, usize)>) {
+    if let Some((head, tail)) = name.rsplit_once(':') {
+        if let Some((a, b)) = tail.split_once('-') {
+            if let (Ok(a), Ok(b)) = (a.parse::<usize>(), b.parse::<usize>()) {
+                return (head, Some((a, b)));
+            }
+        }
+    }
+    (name, None)
+}
+
+/// Lines `a..=b` of a text, counted from 1.
+pub fn lines_of(text: &str, range: Option<(usize, usize)>) -> String {
+    match range {
+        None => text.trim_end_matches('\n').to_string(),
+        Some((a, b)) => text.lines().skip(a.saturating_sub(1)).take((b + 1).saturating_sub(a.max(1))).collect::<Vec<_>>().join("\n"),
+    }
+}
+
+/// The part of a text that a heading at byte `off` governs.
+pub fn section(text: &str, off: u32) -> &str {
+    let off = off as usize;
+    if off == 0 || off >= text.len() || !text.is_char_boundary(off) {
+        return text;
+    }
+    let rest = &text[off..];
+    let level = rest.bytes().take_while(|&c| c == b'#').count();
+    let mut end = rest.len();
+    let mut at = 0;
+    let mut fence = false;
+    for (i, line) in rest.split('\n').enumerate() {
+        if line.trim_start().starts_with("```") {
+            fence = !fence;
+        }
+        if i > 0 && !fence {
+            let n = line.bytes().take_while(|&c| c == b'#').count();
+            if n >= 1 && n <= level && line.as_bytes().get(n) == Some(&b' ') {
+                end = at;
+                break;
+            }
+        }
+        at += line.len() + 1;
+    }
+    rest[..end.min(rest.len())].trim_end()
+}
+
+/// A line drawn by hand, made what it was meant to be: a straight line, a rectangle,
+/// an ellipse or circle, or a figure of a few straight sides. A line that is none
+/// of these comes back as it was. (Points are x, y and the pressure of the pen.)
+pub fn straighten(pts: &[(f64, f64, f64)]) -> Vec<(f64, f64, f64)> {
+    let n = pts.len();
+    if n < 3 {
+        return pts.to_vec();
+    }
+    let d = |a: (f64, f64, f64), b: (f64, f64, f64)| (a.0 - b.0).hypot(a.1 - b.1);
+    let len: f64 = pts.windows(2).map(|w| d(w[0], w[1])).sum();
+    let (first, last) = (pts[0], pts[n - 1]);
+    let (x0, y0, x1, y1) = pts.iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, p| (b.0.min(p.0), b.1.min(p.1), b.2.max(p.0), b.3.max(p.1)));
+    let diag = (x1 - x0).hypot(y1 - y0);
+    if diag < 1e-12 || len < 1e-12 {
+        return pts.to_vec();
+    }
+    let off = |p: (f64, f64, f64), a: (f64, f64, f64), b: (f64, f64, f64)| dist_seg(p.0, p.1, a.0, a.1, b.0, b.1);
+    // a straight line: nowhere far from the way between its ends
+    let chord = d(first, last);
+    if chord > 0.8 * len && pts.iter().all(|p| off(*p, first, last) < 0.07 * chord) {
+        return vec![(first.0, first.1, 1.0), (last.0, last.1, 1.0)];
+    }
+    let closed = chord < 0.22 * diag.max(len / 4.0);
+    if closed {
+        let (cx, cy, rx, ry) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (x1 - x0) / 2.0, (y1 - y0) / 2.0);
+        if rx > 1e-12 && ry > 1e-12 {
+            // how far it is from the ellipse in its frame, and from the frame itself
+            let round: f64 = pts.iter().map(|p| ((((p.0 - cx) / rx).powi(2) + ((p.1 - cy) / ry).powi(2)).sqrt() - 1.0).abs()).sum::<f64>() / n as f64;
+            let square: f64 = pts.iter().map(|p| (p.0 - x0).min(x1 - p.0).min(p.1 - y0).min(y1 - p.1).max(0.0)).sum::<f64>() / n as f64 / rx.min(ry);
+            if round < 0.12 && round <= square {
+                let (rx, ry) = if (rx - ry).abs() < 0.16 * rx.max(ry) { ((rx + ry) / 2.0, (rx + ry) / 2.0) } else { (rx, ry) };
+                return (0..=56).map(|i| i as f64 / 56.0 * std::f64::consts::TAU).map(|a| (cx + rx * a.cos(), cy + ry * a.sin(), 1.0)).collect();
+            }
+            if square < 0.13 {
+                return vec![(x0, y0, 1.0), (x1, y0, 1.0), (x1, y1, 1.0), (x0, y1, 1.0), (x0, y0, 1.0)];
+            }
+        }
+    }
+    // a figure of a few straight sides: its corners are the points farthest from the straight way
+    fn corners(p: &[(f64, f64, f64)], eps: f64, out: &mut Vec<(f64, f64, f64)>) {
+        let (a, b) = (p[0], p[p.len() - 1]);
+        let far = (1..p.len() - 1).map(|i| (i, dist_seg(p[i].0, p[i].1, a.0, a.1, b.0, b.1))).fold((0, 0.0), |m, x| if x.1 > m.1 { x } else { m });
+        if p.len() > 2 && far.1 > eps {
+            corners(&p[..=far.0], eps, out);
+            corners(&p[far.0..], eps, out);
+        } else {
+            out.push((b.0, b.1, 1.0));
+        }
+    }
+    let mut out = vec![(first.0, first.1, 1.0)];
+    if closed {
+        // (begin at the point farthest from where the pen set down: a closed line has no ends)
+        let far = (0..n).fold(0, |m, i| if d(pts[i], first) > d(pts[m], first) { i } else { m });
+        corners(&pts[..=far], 0.06 * diag, &mut out);
+        corners(&pts[far..], 0.06 * diag, &mut out);
+        let begun = out[0];
+        if let Some(l) = out.last_mut() {
+            *l = begun;
+        }
+    } else {
+        corners(pts, 0.06 * diag, &mut out);
+    }
+    let sides = out.len() - 1;
+    let true_to_it = pts.iter().all(|p| out.windows(2).any(|w| off(*p, w[0], w[1]) < 0.09 * diag));
+    if (2..=8).contains(&sides) && true_to_it {
+        out
+    } else {
+        pts.to_vec()
+    }
+}
+
+/// The first line of a text without its markup: what a reference to the block shows.
+pub fn first_line(text: &str, max: usize) -> String {
+    let line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    let cls = mark::classify(line, false);
+    let body = &line[(cls.ind + cls.mark).min(line.len())..];
+    let mut s = mark::plain_title(body).replace("[[", "").replace("]]", "");
+    if s.chars().count() > max {
+        s = s.chars().take(max.saturating_sub(1)).collect::<String>().trim_end().to_string() + "…";
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_earlier_state_is_taken_on_and_given_back() {
+        let mut now = Store::new();
+        let a = now.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "# A");
+        let kid = now.ensure_child(0, 2);
+        now.add_block(kid, 1, 0.1, 0.1, 0.3, 0.02, "# Inside");
+        let mut then = Store::new();
+        then.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "# A as it was");
+        let deep = then.ensure_child(0, 4);
+        then.add_block(deep, 0, 0.1, 0.1, 0.3, 0.02, "# Gone since");
+        let snap = now.snapshot(None);
+        now.take_on(&then);
+        let text = |s: &Store, d: usize, f: usize| s.dice[d].faces[f].blocks.iter().map(|b| b.text.clone()).collect::<Vec<_>>();
+        assert_eq!(text(&now, 0, 0), vec!["# A as it was"]);
+        assert!(now.dice[kid].is_empty());
+        let d4 = now.kid(0, 4).unwrap();
+        assert_eq!(text(&now, d4, 0), vec!["# Gone since"]);
+        // undo: the snapshot brings the present back
+        now.restore(&snap);
+        assert_eq!((text(&now, 0, 0), text(&now, kid, 1)), (vec!["# A".to_string()], vec!["# Inside".to_string()]));
+        assert!(now.dice[d4].is_empty());
+        assert_eq!(now.block(0, 0, a).map(|b| b.text.as_str()), Some("# A"));
+    }
+
+    #[test]
+    fn copies_are_merged_note_by_note() {
+        let mut base = Store::new();
+        let a = base.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "# A");
+        let b = base.add_block(0, 0, 0.1, 0.3, 0.3, 0.02, "# B");
+        let c = base.add_block(0, 1, 0.1, 0.1, 0.3, 0.02, "# C");
+        let d = base.add_block(0, 1, 0.1, 0.3, 0.3, 0.02, "# D");
+        let copy = |s: &Store| {
+            let cam = CamState { base: 0, q: crate::geom::Quat::I, k: 1.0, tx: 0.0, ty: 0.0 };
+            Store::from_json(&crate::json::parse(&s.to_json(&cam, "x")).unwrap()).unwrap().0
+        };
+        let (mut mine, mut theirs) = (copy(&base), copy(&base));
+        // here: A is rewritten, D too, and a note is added
+        mine.set_text(0, 0, a, "# A\nmine");
+        mine.set_text(0, 1, d, "# D\nmine");
+        let m_new = mine.add_block(0, 2, 0.1, 0.1, 0.3, 0.02, "# Mine");
+        // there: B is rewritten, C deleted, D rewritten too, and a note added on a die of its own
+        theirs.set_text(0, 0, b, "# B\ntheirs");
+        theirs.dice[0].faces[1].blocks.retain(|x| x.id != c);
+        theirs.set_text(0, 1, d, "# D\ntheirs");
+        let kid = theirs.ensure_child(0, 3);
+        let t_new = theirs.add_block(kid, 0, 0.1, 0.1, 0.3, 0.02, "# Theirs");
+        assert_eq!(m_new, t_new, "two notes with one number");
+        let n = mine.merge(Some(&base), &theirs);
+        assert_eq!(n, [1, 1, 1, 1]);
+        let text = |s: &Store, d: usize, f: usize| s.dice[d].faces[f].blocks.iter().map(|b| b.text.clone()).collect::<Vec<_>>();
+        assert_eq!(text(&mine, 0, 0), vec!["# A\nmine", "# B\ntheirs"]);
+        assert_eq!(text(&mine, 0, 1), vec!["# D\nmine", "# D\ntheirs\n#conflict"]);
+        assert_eq!(text(&mine, 0, 2), vec!["# Mine"]);
+        let k = mine.kid(0, 3).unwrap();
+        assert_eq!(text(&mine, k, 0), vec!["# Theirs"]);
+        let mut ids: Vec<u32> = mine.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter().map(|b| b.id)).collect();
+        let all = ids.len();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), all, "every note has a number of its own");
+        // merged once more, nothing more happens
+        assert_eq!(mine.merge(Some(&base), &theirs)[..3], [0, 0, 0]);
+        // without a common state nothing goes, and what differs is kept twice
+        let mut alone = copy(&base);
+        alone.set_text(0, 0, a, "# A\nalone");
+        let n = alone.merge(None, &theirs);
+        assert_eq!((n[2], n[3]), (0, 3));
+        assert_eq!(text(&alone, 0, 1).len(), 3);
+        // a die as a notebook of its own
+        let sub = mine.subtree(k);
+        assert_eq!((sub.dice.len(), text(&sub, 0, 0)), (1, vec!["# Theirs".to_string()]));
+        let whole = mine.subtree(0);
+        assert_eq!(whole.dice.len(), mine.dice.len());
+    }
+
+    #[test]
+    fn an_arrow_runs_from_edge_to_edge() {
+        let (a, b) = ((0.1, 0.1, 0.2, 0.1), (0.6, 0.1, 0.2, 0.1));
+        let p = arrow_points(a, b, 0.004);
+        assert_eq!(p.len(), 5);
+        // it leaves the first note at its right edge and reaches the second at its left, level
+        assert!(p[0].0 > 0.3 && p[0].0 < 0.32 && p[1].0 < 0.6 && p[1].0 > 0.58 && (p[0].1 - 0.15).abs() < 1e-9 && (p[1].1 - 0.15).abs() < 1e-9, "{p:?}");
+        // the head: two barbs behind the point, one on each side
+        assert!(p[2].0 < p[1].0 && p[4].0 < p[1].0 && (p[2].1 - 0.15) * (p[4].1 - 0.15) < 0.0 && p[3] == p[1]);
+        // from above to below it leaves at the foot
+        let p = arrow_points(a, (0.1, 0.6, 0.2, 0.1), 0.004);
+        assert!(p[0].1 > 0.2 && p[1].1 < 0.6 && (p[0].0 - 0.2).abs() < 1e-9);
+        // notes that lie on each other have none
+        assert!(arrow_points(a, (0.15, 0.12, 0.2, 0.1), 0.004).is_empty());
+        // it is written down with the notes it holds on to, and read again
+        let mut s = Store::new();
+        let (x, y) = (s.add_block(0, 0, 0.1, 0.1, 0.2, 0.02, "one"), s.add_block(0, 0, 0.6, 0.1, 0.2, 0.02, "two"));
+        let id = s.id();
+        let mut st = Stroke::from_points(id, &arrow_points(a, b, 0.004), 0.004);
+        (st.a, st.b) = (x, y);
+        s.dice[0].faces[0].strokes.push(st.clone());
+        let text = s.to_json(&CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 }, "");
+        let (back, _) = Store::from_json(&json::parse(&text).unwrap()).unwrap();
+        let got = &back.dice[0].faces[0].strokes[0];
+        assert_eq!((got.a, got.b, got.c, &got.pts), (x, y, 0, &st.pts));
+    }
+
+    #[test]
+    fn rough_shapes_are_made_straight() {
+        // a wobbly line
+        let line: Vec<_> = (0..=20).map(|i| (i as f64 * 0.01, 0.3 + if i % 2 == 0 { 0.002 } else { -0.002 }, 1.0)).collect();
+        let s = straighten(&line);
+        assert_eq!(s.len(), 2);
+        assert_eq!((s[0].0, s[1].0), (0.0, 0.2));
+        // a rough circle, not quite closed
+        let circle: Vec<_> = (0..=38).map(|i| i as f64 / 40.0 * std::f64::consts::TAU).map(|a| (0.5 + (0.1 + 0.006 * (a * 5.0).sin()) * a.cos(), 0.5 + (0.1 + 0.006 * (a * 5.0).sin()) * a.sin(), 1.0)).collect();
+        let s = straighten(&circle);
+        assert_eq!(s.len(), 57);
+        let r: Vec<f64> = s.iter().map(|p| (p.0 - s.iter().map(|q| q.0).sum::<f64>() / 57.0).hypot(p.1 - 0.5)).collect();
+        assert!(r.iter().all(|x| (x - r[0]).abs() < 0.01), "{r:?}");
+        // a rough rectangle
+        let mut rect = Vec::new();
+        for i in 0..=10 {
+            rect.push((0.1 + i as f64 * 0.03, 0.1 + 0.003 * (i as f64).sin(), 1.0));
+        }
+        for i in 1..=10 {
+            rect.push((0.4 + 0.003 * (i as f64).cos(), 0.1 + i as f64 * 0.02, 1.0));
+        }
+        for i in 1..=10 {
+            rect.push((0.4 - i as f64 * 0.03, 0.3 + 0.003 * (i as f64).sin(), 1.0));
+        }
+        for i in 1..=9 {
+            rect.push((0.1 + 0.003 * (i as f64).cos(), 0.3 - i as f64 * 0.02, 1.0));
+        }
+        let s = straighten(&rect);
+        assert_eq!(s.len(), 5, "{s:?}");
+        assert_eq!(s[0], s[4]);
+        // a triangle
+        let mut tri = Vec::new();
+        for i in 0..=10 {
+            let t = i as f64 / 10.0;
+            tri.push((0.1 + 0.2 * t, 0.4 - 0.3 * t, 1.0));
+        }
+        for i in 1..=10 {
+            let t = i as f64 / 10.0;
+            tri.push((0.3 + 0.2 * t, 0.1 + 0.3 * t, 1.0));
+        }
+        for i in 1..=10 {
+            let t = i as f64 / 10.0;
+            tri.push((0.5 - 0.4 * t, 0.4, 1.0));
+        }
+        let s = straighten(&tri);
+        assert_eq!(s.len(), 4, "{s:?}");
+        // handwriting stays as it is
+        let scrawl: Vec<_> = (0..60).map(|i| (i as f64 * 0.004, 0.5 + 0.03 * (i as f64 * 0.9).sin(), 1.0)).collect();
+        assert_eq!(straighten(&scrawl).len(), 60);
+        // and the colour of a line is kept
+        let mut st = Store::new();
+        let mut k = Stroke::from_points(7, &line, 0.003);
+        k.c = 9;
+        st.dice[0].faces[0].strokes.push(k);
+        let cam = CamState { base: 0, q: crate::geom::Quat::I, k: 1.0, tx: 0.0, ty: 0.0 };
+        let (t, _) = Store::from_json(&crate::json::parse(&st.to_json(&cam, "x")).unwrap()).unwrap();
+        assert_eq!(t.dice[0].faces[0].strokes[0].c, 9);
+    }
+
+    fn sample() -> Store {
+        let mut s = Store::new();
+        let a = s.add_block(0, 0, 0.1, 0.1, 0.5, 0.02, "# Alpha\nsee [[Beta]] and ![[doodle]] and [[Nowhere]]\n## Part\nmore");
+        let c = s.ensure_child(0, 5);
+        let b = s.add_block(c, 2, 0.2, 0.2, 0.5, 0.02, "# Beta\nback to [[alpha]] ((b1)) #Part");
+        assert_eq!((a, b), (1, 2));
+        let id = s.id();
+        let mut st = Stroke::from_points(id, &[(0.5, 0.5, 1.0), (0.6, 0.55, 0.5), (0.7, 0.5, 1.5)], 0.004);
+        let g = s.id();
+        st.g = g;
+        s.dice[0].faces[1].strokes.push(st);
+        s.sketches.insert(g, Sketch { name: "Doodle".into(), links: vec!["Beta".into()] });
+        s.touch();
+        s
+    }
+
+    #[test]
+    fn index_links_and_backlinks() {
+        let s = sample();
+        let ix = Index::build(&s);
+        let alpha = ix.resolve("ALPHA").unwrap();
+        let beta = ix.resolve("beta").unwrap();
+        assert!(matches!(alpha, Target::Block { die: 0, face: 0, id: 1, off: 0 }));
+        assert!(matches!(beta, Target::Block { face: 2, id: 2, .. }));
+        assert!(matches!(ix.resolve("doodle"), Some(Target::Sketch { die: 0, face: 1, .. })));
+        assert!(matches!(ix.resolve("^b2"), Some(Target::Block { id: 2, .. })));
+        assert!(matches!(ix.resolve("^b2.17"), Some(Target::Block { id: 2, off: 17, .. })));
+        assert!(matches!(ix.resolve("part"), Some(Target::Block { id: 1, off, .. }) if off > 0));
+        assert!(ix.resolve("Nowhere").is_none());
+        // Beta is linked from the block Alpha and from the sketch
+        let back = ix.backlinks(&beta);
+        assert_eq!(back.len(), 2);
+        assert!(back.iter().any(|&i| matches!(ix.links[i].from, Origin::Sketch { .. })));
+        // Alpha is linked three times from Beta: by name, by block reference, by tag of its section
+        assert_eq!(ix.backlinks(&alpha).len(), 3);
+        let embeds: Vec<_> = ix.links.iter().filter(|l| l.embed).collect();
+        assert_eq!(embeds.len(), 1);
+        assert!(embeds[0].to.is_some());
+    }
+
+    #[test]
+    fn json_round_trip_is_a_fixed_point() {
+        let mut s = sample();
+        s.ensure_child(0, 4); // untouched, must not be written
+        let cam = CamState { base: 1, q: Quat::axis(v3(1.0, 2.0, 3.0), 0.3), k: 0.7, tx: 0.01, ty: -0.2 };
+        let a = s.to_json(&cam, "x");
+        assert!(!a.contains('<'));
+        let (t, c) = Store::from_json(&json::parse(&a).unwrap()).unwrap();
+        assert_eq!(t.dice.len(), 2);
+        let b = t.to_json(&c.unwrap(), "x");
+        assert_eq!(a, b);
+        assert_eq!(t.dice[1].parent, Some((0, 5)));
+        assert_eq!(t.kid(0, 5), Some(1));
+        assert_eq!(t.next, s.next);
+        assert_eq!(t.dice[0].faces[1].strokes[0].pts, s.dice[0].faces[1].strokes[0].pts);
+    }
+
+    #[test]
+    fn sheets_know_when_they_were_written_and_by_whom() {
+        let mut s = Store::new();
+        s.settle();
+        assert_eq!(s.stamp(100.0, "ada"), 0);
+        let id = s.add_block(0, 2, 0.1, 0.1, 0.3, 0.02, "# First");
+        s.touch();
+        assert_eq!(s.stamp(1000.5, "ada"), 1);
+        let m = s.dice[0].faces[2].meta.clone();
+        assert_eq!((m.created, m.modified, m.creator.as_str(), m.modifier.as_str()), (1000.5, 1000.5, "ada", "ada"));
+        // nothing changed: nothing written; a change by somebody else: theirs
+        assert_eq!(s.stamp(2000.0, "bo"), 0);
+        s.set_text(0, 2, id, "# First\nand more");
+        assert_eq!(s.stamp(3000.0, "bo"), 1);
+        let m = s.dice[0].faces[2].meta.clone();
+        assert_eq!((m.created, m.modified, m.creator.as_str(), m.modifier.as_str()), (1000.5, 3000.0, "ada", "bo"));
+        assert_eq!(s.dice[0].faces[1].meta, Meta::default());
+        // it goes into the file and comes back out of it
+        let cam = CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 };
+        let copy = |s: &Store| Store::from_json(&json::parse(&s.to_json(&cam, "")).unwrap()).unwrap().0;
+        let json = s.to_json(&cam, "");
+        assert!(json.contains("\"m\":[1000,3000,\"ada\",\"bo\"]"), "{json}");
+        let mut back = copy(&s);
+        assert_eq!(back.dice[0].faces[2].meta, Meta { created: 1000.0, modified: 3000.0, creator: "ada".into(), modifier: "bo".into() });
+        // what is taken as it is - a notebook just opened - is nobody's change
+        back.settle();
+        assert_eq!(back.stamp(4000.0, "cy"), 0);
+        // undo takes back what was known then; putting how it works aside changes nothing
+        let snap = s.snapshot(None);
+        s.set_text(0, 2, id, "# First");
+        s.stamp(5000.0, "cy");
+        s.restore(&snap);
+        s.settle();
+        assert_eq!(s.dice[0].faces[2].meta.modifier, "bo");
+        s.add_block(0, 2, 0.5, 0.5, 0.3, 0.02, "about it #workings");
+        s.stamp(6000.0, "bo");
+        s.hide(&Default::default(), &Default::default());
+        s.settle();
+        assert_eq!(s.stamp(7000.0, "cy"), 0);
+        s.show();
+        s.settle();
+        assert_eq!(s.dice[0].faces[2].meta.modified, 6000.0);
+        // a click on the paper - a note with nothing in it yet - is no change; its first word is
+        let mut blank = Store::new();
+        blank.settle();
+        let e = blank.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "");
+        assert_eq!(blank.stamp(100.0, "ada"), 0);
+        assert_eq!(blank.dice[0].faces[0].meta, Meta::default());
+        blank.set_text(0, 0, e, "a");
+        assert_eq!(blank.stamp(200.0, "ada"), 1);
+        assert_eq!(blank.dice[0].faces[0].meta.created, 200.0);
+        // an old sheet, of which nothing is known, is changed - not begun - today
+        let mut old = Store::new();
+        let o = old.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "old");
+        old.settle();
+        old.set_text(0, 0, o, "older");
+        old.stamp(8000.0, "ada");
+        assert_eq!((old.dice[0].faces[0].meta.created, old.dice[0].faces[0].meta.modified), (0.0, 8000.0));
+        // a sheet wiped clean is a new sheet
+        old.dice[0].faces[0].blocks.clear();
+        old.stamp(9000.0, "ada");
+        assert_eq!(old.dice[0].faces[0].meta, Meta::default());
+        // two copies: begun when it was first begun, changed when it was last changed
+        let (mut mine, mut theirs) = (copy(&s), copy(&s));
+        theirs.settle();
+        theirs.set_text(0, 2, id, "# First, theirs");
+        theirs.stamp(9500.0, "dee");
+        mine.merge(Some(&s), &theirs);
+        assert!(mine.dice[0].faces[2].blocks.iter().any(|b| b.text == "# First, theirs"));
+        assert_eq!((mine.dice[0].faces[2].meta.modified, mine.dice[0].faces[2].meta.modifier.as_str(), mine.dice[0].faces[2].meta.creator.as_str()), (9500.0, "dee", "ada"));
+    }
+
+    #[test]
+    fn how_it_works_goes_out_of_sight_and_comes_back() {
+        let mut s = Store::new();
+        let own = s.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "# What this is");
+        let mine = s.add_block(0, 0, 0.5, 0.1, 0.3, 0.02, "# Mine #tag");
+        let tagged = s.add_block(0, 1, 0.1, 0.1, 0.3, 0.02, "the machine room #workings\n```module\nkubushka.macro('x', () => 1);\n```");
+        let kid = s.ensure_child(0, 2);
+        s.dice[kid].faces[3].tags = "workings".into();
+        let deep = s.add_block(kid, 3, 0.1, 0.1, 0.3, 0.02, "on a sheet of workings");
+        let before = s.to_json(&CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 }, "");
+        let snap = s.snapshot(None);
+        let notes: std::collections::HashSet<u64> = [text_key("# What this is")].into_iter().collect();
+        let n = s.hide(&notes, &Default::default());
+        assert_eq!(n, 3);
+        assert!(s.plain && s.aside_count() == 3);
+        // only what is not of the workings is on the sheets; all of it is still in the notebook
+        let seen: Vec<u32> = s.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter()).map(|b| b.id).collect();
+        assert_eq!(seen, vec![mine]);
+        let mut all: Vec<u32> = s.all_blocks().map(|b| b.id).collect();
+        all.sort();
+        assert_eq!(all, vec![own, mine, tagged, deep]);
+        assert!(s.dice[kid].faces[3].blocks.is_empty() && !s.dice[kid].bare());
+        // it goes through a file and back, die by die and sheet by sheet
+        let json = s.to_json(&CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 }, "");
+        let (mut back, _) = Store::from_json(&crate::json::parse(&json).unwrap()).unwrap();
+        assert!(back.plain && back.aside_count() == 3 && back.dice.len() == s.dice.len());
+        assert!(back.next > deep);
+        assert_eq!(back.show(), 3);
+        assert!(!back.plain && back.aside_count() == 0);
+        assert_eq!(back.block(kid, 3, deep).map(|b| b.text.as_str()), Some("on a sheet of workings"));
+        assert_eq!(back.block(0, 0, own).map(|b| b.x), Some(0.1));
+        // hiding twice hides nothing more; and undo brings back what was there before
+        assert_eq!(s.hide(&notes, &Default::default()), 0);
+        let hidden = s.snapshot(Some(&snap));
+        s.restore(&snap);
+        assert!(!s.plain && s.aside_count() == 0);
+        let after = s.to_json(&CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 }, "");
+        assert_eq!(after.split("\"next\"").nth(1), before.split("\"next\"").nth(1));
+        s.restore(&hidden);
+        assert!(s.plain && s.aside_count() == 3);
+    }
+
+    #[test]
+    fn snapshots_restore_content() {
+        let mut s = sample();
+        let snap = s.snapshot(None);
+        s.set_text(0, 0, 1, "changed");
+        s.dice[0].faces[1].strokes.clear();
+        s.sketches.clear();
+        s.add_block(0, 3, 0.0, 0.0, 0.1, 0.01, "new");
+        s.restore(&snap);
+        assert!(s.block(0, 0, 1).unwrap().text.starts_with("# Alpha"));
+        assert_eq!(s.dice[0].faces[1].strokes.len(), 1);
+        assert!(s.dice[0].faces[3].blocks.is_empty());
+        assert_eq!(s.sketches.len(), 1);
+    }
+
+    #[test]
+    fn dice_relations() {
+        let mut s = Store::new();
+        let a = s.ensure_child(0, 3);
+        let b = s.ensure_child(a, 5);
+        let c = s.ensure_child(0, 2);
+        let p = v3(0.1, -0.2, 0.3);
+        // going from b to c directly equals going up to the root and down again
+        let via = s.rel(0, c).apply(s.rel(b, 0).apply(p));
+        assert!((s.rel(b, c).apply(p) - via).len() < 1e-12);
+        assert!((s.rel(c, b).apply(s.rel(b, c).apply(p)) - p).len() < 1e-9);
+        assert!(s.is_ancestor(0, b) && s.is_ancestor(a, b) && !s.is_ancestor(c, b) && !s.is_ancestor(b, b));
+        // the world can grow outwards
+        let top = s.ensure_parent(0, Quat::axis(v3(0.0, 1.0, 0.0), 0.5));
+        assert_eq!(s.dice[0].parent, Some((top, 0)));
+        assert!(s.is_ancestor(top, b));
+        assert_eq!(s.ensure_parent(0, Quat::I), top);
+    }
+
+    #[test]
+    fn sections_and_first_lines() {
+        let t = "# A\nintro\n## B\nbody\n### C\ndeep\n## D\nend";
+        let off = t.find("## B").unwrap() as u32;
+        assert_eq!(section(t, off), "## B\nbody\n### C\ndeep");
+        assert_eq!(section(t, 0), t);
+        assert_eq!(first_line("\n  - **bold** [[x]] thing", 40), "bold x thing");
+        assert_eq!(first_line("## A very long heading indeed", 10), "A very lo…");
+        assert_eq!(split_range("$:/src/lib.rs:3-4"), ("$:/src/lib.rs", Some((3, 4))));
+        assert_eq!(split_range("$:/src/lib.rs"), ("$:/src/lib.rs", None));
+        assert_eq!(lines_of("a\nb\nc\nd\n", Some((2, 3))), "b\nc");
+        assert_eq!(lines_of("a\nb\n", None), "a\nb");
+    }
+
+    #[test]
+    fn strokes_quantise_and_measure() {
+        let s = Stroke::from_points(1, &[(0.2, 0.2, 1.0), (0.2, 0.2, 1.0), (0.3, 0.2, 1.0)], 0.008);
+        assert_eq!(s.pts.len(), 2);
+        let (x, y) = s.pt(1);
+        assert!((x - 0.3).abs() < 0.001 && (y - 0.2).abs() < 1e-9);
+        assert!(s.dist(0.25, 0.21) < 0.011 && s.dist(0.25, 0.21) > 0.009);
+        let b = s.bbox();
+        assert!(b.0 < 0.2 && b.2 > 0.3);
+    }
+}

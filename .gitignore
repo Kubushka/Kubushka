@@ -1,0 +1,13 @@
+# what is built, fetched or packed - not what is written
+/target/
+/launcher/node_modules/
+/launcher/dist/
+/launcher/build/templates/
+
+# the notebooks ./build.sh makes (kubushka.html, kitchen.html, nations.html, ...)
+/*.html
+
+# trials of one's own: cargo finds a program in examples/<name>/main.rs by itself
+/examples/
+
+__pycache__/

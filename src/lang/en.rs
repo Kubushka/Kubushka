@@ -1,0 +1,368 @@
+//! English.
+
+use crate::i18n::{Lang, Seed, Ui};
+
+pub static LANG: Lang = Lang {
+    code: "en",
+    name: "English",
+    rtl: false,
+    ui: Ui {
+        write: "write",
+        draw: "draw",
+        lasso: "lasso",
+        back: "back",
+        find: "find",
+        today: "today",
+        overview: "map",
+        home: "home",
+        save: "save",
+        attach: "attach",
+        present: "present",
+        help: "?",
+        bold: "B",
+        italic: "I",
+        strike: "S",
+        mark: "H",
+        code: "code",
+        extract: "extract",
+        connect: "connect",
+        bigger: "bigger",
+        smaller: "smaller",
+        name: "name",
+        reference: "ref",
+        delete: "delete",
+        linked_from: "linked from",
+        find_prompt: "find",
+        name_prompt: "name",
+        new_note: "new note “{}”",
+        a_sketch: "a sketch",
+        sketch_named: "sketch “{}”",
+        language: "language",
+        loading: "loading…",
+        unloadable: "cannot be shown",
+        open_here: "click to open it here",
+        open_tab: "click to open it in a new tab",
+        scripts_off: "scripts are off: click to run them",
+        scripts_on: "scripts are running: click to stop them",
+        sheet_tags_prompt: "tags of this sheet",
+        connect_hint: "click what this should link to — Esc cancels",
+        not_on_sheet: "that is not on any sheet yet",
+        no_such_name: "nothing by that name",
+        copied: "copied",
+        copied_ref: "copied {} — paste it into any note",
+        nowhere_back: "nowhere to go back to",
+        nothing_undo: "nothing to undo",
+        nothing_redo: "nothing to redo",
+        note_exists: "there is a note of that name already",
+        nothing_to_link: "nothing there to link to",
+        connected: "connected",
+        self_link: "a thing cannot link to itself",
+        saved: "saved — the file now contains itself, and this",
+        not_saved: "not saved",
+        changed_elsewhere: "the file has changed since it was opened — choose where to save this",
+        draft: "picked up where you left off — not yet saved to the file",
+        attached: "{} travels inside the notebook now",
+        too_big: "{} is too large to carry inside the notebook",
+        relinked: "links that follow the new name: {}",
+        mentioned_in: "mentioned in",
+        review: "review",
+        show_answer: "show",
+        again: "again",
+        hard: "hard",
+        good: "good",
+        easy: "easy",
+        nothing_due: "no cards are due",
+        record: "record",
+        no_mic: "no microphone to record from",
+        history: "history",
+        restore: "restore",
+        no_versions: "no earlier versions yet: each save keeps one",
+        looking_back: "this is an earlier version: restore it or leave it first",
+        merge: "merge a copy",
+        merged: "merged: {}",
+        not_a_notebook: "that file is no notebook",
+        export_die: "export this die",
+        print: "print the talk",
+        original: "as it first was",
+        lock: "lock",
+        password: "password",
+        password_again: "once more",
+        wrong_password: "wrong password",
+        locked: "locked — from now on it is saved in cipher",
+        unlocked: "the lock is off",
+        no_lock: "no cipher here: open the notebook from disk, from localhost or over https",
+        import_md: "take in Markdown",
+        export_md: "export as Markdown",
+        imported: "{} notes taken in",
+        reader_copy: "copy for readers",
+        read_only: "a copy for readers: it stays as it is",
+        dark_paper: "dark paper",
+        light_paper: "light paper",
+        share: "share",
+        run_modules: "run the modules",
+        modules_wait: "{} pieces of program wait for your leave: ⋯",
+        undo: "undo",
+        redo: "redo",
+        sheet_n: "sheet {}",
+        run_all: "all of them",
+        run_one: "run",
+        roll: "roll the die",
+        nothing_to_roll: "nothing there to roll for",
+        earlier: "earlier",
+        later: "later",
+        play: "play",
+        pause: "pause",
+        hide_workings: "hide how it works",
+        show_workings: "show how it works",
+        created: "created",
+        modified: "modified",
+        your_name: "your name",
+        aria: "Kubushka: a notebook on a die",
+        file_kind: "Kubushka notebook",
+    },
+    seed: Seed {
+        home: "Kubushka",
+        motto: "Motto",
+        spiral: "spiral",
+        scale: 1.0,
+        kubushka: "# Kubushka
+*a notebook on a die — and a quine*
+
+Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and so do [[Links]], backlinks and transclusion. Pick **draw** below and the pointer is a pen, with the same ink. Everything here — these words, the die, the program that draws it — lives in one file, and **save** writes that file out again, itself included.",
+        turning: "## Turning and zooming
+- **Ctrl + drag** turns the die; let go and the next side settles, upright, filling the window
+- **Ctrl + arrows** turn to the side next door
+- **Ctrl + wheel**, or a pinch, goes into the die that lies on the sheet — and back out
+- **Alt + wheel** is a magnifying glass for small print; the wheel alone slides the view
+- touch: one finger slides the view, two turn and zoom; a finger that rests on a note takes hold of it
+- what was written in a wider window is shown whole in a narrow one, and smaller for it
+- **home** sets the sheet straight again",
+        wells: "## One die to a sheet
+In the middle of every sheet lies a smaller die, with six sheets of its own. Zoom in and you are on it. Zoom out and this die turns out to lie on a sheet itself. It goes on in both directions.",
+        where_to: "## Where to go
+The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once.
+
+![[Motto]]",
+        writing: "# Writing
+Click on empty paper and write. Click into a note to change it: while the caret is in it the markup shows, when you leave it turns into type. The small pen beside a note does the same — also where a click on the note itself would follow a link or tick a box.
+
+- `# Heading` gives a note its name
+- `**bold**` `*italic*` `~~struck~~` `==marked==`
+- [ ] a task: click the box
+- [x] done
+  - **Tab** moves a line in, and an outline grows
+
+Letters are as large as they looked when you began the note. Zoom in and you write small — in the margin of a word, if you like.",
+        selecting: "## Selecting
+Drag across words to select them. Or start on empty paper and throw a **lasso** around words and ink; the *lasso* tool does that everywhere, and so does the right mouse button.
+
+A row of tools appears. **B** *I* ~~S~~ ==H== `code` do what they say, **[[ ]]** makes the words a link, **connect** asks you to click what they should point to, **extract** moves them into a note of their own.
+
+Drag a note, a picture or a drawing and it moves. In the note you are writing in, dragging selects words; the two handles at its sides move it and set its width. **Ctrl + Z** takes it back.",
+        media_hint: "Pictures, sound and film can be put on paper too — see [[Pictures, sound, film]], on the die that lies on this sheet.",
+        styles: "## Styles
+A block fenced with three backticks and `css` is a style sheet for the whole notebook. It reaches notes by their tags (`data-tag`), their headings (`data-title`), or all of them (`.note`):
+
+```css
+[data-tag=\"Motto\"] {
+  color: rgb(122, 35, 24);
+  background: #f3dfbd;
+  border-left: 4px solid #b5472f;
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+```",
+        styled: "This note carries the tag #Motto — and the style sheet beside it paints it.",
+        media: "## Pictures, sound, film
+`![a caption](address)` on a line of its own shows what is at the address: a picture, a film, a sound, a PDF, a web page. Addresses on the web work, and so do files next to this one. Or drop a file on the paper — **attach** does the same — and it travels inside the notebook.
+
+A film on YouTube or Vimeo: its address in `![](…)`, or the `<iframe …>` the site hands out for embedding. And a block fenced with three backticks and `html` is shown as a living page.
+
+Scripts in such a page stay off until you click its head. Pull at the small corner of a picture, a film or a page to size it; the size is written into its line: `![a caption|300](address)`.
+![Kubushka](kubushka.svg)",
+        keys: "## Keys
+When no note is being written in — **Esc** leaves one — every tool has its key: **W** write, **D** draw, **L** lasso, **B** back, **F** find, **T** today, **H** home, **M** map, **P** present, **A** attach, **G** language, **#** the tags of the sheet. **Alt + W**, **D** or **L** changes the tool even in the middle of writing.
+
+**Ctrl + F** finds: it lists what it finds, and marks it on the sheet.",
+        lists: "## Lists
+`{{list: filter}}` on a line of its own lists everything the filter lets through — a line for each, every line a link. Here are the open tasks of this notebook:
+
+{{list: is:todo}}
+
+A filter is made of `#tag`, `[[Name]]` (links there), a word or `\"some words\"` (contains them), `sheet:here`, `die:here`, `sheet:#tag`, and `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. A blank means *and*, `|` means *or*, `-` means *not*, brackets group, `limit:5` cuts the list short.",
+        sheets: "## Sheets
+A sheet carries tags of its own: click the pips in its corner, or press **#**. This one is tagged *night*, and the style sheet below reaches it as `.sheet`:
+
+```css
+.sheet[data-tag=\"night\"] {
+  background: #1b2238;
+  color: #f1e6cd;
+}
+```
+
+The notes on it are `.sheet[data-tag=\"night\"] .note`. Lists find such sheets with `is:sheet #night`, and what lies on them with `sheet:#night`.",
+        sheet_ways: "## Addressing sheets
+A style sheet finds a sheet by its tags, by its number — the pips, 1 to 6 — and by its die, and the notes that lie on it:",
+        talks: "# Talks
+**P** — or *present* — turns the notebook into a talk: tools and threads step aside, and one slide follows the other. **→** or **Space** goes on, **←** goes back, **Esc** ends it.
+
+With a note in hand, its links are the slides, in the order they are written: the heading of a sheet shows the whole sheet, any other link the note it leads to, and a list gives a slide for each of its lines. With no note in hand, the sheets of the die follow each other, and after each sheet those of the die that lies on it.
+
+Click into this note, then on *present*:",
+        tables: "## Tables
+Lines that begin with `|` are the rows of a table, the first its head. Click a cell of the head and the rows are sorted by that column. A cell that says `=sum`, `=avg`, `=count`, `=min` or `=max` shows that of its column. Numbers are read as they are written, `3.20` or `3,20`; what is worked out is written the way this language writes numbers.
+
+| Thing | Price |
+|---|---|
+| bread | 3.20 |
+| cheese | 7.50 |
+| wine | 12 |
+| together | =sum |",
+        days: "## Days
+`@2030-01-05` in a task says when it is due. `{{agenda}}` lists the open tasks that have a day, day by day; `{{sum: …}}` adds up the last number of each.
+
+- [ ] pay the rent 950 @2030-01-05
+- [ ] ring the plumber @2030-01-03
+
+{{agenda}}
+
+{{sum: is:todo sheet:here}}",
+        templates: "## Templates
+A note tagged `#template/day` is what the note of a day begins with: **today** (**T**) writes it into the new note, with `{{title}}` and `{{date}}` filled in. Written like this — outside a block of code:
+
+```
+# Day plan #template/day
+- [ ] 
+## Notes for {{title}}
+```",
+        cards: "## Cards
+A line `question :: answer` is a card. **review** (**R**) asks the cards that are due: **Enter** shows the answer, **1** to **4** say how it went — again, hard, good, easy — and the card comes back after a time that grows with every good answer.
+
+- kubushka :: a die
+- quine :: a program that writes itself out",
+        formulas: "## Formulas and code
+Between dollar signs stands a formula, written the way TeX has it: `$a^2 + b^2 = c^2$` within a line, `$$…$$` on a line of its own. A block of code that names its language is coloured.",
+        finding: "## Finding again
+**find** (**F**), before anything is typed, offers the pinned notes (★) and those last gone to (↺); the chip **★** pins the notes in hand. **↑ ↓** go through what it finds, **Enter** opens the one that is marked. Rest the pointer on a link, and the note it leads to shows beside it. Where the name of the note in hand is said without a link, **[[ ]]** makes it one. Change a heading, and the links to it change along.",
+        pen: "## The pen
+With **draw**, a tray holds six colours and three nibs: the pen, a broad marker the paper shows through, and a rubber that takes away the lines it touches. Hold the pen still for a moment at the end of a line, and a rough line becomes straight, a rough circle round, a rough box square.",
+        keeping: "## Keeping
+The button **⋯** holds what is done less often. **history** (**Y**) lists what the file held at every save; a click shows a version, **restore** takes it back — and **Ctrl + Z** undoes that. **merge a copy** takes in a copy of this notebook that was changed elsewhere, note by note. **export this die** writes the die in view as a notebook of its own. **print the talk** (**Ctrl + P**) prints a slide to a page, and **record** keeps what is said into the microphone. **dark paper** turns the paper dark and the ink light, and **light paper** turns it back; left alone, the paper follows the device. Where the browser can hand a file to another app — on a phone, mostly — **share** passes the notebook on, saved as it is.",
+        again_note: "## Again and again
+A day followed by `+1w` comes round again, week after week; `+3d`, `+2w`, `+1m` and `+1y` count in days, weeks, months and years. Tick such a task and it is not gone: its day moves on to the next time, and the box is open again.
+
+- [ ] water the plants @2026-01-05+1w
+- [ ] read the meter @2026-01-01+1m",
+        month: "## The month
+`{{calendar}}` shows this month: a day on which something is due is marked, today stands bold, and below is listed what is due, day by day. `{{calendar: +1}}` is next month, `{{calendar: 2030-01}}` a month by its name. A filter narrows it as in any list, and `is:note` lets in the notes that carry a day — a birthday `@1815-12-10+1y` comes round every year.
+
+{{calendar}}",
+        charts: "## Charts
+`{{chart}}` under a table draws it: the first column names the bars, and every column of numbers is a row of them. `{{chart: line}}` draws lines instead, and the name of a column — `{{chart: Rain}}` — draws that column alone.
+
+| Month | Rain | Sun |
+|---|---|---|
+| March | 41 | 120 |
+| April | 38 | 170 |
+| May | 55 | 210 |
+| June | 62 | 230 |
+
+{{chart}}",
+        matrices: "## Matrices and cases
+What TeX writes between `begin` and `end` works too: `pmatrix`, `bmatrix` and `vmatrix` set their entries in rows and columns, `cases` tells cases apart, and `aligned` sets lines under each other, lined up where the `&` stands. Click into this note to see how it is written.",
+        arrows: "## Arrows that hold on
+Draw a line from one note to another and hold the pen still at its end: it becomes an arrow that holds on to both. Move either note, and the arrow comes along; take one of them away, and the arrow goes with it. The one on this sheet comes from the note on the pen.",
+        lock_note: "## The lock
+**⋯ → lock** asks for a password, twice. From then on the file is written in cipher — the notes, their earlier versions, the files they carry — and asks for the password when it is opened; the draft the browser keeps is sealed too. An empty password, twice, takes the lock off again. Nobody else keeps the password: if it is forgotten, the notes are lost. The program and its source stay readable — they are no secret.",
+        markdown: "## Markdown, in and out
+**⋯ → take in Markdown** takes files of Markdown — or a whole folder of them, packed as a zip — and makes a note of each, on a die of their own. The pictures chosen with them travel along, and links from file to file become links from note to note. **export as Markdown** writes the notes of the die in view as such files again, packed into one, with the files they show. Drawings stay behind.",
+        readers: "## A copy for readers
+**⋯ → copy for readers** writes the die in view as a notebook that can be read, turned, searched and presented, but not changed. That is a courtesy, not a lock: whoever opens the file in an editor can still change it.",
+        together: "## Two computers
+A notebook kept in a shared folder or on a server may have been saved elsewhere since it was opened here. **save** notices that: it takes in what the other one saved, note by note, and writes the two together. And what has not been saved is not lost with the window: the browser keeps a draft, the files put in since included.",
+        day_form: "A day is written year first — `@2030-01-05` — in every language alike; once the note is left it is shown the way this language writes it, and it may be typed that way too.",
+        mod_intro: "## Modules and plugins
+A notebook can carry program of its own: JavaScript, written in a block of code named `module` or `plugin`. A module makes things a note can call on — macros, widgets, filters, sorters, sums. A plugin can act as well: buttons under **⋯**, moments it is told of, ways out of the notebook and into it.",
+        mod_room: "## A closed room
+These blocks run shut away from the page: without network, without files, with nothing but what they are handed. What comes in a notebook from elsewhere does not run until you allow it — **⋯**, **run the modules**; what you write here yourself runs at once. `{{modules}}` lists every block: ✓ it runs, ◌ it waits, ⚠ it has failed.",
+        mod_macro: "## Macros
+`kubushka.macro(name, fn)`: where `{{name: …}}` stands, there is shown what the function returns — Markdown, on a line of its own or in the middle of one.",
+        mod_widget: "## Widgets
+`kubushka.widget(name, draw, click)` draws. `draw(args, g)` sets a size and paints with `g.rect`, `g.line`, `g.circle`, `g.path` and `g.text`, in the ink of the sheet. What `click(args, at)` returns is written into the note in place of the old args — so a widget keeps what it shows, and **Ctrl+Z** takes it back. Click the meter.",
+        mod_filter: "## Filters and sorters
+`kubushka.filter(name, fn)` makes a word for lists: `name:…` lets through what the function says yes to. `kubushka.sorter(name, fn)` makes an order: `sort:name` lists by what the function returns. Both are handed a thing with its `text`, `tags`, `kind` and `due`.",
+        mod_calc: "## Sums of your own
+`kubushka.calc(name, fn)` makes one number out of what a list finds: the function is handed the last number of each, and `{{name: …}}` shows what it returns, written the way this language writes numbers.",
+        mod_command: "## Commands
+`kubushka.command(label, fn)` puts a button under **⋯** — only a block named `plugin` may do that. The function is handed the note in hand and may change it with `kubushka.change`, write another with `kubushka.add`, or say something with `kubushka.say`; **Ctrl+Z** takes it back. A widget can be a button too: this one sorts the list below it.",
+        mod_hook: "## Moments
+`kubushka.on(moment, fn)` lets a plugin be told what happens: `open` when the notebook is opened; `leave` when a note is left after writing — what the function returns is then the text of the note —; `save` when the notebook has been saved. With this one: write `@today` or `@tomorrow` in a task and leave the note.",
+        mod_export: "## Ways out
+`kubushka.exporter(label, how, fn)` puts a way out under **⋯**: the function is handed what the filter in `how` finds, and what it returns is saved as a file. This one writes the open tasks that have a day as a calendar file; taken into a calendar, they come with a reminder.",
+        mod_import: "## Ways in
+`kubushka.importer(label, how, fn)` puts a way in under **⋯**: a file is chosen, the function is handed its text, and every text it returns becomes a note. This one makes a table of a file of comma-separated values.",
+        mod_iface: "## Interfaces
+What one block makes, another can use: `kubushka.provide(name, what)` offers functions under a name, `kubushka.use(name)` takes them, in whatever order the blocks stand. So one module can be the tool of others.",
+        mod_api: "## What a block can ask
+`kubushka.notes(filter)` and `kubushka.tasks(filter)` give what a filter finds, each with `id`, `kind`, `text`, `tags`, `due` and `n`, its last number. `kubushka.today()`, `kubushka.lang` and `kubushka.night` say how things stand; `kubushka.number(n)` and `kubushka.date(day)` write the way this language does. A plugin may also `kubushka.change(id, text)`, `kubushka.add(text)`, `kubushka.save(file, text)` and `kubushka.run(label)`. A function that does not come back is stopped.",
+        mod_sort: "Sort the list",
+        mod_ics: "Tasks as a calendar",
+        mod_csv: "Table from a file",
+        mirror_note: "## Words for every reader
+The sheet in view is also there as plain words, under the picture: a screen reader reads the notes in their order, with headings, lists, links and boxes to tick; the browser's own search finds what is written, and its translation puts the sheet into another language.",
+        plain_note: "## Out of sight
+**⋯ → hide how it works** puts away how the notebook works: these first notes, its source, every note tagged `#workings` and all that lies on a sheet tagged `workings`. Nothing is lost: it stays in the file, and what it holds of program goes on running. **⋯ → show how it works** brings it back, and so does **?**.",
+        chance_note: "## Chance
+**⋯ → roll the die** (X) lands on some note, wherever it lies. `{{roll: #tag}}` is a button for one of the things a filter finds, and `sort:random` puts a list in another order every day.
+
+{{roll}}",
+        board_note: "## A board
+`{{board: todo doing done}}` sets what carries these tags in columns. « and » move a thing next door; carried — by the pointer, or by a finger that has rested on it — it goes to any column. Its tag is rewritten where it stands.
+
+- [ ] sow #todo
+- [ ] water #doing
+- [x] reap #done
+
+{{board: todo doing done sheet:here}}",
+        film_note: "## Versions as a film
+While an earlier version is looked at (**⋯ → history**), ‹ and › go one version back and on, ▶ shows them one after another, and under them stands a mark for each: tap one, or draw along them. The sheet stays where it is, so a note is seen as it was then, and then. **restore** takes back the one that shows.",
+        mod_block: "## Blocks that are drawn
+`kubushka.block(name, draw, click)` gives a fenced block a face: what stands between the fences is handed to `draw`, and what `click` returns is written there instead. This one draws rows of `#` and `.` as squares; a click turns one over.",
+        mod_leave: "## Leave, block by block
+Program that came from elsewhere waits. **⋯ → run the modules** lists what waits: a tap on a block shows it, **run** lets that one run, **all of them** lets all. To carry a module to another notebook, choose its note and **⋯ → export as Markdown**; there, **⋯ → take in Markdown** lays it on the sheet in view, where it waits for leave.",
+        meta_note: "## What a sheet knows of itself\nEvery sheet keeps when it was **created** and when it was last **modified** — and by whom, once you have said who you are. Click the pips in the corner of a sheet, or press **#**: under its tags stands what is known of it, and there **your name** is asked for. The name stays in this browser; it goes onto the sheets you change and nowhere else.\n\nA list can ask for all of it: `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — and `sort:modified` puts what was changed last first. `{{sheet}}` in a note says it of the sheet the note lies on (a dash for as long as nothing is known):\n\n{{sheet}}\n\nChanged this week:\n{{list: is:sheet modified:week sort:modified limit:5}}",
+        sheet_tag: "night",
+        links: "# Links
+`[[Name]]` leads to the note whose heading is *Name*. If there is none yet, following the link begins it. `[[Name|other words]]` shows other words, `#tag` is short for `[[tag]]`, and `((b7))` points at one single block — **ref** copies such a pointer. While you write a link the names it could lead to are offered under the caret: **↑ ↓** choose, **Enter** or **Tab** writes one out, and so does a click or a tap; **Esc** sends them away.
+
+Every link is also a **thread**, drawn from the word to its note — or setting off towards it, when the note is out of sight. Click a thread to travel along it; **back** returns.",
+        backlinks: "## Backlinks
+Put the caret into a note: the notes that link *to* it are listed at its top right corner, each with the line its link stands on. [[Kubushka]] is linked from nearly everywhere.",
+        transclusion: "## Transclusion
+`![[Name]]` shows the note itself, alive:
+![[Motto]]",
+        motto_note: "# Motto
+*Alea iacta est* — the die is cast.",
+        drawing: "# Drawing
+Pick **draw**: the pointer is a pen. With a mouse, slow strokes are broad and quick ones fine; a stylus draws as hard as you press.",
+        sketches: "Throw a lasso around some ink and **name** it. Now it is a note like any other: [[spiral]] leads to it, and `![[spiral]]` shows it —
+![[spiral]]",
+        inklink: "Drawings link too: select one, **connect**, click a note. The spiral leads to the [[Motto]].",
+        dice: "# Dice within dice
+Every sheet carries a die, in its middle.",
+        zoom_in: "Zoom in — **Ctrl + wheel**, or a pinch — and you go straight into it. It carries a note: [[Inside]].",
+        spin: "**Ctrl + drag** turns whichever die is under the pointer: the one you are on, or the little one in the middle. Its sides always come to rest upright.",
+        zoom_out: "Zoom *out*, and this die lies on a sheet too.",
+        inside: "# Inside
+You are on a die that lies on a sheet of the die you came from. Its own six sheets carry dice too.
+
+[[Dice within dice|Back out]] — or keep going.",
+        colophon: "# Colophon
+Kubushka is a **quine**. The file you opened holds a Rust program compiled to WebAssembly, the whole source of that program, and your notes. **save** writes all three out again; a copy nobody touched saves as itself, byte for byte.
+
+The source is not hidden away. It is written in small print on the dice that lie on this sheet: six dice on one, one file to a sheet. **Alt + wheel** is the magnifying glass. Zoom in, or follow:
+",
+        made: "## How it is made
+`./build.sh` compiles the crate to wasm and runs **weave**, a small Rust program that binds wasm, source and notes into one page. No crates, no frameworks: `std`, a canvas, and ink.",
+    },
+};

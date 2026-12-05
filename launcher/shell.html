@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file: data:">
+<title>Kubushka</title>
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+<canvas id="fibres" aria-hidden="true"></canvas>
+<header id="strip"><div id="tabs" role="tablist"></div></header>
+<div id="bar" role="alertdialog" hidden></div>
+<main id="start">
+  <div id="page">
+    <div id="head">
+      <span id="emblem" aria-hidden="true"></span>
+      <div><h1>Kubushka</h1><p id="motto"></p></div>
+      <div id="tools"></div>
+    </div>
+    <div id="row"></div>
+    <div id="grid"></div>
+  </div>
+</main>
+<div id="panel" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="words.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

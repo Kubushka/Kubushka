@@ -1,0 +1,1073 @@
+# Kubushka: the manual
+
+Everything a notebook does, at length — and how the launcher, the build and the
+program itself are made. The short version is the [README](../README.md).
+
+A notebook is one self-contained HTML file. Open `kubushka.html` in a browser and
+you are looking at a sheet of paper: one of the six sides of a die. Write anywhere
+on it, draw on it, link notes to each other. In the middle of every sheet lies a
+smaller die with six sheets of its own, and the die you are on lies in the middle
+of a sheet of a larger one: it goes on in both directions without end.
+
+The file contains the program (Rust, compiled to WebAssembly), the complete
+source of that program, and your notes. **Save** writes the file out again,
+itself included. An untouched copy saves itself byte for byte.
+
+## Using it
+
+| | |
+|---|---|
+| Click on paper | write a note there (Markdown) |
+| Click into a note, or on the small pen beside it | write in that note |
+| Drag a note, a picture, a drawing | move it |
+| Drag inside the note you are writing in | select words |
+| Drag on empty paper, or the **lasso** tool | throw a lasso around notes and ink |
+| **Ctrl + drag**, or two fingers moving together | turn the die: always squarely, about one axis |
+| **Ctrl + arrow keys** | turn to the neighbouring sheet |
+| **Ctrl + wheel** | zoom straight into the die on the sheet, or out to the one it lies on |
+| **Alt + wheel** | a magnifying glass for small print |
+| A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. On the die in the middle it goes into that die; pinched together on a whole sheet, out to the die this one lies on |
+| One finger on glass | slides the view under the magnifying glass. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, or throws a lasso |
+| Let go of Ctrl / lift the fingers | the die comes to rest: a sheet fills the window |
+| **draw** tool | ink; a pen draws as heavily as you press |
+| Pull at the small corner of a picture, film or page | size it |
+| Click the pips in the corner of a sheet, or `#` | give the sheet tags |
+| **overview** | every die that carries something, and of it the sheets that do; click to go there |
+| **Ctrl + F** (or `/`) | the search panel: it lists what it finds, and marks it on the sheet in front. **↑ ↓** go through the list — the notes found, and the new note offered after them —, round and round; the one in full ink is where **Enter** goes: before the arrows are used, the note of exactly that name, or else the first |
+| **today** | opens the daily note |
+| **Ctrl + Z** / **Ctrl + Shift + Z** | undo, redo (under fingers: the two arrows among the buttons) |
+| **Ctrl + S** | save the notebook (the whole file), over itself where the browser allows |
+
+A sheet always fills the window, is never upside down and does not scroll. A
+note too long for its sheet — a list easily is — shows in a thin frame that
+ends above the buttons, with a bar at its side: turn the wheel over it, or pull
+the bar's handle. While you write in it, it follows the caret.
+
+**The pen beside a note.** A click into a note does not always write: on a link
+it follows the link, on a box it ticks the box, on a film it plays. So every
+note has a small pen, faint until the pointer is on it, at a corner that is
+free: below, where the last line ends (in languages written from the right: on
+the left) — or, if another note, the die in the middle or the edge of the sheet
+is in the way there, at the next corner that is not taken. A click or a tap on
+it puts the caret at the end of the note. The pens are there while a click
+would write: not with the drawing pen or the lasso in hand, not in a talk, not
+in a copy for readers, and not beside the note that is being written in or
+beside notes shown too small to read.
+
+### On a phone or a tablet
+
+The same file opens in the browser of a phone (Android: Chrome, or another
+browser built on it; put the file on the phone and open it from the file
+manager, or open it from a web server). Where the hand is a finger — the
+browser says so — the page changes its manners:
+
+- The buttons are larger and name no keys; two of them, the arrows that turn
+  round, are undo and redo. What is done less often (**⋯**) stands in as many
+  columns as the window needs.
+- A whole sheet on a narrow screen is small print. Pinch it closer: the view
+  stays where the fingers leave it. One finger slides it, two fingers moving
+  together turn the die, three slide as well. **home** shows the whole sheet again.
+- A tap writes, as a click does. A note is moved by resting a finger on it
+  until it is taken hold of (it is then chosen, with all that can be done to a
+  chosen note — also **delete**), or by the grip at its side while it is
+  written in.
+- The keyboard on the screen covers the foot of the window and leaves the
+  window as large as it was — a sheet has the shape of the window, and is not to
+  change it with every word. The tools stand above the keyboard, and the view
+  is raised just far enough for the line being written to show above the
+  tools; it comes down again when the keyboard goes.
+- A browser on a phone lets no page write a file where it lies: **save** hands
+  the notebook over as a download, a new file each time (`kubushka.html`,
+  `kubushka (1).html`, …) — the newest is the notebook. Opened from a server that
+  takes it back (WebDAV), it is saved in place as anywhere. In between, the
+  draft keeps what was written.
+- **share**, under **⋯**, is there wherever the browser can hand a file to
+  another app, which on a phone it mostly can: the notebook goes, whole and as
+  it is now, to the file manager, a folder in the cloud, a letter — where it
+  is to lie is chosen there, and no download is left behind. That counts as
+  saved, as a download does; called off in the other app's list, nothing is
+  saved.
+- A notebook written in the wide window of a desk is not cut off at the edge
+  of a narrow screen: see *A sheet in another window*.
+
+### A sheet in another window
+
+A sheet has the shape of the window, and its paper keeps its measure: a wide
+window shows more of it to the left and right, a tall one above and below. So
+what is written at the edge of a wide window would lie beyond the edge of a
+narrow one. It does not: where a notebook holds anything the window's own
+sheet would not — a note, from where it begins to where its writing ends, or
+a line of ink — every sheet is as much larger as it takes, and is shown
+whole. The writing is smaller for it, by as much as the window is too narrow
+(a pinch, or **Alt + wheel**, brings it close, and one finger or the wheel
+slides it); the die in the middle of a sheet stays as large on the paper as
+it was. Turn a phone on its side and a notebook from a desk is as it was
+written.
+
+How much room is needed is worked out when the notebook is opened, when the
+window changes its size, and when notes come in from elsewhere (a merge, a
+step back): sheets do not change their size in the middle of writing. Nothing
+of this is stored — the notes lie where they were put, and a wider window
+shows them as before.
+
+### Saving
+
+A browser does not tell a page where its file lies, and lets no page write to
+disk unasked. So the notebook saves itself over itself in the ways open to it:
+
+- **Chrome, Edge and other Chromium browsers**: the first save asks which file
+  this is — pick the notebook itself. From then on every save writes over it
+  without a question. The browser remembers the file for the next sitting too,
+  and asks once whether the page may still write to it.
+- **Served by something that takes `PUT`** (WebDAV, and many small file
+  servers): the notebook is sent back to the address it came from — in any
+  browser, without a question.
+- **Firefox and Safari, opened from disk**: there is no way for a page to write
+  a file in place. Saving hands the file to the browser as a download under its
+  own name; let it replace the old one.
+
+Nothing is written over what somebody else has saved there meanwhile — from
+another computer that shares the folder, from another window. What lies there
+is read first (a server is asked with `If-Match`). If it is this notebook in
+another state, it is merged in, note by note, the way **merge a copy** does it,
+and the two together are what is written; the notice says how many notes came
+in. If it is something else altogether, the notebook says so and asks where to
+save.
+
+What is not saved yet is not lost with the window: a draft is kept in the
+browser's storage, with the files put in since the last save, and the notebook
+opens from it the next time.
+
+### Earlier versions, copies, parts
+
+The button **⋯** holds what is done less often.
+
+- **history** (**Y**): every save keeps what the file held until then, packed
+  small, inside the file. The versions are listed by the time they were saved;
+  a click shows one. It is only looked at — nothing is saved meanwhile — until
+  **restore** makes it the notebook again, or **×** returns to the present.
+  Restoring loses nothing: it is a change like any other, **Ctrl + Z** takes
+  it back, and what was not saved yet comes back with it. A notebook that was
+  saved before it kept versions lists its first state as "as it first was".
+  Twenty-four versions are kept at most; of the older ones, those go first
+  that share a day with a later one.
+  While a version is looked at, the others are at hand as a **film**: **‹** and
+  **›** go one version back and on, **▶** shows them one after another, and
+  under the buttons stands a mark for each — a click or a tap on one shows it,
+  and so does a pointer or a finger drawn along them. The view stays where it
+  is, so that a sheet is seen as it was then, and then; **restore** takes back
+  the one that shows.
+- **roll the die** (**X**) lands on some note, wherever in the notebook it
+  lies — not on one it has just been to. `{{roll: filter}}` on a line of its
+  own is a button for one of the things a filter finds, and `sort:random` in a
+  list puts it in another order every day.
+- **hide how it works** puts the notebook's account of itself out of sight:
+  the notes a fresh notebook begins with (as long as they are word for word
+  what they were), the sheets of its source, every note tagged `#workings` and
+  everything on a sheet tagged `workings`. Nothing is taken out of the file:
+  it is kept, sheet by sheet, where it belongs, and what it holds of program
+  and of styles goes on working. **show how it works** brings it back; so does
+  **?** when what it would lead to is out of sight; and either is a change that
+  **Ctrl + Z** takes back. `./build.sh --plain` builds a notebook that begins
+  this way: an empty one, with the explanations a button away.
+- **merge a copy**: choose another copy of this notebook — the one from the
+  other computer — and it is taken in note by note. The latest version both
+  copies have kept tells what was changed where: a note changed in one copy
+  only is taken as it was changed, a note deleted in one copy only goes, new
+  notes are added. A note changed in both is kept twice, the other copy's
+  beside this one's and tagged `#conflict` (`{{list: #conflict}}` finds them).
+  The notice says how many notes were added (+), changed (~), taken away (−)
+  and kept twice (⚠); **Ctrl + Z** takes the whole merge back. Two copies
+  that share no version are merged too, but then nothing is deleted and
+  whatever differs is kept twice.
+- **lock**: asks for a password, twice. From then on the file is written in
+  cipher: the notes, their earlier versions and the files they carry are one
+  sealed piece (AES-GCM, under a key made from the password with PBKDF2 and
+  SHA-256, 600,000 rounds), and the page asks for the password before it shows
+  anything. The draft in the browser is sealed too, a die exported from a
+  locked notebook is locked like it, and a locked copy can be merged — it is
+  opened with the password in use, or one that is asked for. An empty
+  password, twice, takes the lock off; the next save writes in the clear
+  again. The program and its source are not sealed: they are no secret.
+- **take in Markdown**: choose files of Markdown (`.md`, `.markdown`, `.txt`),
+  the pictures and other files they show, or a folder of all that packed as a
+  `.zip`. Each file becomes a note named after it, twelve to a die, on a new
+  die in the nearest free well — and **Ctrl + Z** takes them out again. What
+  other notebooks write differently is read as it is meant: `![[picture.png]]`
+  shows the file that came along, a link to another of the files
+  (`[the list](Packing%20list.md)`) becomes a link to its note, and what stands
+  between `---` at the top of a file becomes tags (its `tags:`) and a block of
+  `yaml` at the foot.
+- **export as Markdown**: the notes of the die in view and of the dice inside
+  it, a file each, named after their headings, packed into one `.zip` with the
+  files they show. Drawings stay behind.
+- **copy for readers**: like *export this die*, but the notebook that is
+  written can only be read: turned, zoomed, searched, presented, printed —
+  not written in, drawn on or saved.
+- **export this die**: the die in view and everything inside it, as a notebook
+  of its own — a file named after the sheet in front, without the history.
+- **print the talk** (**Ctrl + P**): see *Talks*.
+- **dark paper** / **light paper**: see *Dark paper*.
+- **record**: see *Pictures, films, files*.
+
+### Keys
+
+While no note is being written in (**Esc** leaves one), every button of the
+tool bar has a key, shown beside its name:
+
+    W write    D draw     L lasso    (also 1 2 3)
+    B back     F find     T today    H straighten the sheet
+    M overview A attach   G language ? the first note
+    P present  R review   Y history  ⋯ what is done less often
+    #  the tags of the sheet in front
+
+**Alt + W / D / L** change the tool even in the middle of writing. On keyboards
+that write other letters (Arabic, Persian, Hebrew, Russian, …) the same keys
+work: the key counts, not the letter.
+
+### What a note understands
+
+    # Heading            **bold** *italic* ~~struck~~ ==marked== `code`
+    - list, - [ ] task   > quotation      ``` fenced code ```
+    [[Name]]             a link to the note with that heading (followed, it is created)
+    [[Name|other words]] the same, reading differently
+    #tag                 short for [[tag]]
+    ((b7))               a link to one block
+    ![[Name]]            transclusion: the note itself, live
+    ![caption](address)  a picture, a film, a sound, a PDF or a web page
+    ![caption|300](address)   … shown so wide; `|300x200` so wide and so high
+    <iframe src="…">     the embed code film sites hand out works as it is
+    ```html … ```        a block of HTML, shown alive in a frame of its own
+    {{list: filter}}     a list of everything the filter lets through
+    | a | b |            a row of a table (see *Tables*)
+    question :: answer   a card to learn by heart (see *Cards*)
+    @2027-03-01          the day something is due (see *Dates*)
+    $a^2 + b^2 = c^2$    a formula
+
+Every link is also a thread, drawn from the word to its note. If the note is on
+another sheet, a short thread sets off the way it lies. Click a thread, anywhere
+along it, to go where the link leads; **back** returns. A note that is linked to
+from another sheet carries a small mark at its far top corner: click it to go to
+the note that links here — if several do, they are laid out to choose from.
+Put the caret into a note to see what links to it.
+
+**Names are offered while a link is written.** Type `[[` — or `![[` for a
+transclusion — and under the caret stand the names there are to link to: the
+notes last gone to first, then those of the sheet in front, then the others.
+Go on typing and the list narrows: names that begin with what is written, then
+names in which a word begins with it, then names that hold it anywhere (up to
+eight). **↑ ↓** go through them, **Enter** or **Tab** writes the chosen one out
+and closes the brackets, a click or a tap on a name does the same; **Esc** sends
+the list away without leaving the note. A name picked in the middle of a link
+that is already there takes the place of the whole name and leaves what comes
+after a `|`. The files of the program are offered to a name that begins with
+`$`: `![[$:/act` finds `$:/src/act.rs`. Nothing is offered inside code, nor to
+a caret that only passes through a link.
+
+Drawings are notes too: throw a lasso around some ink, choose **name**, and it
+can be linked to and transcluded like any note.
+
+**A note that is renamed takes its links along.** Change a heading, leave the
+note, and every `[[link]]`, `![[transclusion]]` and `#tag` that led to the old
+name is rewritten to the new one — unless another note already bears that
+name. One **Ctrl + Z** takes both back. The same holds for a drawing that is
+given another name.
+
+**Where a link leads** shows when the pointer rests on it, or on its thread:
+the heading and the first lines of the note.
+
+**Mentions.** With a note in hand, the panel of what links to it also lists the
+notes that say its name without linking to it; the button **[[ ]]** beside
+one makes the mention a link.
+
+**Pins.** The chip **★** tags the selected notes `#pin` (or takes the tag
+away). Tags that mark something — `#pin`, `#template/…`, `#conflict` — need no
+note of their own: they are not shown as links that lead nowhere, and a click
+on one finds what bears it. **find**, before anything is typed, offers the pinned notes (★) and
+then the notes last gone to (↺).
+
+**Formulas** stand between dollar signs and are written the way TeX has it:
+`$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$`. Greek letters, the common signs
+(`\le \in \to \infty` …), `^` and `_`, fractions (`\frac`, `\binom`), roots
+(`\sqrt{x}`, `\sqrt[3]{x}`) and marks above a letter (`\vec \hat \bar
+\overline`) are understood, and set as they are written by hand: the numerator
+over the denominator, the root sign over what it holds, the line making room
+for them. `$$…$$` on a line of its own sets a formula in the middle of the
+note, larger, with the bounds of a sum above and below its sign. What is not
+understood is written as its name. Prices are left alone: "$5 and $10" is no
+formula.
+
+What TeX writes between `\begin{…}` and `\end{…}` is set too, with `&` between
+the columns and `\\` between the rows: `matrix` and its kin in brackets
+(`pmatrix` round, `bmatrix` square, `Bmatrix` curly, `vmatrix` and `Vmatrix`
+between bars), `cases` behind one curly bracket, `array{lcr}` with its columns
+to the left, the middle or the right, and `aligned` (`align`, `split`) for
+lines that stand under each other, lined up where the `&` stands:
+
+    $$\begin{pmatrix} a & b \\ c & d \end{pmatrix}$$
+    $$|x| = \begin{cases} x & x \ge 0 \\ -x & x < 0 \end{cases}$$
+    $$\begin{aligned} (a+b)^2 &= (a+b)(a+b) \\ &= a^2 + 2ab + b^2 \end{aligned}$$
+
+**Code** in a fenced block is coloured when the fence names its language
+(```` ```rust ````, `python`, `js`, `sql`, `sh`, and many more): words of
+command bold, what stands in quotes and numbers in a colour, remarks faint.
+
+### Tables
+
+Lines that begin with `|` are the rows of a table; the first is its head.
+
+    | Thing | Price |
+    |-------|-------|
+    | pear  | 3     |
+    | apple | 12    |
+    | all   | =sum  |
+
+A click on a cell of the head sorts the rows by that column, a second click
+the other way round — by number where the whole column is numbers. A cell that
+says `=sum`, `=avg`, `=count`, `=min` or `=max` shows that of its column, and
+its row stays at the foot. To write in a table, click anywhere else in it.
+
+`{{chart}}` on a line of its own under a table draws it. The first column
+names what stands along the foot; every other column that holds numbers is a
+row of bars, in a colour of its own (rows that work something out, like
+`=sum`, are left out).
+
+    {{chart}}             bars, a row for every column of numbers
+    {{chart: line}}       lines instead
+    {{chart: Price}}      this column only (by its name, or its number: 2)
+
+### Dates
+
+`@2027-03-01` in a task or a note says when it is due.
+
+A day is written year, month, day: that is how it is kept, the same in every
+language, so that a notebook reads alike wherever it is opened. It is *shown*
+the way the notebook's language writes it — `01.03.2027` in German,
+`03/01/2027` in American and `01/03/2027` in British English (the browser
+says which), `2027/03/01` in Japanese — wherever it stands outside code: after
+an `@`, in a heading (the note of a day is named by its day), in a link, in a
+list. Click into the note and it stands there as it is kept. After an `@` it
+may be typed the local way too — `@1.3.2027`, `@3/1/2027`, `@2027/3/1`,
+`@2027年3月1日` — and is rewritten as it is kept when the note is left. With
+dots the day comes first; between strokes with the year last, the language
+says whether day or month does. The days are those of the Gregorian calendar,
+in the digits 0 to 9, in every language.
+
+    due:any  due:none          has a day, has none
+    due:today  due:tomorrow    is due then
+    due:<today  due:overdue    was due before today
+    due:week                   is due within seven days
+    due:<=+14  due:>2027-01-01 before or after a day, counted from today or named
+    sort:due                   the earliest first
+
+    {{list: is:todo due:<today}}     what is late
+    {{agenda}}                       every open task that has a day, day by day
+    {{agenda: #work}}                … of those tagged work
+
+A day comes round again when a rhythm follows it, without a blank:
+`@2027-03-01+1w` every week, `+3d` every third day, `+2w`, `+1m` (the 31st
+falls on the last day of a shorter month), `+1y`. Tick a task that has one and
+it is not done for good: its day moves on to the next time after today, and
+the box stays open. Anything else that carries such a day — the note of a
+birthday, `@1815-12-10+1y` — is due the next time its day comes.
+
+`{{calendar}}` shows a month: the days of its weeks in a table (the week
+begins as it does where the notebook's language is spoken), the days on which
+something is due marked, today bold, and under it what is due, day by day.
+What comes round again is marked every time, and listed the first.
+
+    {{calendar}}              this month: the open tasks that have a day
+    {{calendar: +1}}          next month (-1: the last)
+    {{calendar: 2027-03}}     a month by its name
+    {{calendar: #work}}       narrowed by a filter
+    {{calendar: is:note}}     the notes that carry a day
+
+A list holds the tasks and cards of the note it stands in, though not that
+note itself; the tasks and cards of a template are in no list.
+
+### Numbers
+
+In place of `list`, the words `count`, `sum`, `avg`, `min` and `max` give one
+number instead of lines: how many things the filter lets through, or that of
+the last number each of them carries.
+
+    {{count: is:todo}}               how many tasks are open
+    {{sum: is:todo #shopping}}       what they come to
+
+What the notebook works out — these numbers, the `=sum` of a table, the marks
+along a chart — it writes the way its language writes numbers: `1,234.5` in
+English, `1.234,5` in German, `1 234,5` in French, `12,34,567` in Hindi; where
+the browser speaks the same language, as that language is written where the
+browser is at home (`1.234,5` in Spain, `1,234.5` in Mexico). A whole number
+stays whole, anything else has two decimals at most.
+
+What you write is read as it is written, and stays as you wrote it. `1,250.50`
+and `1.250,50` are the same number whoever reads them, `3,5` is three and a
+half in every language, and what sets thousands apart may also be a space
+that does not break, or an apostrophe (`1’250.50`); a plain space counts only
+where the language uses one (`2 500` in French and Russian). The one case that
+takes the language to settle is a single mark followed by exactly three digits:
+`1.234` is a thousand and more in German and little more than one in English.
+The figures may be those of any script — `١٢٣`, `۱۲۳`, `१२३`, `１２３` — but what is
+worked out is written in the digits 0 to 9, like the days. A day (`1.3.2027`,
+`3/1/2027`), a time (`14:30`) and a part (`3/4`) are not numbers.
+
+### Templates
+
+A note tagged `#template/day` is what the note of a day begins with: **today**
+(**T**) writes it into the new note, without the tag and the template's own
+heading; `{{title}}` and `{{date}}` are filled in. `#template/meeting` is taken
+for every new note whose name begins with "meeting", and so on for any word.
+
+### Cards
+
+A line `question :: answer` is a card. **review** (**R**) asks the cards that
+are due, one after the other: **Enter** shows the answer, **1** to **4** say
+how it went — again, hard, good, easy — and the card comes back after a time
+that grows with each good answer (twenty new cards at most in one sitting).
+The schedule is saved with the notebook. `{{list: is:card}}` lists the cards,
+`{{count: is:card}}` counts them.
+
+### The pen
+
+With **draw**, a tray above the tool bar holds six colours and three nibs: the
+pen, a broad marker the paper shows through, and a rubber that takes away the
+lines it touches (the other end of a pen with two ends rubs out too).
+Hold the pen still for half a second at the end of a line, and a rough line
+becomes straight, a rough circle round, a rough box or triangle gets straight
+sides. A line that leads from one note to another becomes an arrow when it is
+rested on, and the arrow holds on to both: move either note and it comes
+along, from edge to edge; take one of the notes away and the arrow goes with
+it (undo brings both back).
+
+### Lists
+
+`{{list: filter}}` on a line of its own shows everything in the notebook that
+the filter lets through — one line for each, every line a link to what it
+names. The list is alive: it changes as the notebook does.
+
+`{{board: todo doing done}}` sets things in columns, one for each tag named
+(eight at most; whatever else is written is a filter: `{{board: mon tue wed
+is:note #recipe}}`). It shows tasks unless the filter says otherwise. **«** and
+**»** on a card move it to the column next door; picked up — dragged by the
+pointer, or carried by a finger that has rested on it — it goes to any column.
+Moving a card rewrites its tag where it is written: in the line of the task,
+or in the note.
+
+    #tag               carries the tag (a note: written in it; a sheet: given to it)
+    [[Name]]           links to the note or drawing of that name
+    word  "two words"  contains the text
+    sheet:here         lies on the sheet the list is on      die:here   on its die
+    sheet:#tag         lies on a sheet that carries the tag
+    is:note  is:task  is:todo  is:done  is:sheet  is:drawing  is:card
+                       what kind of thing it is (without one: notes)
+    a b                a and b
+    a | b              a or b
+    -a                 not a
+    ( … )              to say what goes with what
+    created:week  modified:today
+                       lies on a sheet begun, or last changed, then (see
+                       "Sheets and their tags"; what follows the colon is what
+                       follows due: — but a week is the one just gone by)
+    creator:ada  modifier:me
+                       … begun, or last changed, by somebody of that name
+    sort:modified  sort:created
+                       the sheet changed (or begun) last comes first
+    limit:20           no more lines than that
+    as:embed           not a line for each, but the thing itself: every note
+                       found is shown in full, as ![[…]] shows it; of a sheet,
+                       all its notes (::transclude says the same; 24 at most,
+                       unless limit: says more)
+
+    {{list: #urgent -#done}}              notes tagged urgent but not done
+    {{list: is:todo sheet:here}}          the open tasks on this sheet
+    {{list: is:sheet #project}}           the sheets tagged project
+    {{list: [[Kubushka]] | "the die"}}        what links to Kubushka, or says "the die"
+    {{list: is:drawing}}                  every named drawing
+
+### Talks
+
+**P** — or the button **present** — shows the notebook as a talk: the tools and
+the threads step aside, the page takes the whole screen where the browser lets
+it, and one slide follows the other.
+
+    →  ↓  Space  PageDown  Enter     the next slide
+    ←  ↑  PageUp  Backspace          the one before (Shift + Space too)
+    Home  End                        the first, the last
+    Esc                              ends the talk
+
+The same steps stand at the bottom of the window while a hand is on the pointer
+or the keys, and leave the slide alone after. What the slides are depends on
+what is in hand when the talk begins:
+
+- **A note** (the caret is in it, or it is selected): its links are the slides,
+  in the order they are written. A link to the heading of a sheet — its first
+  heading — shows the whole sheet; any other link shows the note or the drawing
+  it leads to, as large as the window allows. A `{{list: …}}` gives a slide for
+  each of its lines, so `{{list: is:sheet #talk}}` is a talk of every sheet
+  tagged `talk`. Tags and web addresses are passed over. While the caret is in
+  a note, **P** writes a p: use the button.
+- **Nothing**: the sheets of the die in view follow each other, 1 to 6, and
+  after each sheet those of the die that lies on it, and so on down — the die
+  read like a book with chapters. Empty sheets are left out. The talk begins
+  with the sheet in front; **Home** goes to the first. A talk longer than six
+  sheets simply goes on inside: after sheet 6, on the die that lies on it.
+
+So a talk is a note like any other — a numbered list of links is enough — and a
+notebook can hold as many as it likes:
+
+    # My talk
+    1. [[The World]]
+    2. [[Asia]]
+    3. [[Germany]]
+
+Everything still works during a talk: zoom, turn, follow a link, play a film;
+the next step flies on to the next slide from wherever that led. **back**,
+after the talk, returns to where it began.
+
+**Ctrl + P** — or **print the talk** under **⋯** — prints the talk that is on,
+or the one that would begin here: every slide is drawn without the tools and
+printed on a page of its own, in the shape of the window. Where the printer is
+"Save as PDF", that is a PDF of the talk.
+
+### Sheets and their tags
+
+A sheet carries tags of its own. Click the pips in its corner (or press `#`)
+and type them; they are written beside the pips. The search panel finds sheets
+by their tags, lists do (`is:sheet #tag`, `sheet:#tag`), and so do style sheets.
+
+A sheet also knows four things of itself: when it was **created** — first
+written on —, when it was last **modified**, and by whom each time. They stand
+under the field for its tags, and the text mirror says them with the sheet's
+name. `{{sheet}}` on a line of its own says them in a note, of the sheet the
+note lies on.
+
+- *Who* is the name you give under **your name**, in the same place. This
+  browser keeps it (not the notebook); it is written on the sheets you change
+  from then on. Without a name, sheets know when and not who.
+- Writing, moving, drawing, ticking a box, naming tags: each is a change, and
+  undo takes back what was known with it. A click that writes nothing is none,
+  and neither is opening a notebook, looking at an earlier version, switching
+  the language, or putting how it works out of sight. A sheet wiped clean and
+  written on again is a new sheet.
+- Of sheets that were there before any of this, and of a notebook's first
+  notes, nothing is known until somebody changes them — and then only when
+  they were changed, not when they were begun.
+- When two copies are merged, a sheet is as old as the older copy says and as
+  lately changed as the later one says.
+
+Lists ask for all of it:
+
+    created:any  created:none    it is known when the sheet was begun, or not
+    modified:today  modified:yesterday
+    modified:week  :month  :year  within the last 7, 31, 366 days
+    created:<2027-01-01          before a day — written as it is kept, or the
+                                 way it is written where you are: 24.12.2026
+    modified:>=-3                counted from today: in the last three days
+    creator:ada  modifier:ada    by somebody whose name holds "ada"
+    creator:me   modifier:me     by the name this browser keeps
+    creator:none                 by nobody who said a name
+    sort:modified  sort:created  the latest first; what is not known, last
+
+    {{list: is:sheet modified:week sort:modified}}   what was worked on lately
+    {{list: is:todo modifier:me}}                    open tasks on sheets I changed last
+    {{count: is:sheet created:month}}                how many sheets are new
+
+Whatever lies on a sheet — a note, a task, a card, a drawing — is found by
+what is known of its sheet: the times and names are the sheet's, not each
+note's.
+
+### Styles
+
+A fenced block of CSS in any note is a style sheet for the whole notebook:
+
+    ```css
+    [data-tag="urgent"] { color: #7a2318; background: #f3dfbd; border-left: 4px solid #b5472f; padding: 6px 10px; }
+    [data-title="Motto"] { box-shadow: 0 2px 8px rgba(0,0,0,.3); border-radius: 6px; }
+    .note:not([data-tag]) { opacity: .9; }
+    ```
+
+Every note stands before the style sheet as an element
+`<div class="note" data-tag="…" data-tags="all its tags" data-title="its heading" data-die="…" data-face="1…6" id="n…">`,
+and a note with several tags is matched once for each of them. Selectors,
+cascade, custom properties, `:is()`, `:not()`, media queries — all of CSS
+works, because the browser itself does the matching. What is then painted:
+`color`, `background` (a colour or a `linear-gradient`), `border`,
+`border-radius`, `padding`, `box-shadow`, `opacity`, `filter`,
+`mix-blend-mode`. Lengths are in the note's own measure (16px is the height of
+its writing), so a styled note looks the same at every zoom. The style sheet
+cannot reach outside the notes: not the page, not the tools.
+
+A sheet stands before the style sheet too, as
+`<div class="sheet" data-tag="…" data-tags="all its tags" data-die="…" data-face="1…6">`,
+and its notes are its children:
+
+    ```css
+    .sheet[data-tag="night"] { background: #1b2238; color: #f1e6cd; }
+    .sheet[data-tag="night"] .note { border-bottom: 1px dotted #f1e6cd; }
+    .sheet[data-face="6"] { border: 8px solid #b5472f; }
+    ```
+
+The colour of a sheet is the ink of everything on it — writing, drawings, the
+pips — unless a note says otherwise. For a sheet, 1px is 1/800 of its width.
+
+### Dark paper
+
+Where the device is set to dark, the paper is dark and the ink light: the
+writing, the drawings, the pips, and the buttons and panels over the paper.
+The colours of the pen are the same, a little lighter, and nothing is stored
+differently — a drawing made on dark paper is the same drawing on light.
+When the device changes its mind, at dusk say, the paper follows.
+
+**dark paper** and **light paper**, under **⋯**, turn it by hand. The browser
+remembers that for as long as it differs from what the device says; choose
+what the device says anyway and the paper follows the device again. An
+address can ask too: `kubushka.html?paper=dark`, `?paper=light`.
+
+A style sheet in a note goes on working. A note or a sheet that it gives a
+light ground and no ink of its own was written for dark ink, and keeps dark
+ink on dark paper as well; a style that names a dark ink and no ground is
+taken at its word. `@media (prefers-color-scheme: dark)` in a style sheet
+goes by the device, not by the button. A talk is printed on light paper
+whatever the screen shows, and what a note says in HTML keeps its light
+ground.
+
+### Pictures, films, files
+
+`![](address)` on a line of its own embeds, according to what the address ends in,
+a picture, a film, a sound, or a page in a frame (PDFs included). YouTube and
+Vimeo addresses are turned into their embeddable form. Local files are dropped
+onto the paper, pasted, or chosen with **attach**; they are kept inside the
+notebook file itself and travel with it.
+
+**record**, under **⋯**, records what is said into the microphone; a sign at
+the top of the window shows that it is on, and a click on it ends the
+recording. What was said is then a sound like any other: a note that plays
+it, the file kept inside the notebook.
+
+Several on one line, with blanks between them — `![|52](a.png) ![|63](b.jpg)` —
+lie side by side, as many as the note is wide; each on a line of its own, they
+lie one beneath the other.
+
+Whatever is set into a note has a small corner at its far end: pull at it to
+size it. Pictures and films keep their shape; pages, PDFs and HTML take the
+width and height given. The size is written into the line (`![caption|300](…)`,
+`<iframe width="…" height="…" …>`, ```` ```html 420x260 ````), in the measure of
+the note: 16 is the height of a line of its writing.
+
+HTML written in a note is shown, not run: its scripts stay off until its head
+is clicked, and are off again when the notebook is opened the next time. Even
+then the frame has no origin of its own — it cannot read the notebook, its
+notes or its files.
+
+### Modules and plugins
+
+A notebook can carry program of its own, written in the notebook: JavaScript in
+a fenced block named `module` or `plugin`. The language is the one every
+browser already runs, so the file still needs nothing but itself.
+
+- A **module** makes things a note can call on: macros, widgets, filters,
+  sorters, sums — and functions for other blocks.
+- A **plugin** can do all that and may also act on the notebook: commands
+  among the buttons, moments it is told of, ways out of the notebook and into it.
+
+Each block is handed one thing, `kubushka`, and says with it what it makes. A fresh
+notebook has an example of every kind, each with something to try: on the die
+beside the note on templates (**find**: *Modules and plugins*).
+
+````
+```module
+kubushka.macro('stars', (n) => '★'.repeat(n) + '☆'.repeat(5 - n));
+```
+{{stars: 4}}
+````
+
+What a module can make:
+
+| | written | used |
+|---|---|---|
+| macro | `kubushka.macro(name, (args, ctx) => markdown)` | `{{name: args}}` on a line of its own, or within a paragraph |
+| widget | `kubushka.widget(name, (args, g, ctx) => { … }, (args, at, ctx) => newArgs)` | `{{name: args}}` on a line of its own |
+| filter | `kubushka.filter(name, (thing, arg) => true or false)` | `name:arg` in any list |
+| sorter | `kubushka.sorter(name, (thing) => number or word)` | `sort:name` in any list |
+| sum | `kubushka.calc(name, (numbers, things) => number or text)` | `{{name: filter}}` |
+| interface | `kubushka.provide(name, { … })` | `kubushka.use(name)` in any other block, whatever their order |
+
+- A **macro** returns Markdown — lines of it, links, tasks, even other calls.
+  Pictures in it are shown if the notebook keeps them; nothing is fetched
+  from elsewhere for what a module says.
+  Where its name is written as code (`` `{{stars: 4}}` ``) it is left alone.
+- A **widget** draws with `g`: `g.size(w, h)`, then `g.rect(x, y, w, h, how)`,
+  `g.line(x1, y1, x2, y2, how)`, `g.circle(x, y, r, how)`, `g.arc(x, y, r, from, to, how)`,
+  `g.path([[x, y], …], how)` and `g.text(words, x, y, how)`. `how` may say
+  `fill`, `stroke`, `width`, `round`, `alpha`, and for text `size`, `align`,
+  `bold`, `italic`, `mono`. A colour is `'ink'` (the ink of the place — light on
+  dark paper), `'faint'`, or any colour CSS knows. A widget is as wide as it
+  says, or as the note has room for. Its second function answers a click or a
+  tap (`at.x`, `at.y` in the widget's own measure, `at.w`, `at.h` its size);
+  what it returns is written into the note in place of the old args — the
+  state of a widget is text in the note, saved with it, and undone like
+  anything typed.
+- A **filter** and a **sorter** are handed a thing with its `kind` (`note`,
+  `task`, `done`, `card`, `sheet`, `drawing`), its `text` in small letters,
+  its `tags` and its `due` day. A sorter's numbers are ordered by size, its
+  words by their letters.
+- A **sum** is handed the last number of everything its filter finds, read the
+  way the notebook reads numbers, and the things themselves; a number it
+  returns is written the way the language writes numbers.
+- `ctx.again(seconds)` in a macro or a widget asks to be called again after a
+  while (a clock, a countdown); `ctx.block` is the note the call stands in.
+
+What only a plugin may do:
+
+| | written | what it does |
+|---|---|---|
+| command | `kubushka.command(label, (ctx) => { … })` | a button under **⋯** (marked ▸); `ctx.note` is the note in hand: `{ id, text }` |
+| moment | `kubushka.on('open' or 'leave' or 'save', (note) => { … })` | told when the notebook is opened, a note is left after writing, the notebook is saved; what `leave` returns becomes the text of the note |
+| way out | `kubushka.exporter(label, { ext, mime, filter }, (things) => text)` | a button under **⋯** that saves what the function returns as a file |
+| way in | `kubushka.importer(label, { accept }, (text, file) => note or [notes])` | a button under **⋯** that asks for a file and writes a note for every text returned |
+
+A plugin changes notes with `kubushka.change(id, text)`, writes new ones with
+`kubushka.add(text, { near: id })`, saves a file with `kubushka.save(name, text, mime)`
+and runs a command with `kubushka.run(label, note)` — in a command, in a moment,
+in the click on one of its widgets, not while something is merely shown. Every
+change is a step that **undo** takes back.
+
+What any block can ask: `kubushka.notes(filter, near)` and `kubushka.tasks(filter, near)`
+give what a filter finds (`await` them) — each thing with `id`, `kind`, `text`,
+`tags`, `due`, `n` (its last number), `die` and `face`; `near` is the note
+from which `sheet:here` and `die:here` are meant. `kubushka.note(id)` gives one
+note, or the note in hand. `kubushka.today()`, `kubushka.lang`, `kubushka.night` say how
+things stand; `kubushka.number(n)` and `kubushka.date(day)` write the way the language
+does; `kubushka.say(words)` shows a notice.
+
+- A **drawn block**: `kubushka.block(name, (text, g) => { … }, (text, at) => newText)`
+  gives a fenced block of that name a face. What stands between the fences is
+  handed to the first function, which draws as a widget does; what the second
+  returns on a click is written between the fences instead. While the note is
+  being written in, the block is its text.
+- A call may stand in a point of a list (`- {{q: 200 g}} flour`), not only in a
+  paragraph. In a task it is left as it is written: its box is for ticking.
+
+**Where it runs.** Not in the page: in a worker inside a frame that has no
+origin and is allowed no address at all. A block cannot reach the network, the
+page, the notebook file, the browser's storage or the device; it gets what it
+asks `kubushka` for, and nothing else. A function that does not come back within
+four seconds is stopped, and not called again until its block is changed.
+
+**Who lets it run.** Program that comes with a notebook from elsewhere does
+not run until the reader says so: a notice counts the blocks that wait, and
+**run the modules** under **⋯** lets them. The leave is for that program, word
+for word, and is remembered by the browser; a block that is changed elsewhere
+waits again. What is written in this browser — typed or pasted into a note
+that is being written in — runs at once, and so do the examples the notebook
+is planted with; a note that is pasted whole, merged or taken in waits. `{{modules}}` lists every block — what
+it has made, and whether it runs (✓), waits (◌) or has failed (⚠ and why).
+**run the modules** lists the blocks that wait, each by its kind and the first
+words of its note: a click on one goes to it, **run** beside it gives leave to
+that block alone, the last row to all of them.
+
+**Carrying a module elsewhere.** A module is a note. Choose it (the lasso, or a
+finger that rests on it) and **export as Markdown** writes that note alone, as
+one `.md` file; **take in Markdown** in another notebook lays a single note on
+the sheet in view — where its program waits for leave like any that comes
+from elsewhere.
+
+### Words for every reader
+
+Notes are painted on a canvas, which says nothing to a program that reads a
+page. So the sheet in view is there a second time, as plain HTML under the
+picture, word over painted word: notes in their reading order with headings,
+lists, tables, links and boxes to tick, the buttons with their names, notices
+as they appear. A screen reader reads it, the browser's own search finds what
+is written on the sheet, and its translation puts the sheet into another
+language (the translated words then show, over the painted ones). A link, a
+box or a button that is pressed there does what the painted one does.
+
+## The launcher
+
+A notebook needs nothing but a browser. For a desk where notebooks are opened
+every day there is, beside that, a program of their own: `launcher/` - a window
+without an address bar, without menus, with nothing of a browser's about it. Its
+first page is an overview of the notebooks; every notebook that is opened gets a
+tab.
+
+    launcher/kubushka                 # start it
+    launcher/kubushka some.html       # … and open this notebook, wherever it lies
+    launcher/install.sh           # put it among the programs of the desktop (Linux; --remove undoes it)
+    npx electron launcher         # the same on Windows, where the first two lines are no programs
+    node launcher/test.mjs        # its tests (on a display nobody sees: needs Xvfb)
+
+It runs on [Electron](https://www.electronjs.org): one that is installed
+(`electron`, `electron43` …) is found by itself, `ELECTRON=/path/to/it` names
+another, and `cd launcher && npm install electron` fetches one. Nothing else is
+needed, and nothing is built.
+
+**The notebooks** are the files of one folder - `Kubushka` in the documents folder,
+unless another is chosen under **⋯**. They stay what they are: single files that
+any browser opens, that can be copied, mailed, synchronised. A notebook put into
+the folder by hand appears in the overview; one taken out of it is gone from
+there. For each the overview shows a picture of how it was left, when it was
+last written, and how many sheets, notes and open to-dos it has - counted as
+far as they are shown: of a notebook that keeps how it works out of sight, the
+sheets that explain it are not its contents, and one that holds nothing else is
+one in which nothing is written yet. A notebook under lock shows none of this:
+no picture of it is ever taken.
+
+- **+ new notebook** asks for a name, a colour and what should be in it: the
+  first notes (the notebook explains itself), nothing (how it works stays out of
+  sight) - or a copy of one of your **templates**. The notebook new ones begin
+  as is the one built beside this folder (`./build.sh` makes `kubushka.html`) -
+  or a file of that name in `launcher/templates/`, for a launcher that is
+  carried elsewhere; an installed launcher brings it along.
+- **Templates** are notebooks of the folder that you have marked: **⋯ → use as
+  a template** (and **no longer a template** to take the mark off). A template
+  wears a small label in the overview and stands, by its name, among the choices
+  of **+ new notebook**; the new notebook is a copy of the file as it is at that
+  moment - notes, drawings, files kept in it, its own program if it has one - and
+  is a notebook like any other, no template itself. A template stays a notebook
+  too: open it and change it, and the copies made afterwards begin from what it
+  has become. The marks are kept with the launcher's settings, not in the files.
+- **⋯** on a notebook: open, rename, duplicate, use as a template, a colour for
+  its ribbon and its tab, show in the folder, delete - which asks, and then
+  moves the file to the trash of the computer, from where it can be taken back.
+- **⋯** at the top: your name (told once here, every notebook opened afterwards
+  knows who writes - see *Sheets and their tags*), paper as the device has it,
+  light or dark, the language of the launcher (the same fourteen; notebooks that
+  are new are opened in it), the folder, and **take in a file…** for notebooks
+  that lie elsewhere and should be copied here.
+
+**Saving** is what it is behind a web server that takes files: **save**, or
+Ctrl+S, writes the notebook into its file, in place - no dialog, no download.
+A tab shows a dot while its notebook is not saved; closing it then asks: save,
+close anyway, or stay. What is closed without saving is kept as a draft, as in
+a browser, and is there when the notebook is opened again.
+
+| | |
+|---|---|
+| Ctrl+T | the overview |
+| Ctrl+N | a new notebook |
+| Ctrl+W | close the tab |
+| Ctrl+Tab, Ctrl+Shift+Tab (or Ctrl+PageDown, Ctrl+PageUp) | the next tab, the one before |
+| Ctrl+1 … Ctrl+9 | the overview, the first tab, the second … |
+| F11 | the whole screen |
+| Ctrl+Q | quit - asks for every notebook that is not saved |
+| in the overview: arrows, Enter | from notebook to notebook, open |
+| in the overview: `/` or Ctrl+F, F2, Delete, Esc | find, rename, delete, leave |
+
+All other keys belong to the notebook, as ever.
+
+How it is made: the launcher starts no server and listens on no port. Every
+notebook is given an address of its own - `http://<id>.kubushka.localhost/<name>.html`
+- that the program answers itself, from the file, and only for the tab the
+notebook is open in. To the notebook this is a server that takes files, so the
+notebook is exactly the one a browser would open: nothing is added to it and
+nothing in it knows of the launcher. And because every notebook has its own
+address, each has its own drafts and its own memory, and the modules of one
+cannot read or write another - nor any other file. Links that lead out open in
+the browser of the computer. Settings and the pictures of the overview lie in
+the program's own folder (`~/.config/Kubushka` on Linux), never in the notebooks.
+
+`KUBUSHKA_LIBRARY` names the folder of the notebooks and `KUBUSHKA_LANG` the language
+for as long as none has been chosen; `KUBUSHKA_USER_DATA` another place for the
+settings, `KUBUSHKA_TEMPLATES` another for the notebook new ones begin as, and
+`KUBUSHKA_TIMING=1` says how long the overview took to appear.
+
+### Installers
+
+For a computer on which nothing is to be set up by hand, the launcher is packed
+with its own Electron and with the notebook new ones begin as:
+
+    cd launcher
+    npm install                   # once: fetches electron-builder
+    node dist.mjs                 # → dist/: whatever this computer can make
+    node dist.mjs win mac linux   # … or what is named
+
+| made on | | |
+|---|---|---|
+| Windows | `Kubushka-…-windows-x64-setup.exe`, `…-arm64-setup.exe`, and one `…-windows-setup.exe` for both | an installer: a double click, no questions; it installs for the one who runs it |
+| a Mac | `Kubushka-…-mac-x64.dmg`, `…-arm64.dmg` (and the same as `.zip`) | a disk image: drag Kubushka to Applications |
+| Linux | the installers for Windows (needs `wine`), `Kubushka-…-mac-….zip`, `Kubushka-…-linux-x86_64.AppImage` | a disk image for a Mac can only be made on a Mac; the zip holds the same program |
+
+Nothing of this is signed, and both systems say so. Windows shows "Windows
+protected your PC" - **More info**, then **Run anyway**. A Mac refuses a
+program from the net that nobody vouches for: a disk image made on your own Mac
+opens after a right click and **Open**; a zip made on Linux has to be told
+`xattr -cr Kubushka.app && codesign --force --deep -s - Kubushka.app` first. To
+spare readers that, sign: with a certificate for Windows, and with an Apple
+developer identity (and notarisation) on a Mac - electron-builder takes both
+from the environment (`CSC_LINK`, `CSC_KEY_PASSWORD`; `APPLE_ID`,
+`APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) when `node dist.mjs` runs.
+
+`KUBUSHKA_APP=dist/linux-unpacked/kubushka node test.mjs` runs the launcher's
+tests against the packed program instead of this folder.
+
+## Building it
+
+    ./build.sh                    # → kubushka.html, a fresh notebook
+    ./build.sh --notes old.html   # the new program around the notes (and files) of an old notebook
+    ./build.sh --plain            # a notebook that keeps how it works out of sight until asked
+    cargo test --lib              # the unit tests
+    node tests/browser.mjs        # the browser tests (needs chromium; CHROME=/path/to/it otherwise)
+
+Needed: Rust with the `wasm32-unknown-unknown` target (`rustup target add
+wasm32-unknown-unknown`). There are no dependencies, neither crates nor
+JavaScript libraries.
+
+    cargo run --release --bin weave -- --unweave kubushka.html dir
+
+takes any notebook apart again: the source tree, the compiled program, the
+notes, and the files kept in it.
+
+## How it is made
+
+- `src/` — the program. `model.rs` the notebook, `mark.rs` Markdown and layout,
+  `geom.rs` dice and sheets, `app.rs` the view, `act.rs` what hands do,
+  `view.rs` drawing, `query.rs` the filters of lists, `seed.rs` and `lang/` the
+  first notebook in fourteen languages (English, German, French, Spanish,
+  Portuguese, Italian, Russian, Arabic, Persian, Hebrew, Hindi, Chinese,
+  Japanese, Korean — Arabic, Persian and Hebrew mirrored). A language is one
+  file: copy `lang/en.rs`, translate it, check it with
+  `python3 tests/check_lang.py xx`, and add it to `LANGS` in `i18n.rs` and to
+  the sources in `bin/weave.rs`.
+- `web/boot.js` — the thin layer between the program and the browser: a canvas,
+  a hidden text field for typing and input methods, frames for embedded pages.
+- The program a notebook carries (`module` and `plugin` blocks) is found by the
+  core (`App::sync_code`) and run by `web/boot.js` in a closed frame; the core
+  asks what came of it through a handful of hooks — `host::module` for a call
+  in a note, `module_test` and `module_key` for lists, `widget_draw`,
+  `module_command`, `module_event` — and offers `module_query`, `module_edit`
+  and `module_here` in return.
+- `web/shell.html` — the page around it. `src/bin/weave.rs` binds everything
+  into one file.
+
+Everything is drawn on one canvas. Each part of the file is a script element:
+the notes as JSON, every source file as text, kept files and the program as
+base64. Saving writes those parts out again around the new notes.
+
+### Keeping it quick
+
+The canvas is drawn by the graphics card, as far as the browser lets it. What
+costs time on a large screen is painting a sheet stroke by stroke — every
+letter, every shadow — for every frame. So a sheet is painted once, into a
+picture of its own that stays on the graphics card, and from then on that
+picture is laid onto the canvas: turned with the die, scaled while flying to
+another, moved. It is painted again only when it would look different. That is
+not guessed at: for every frame the sheet is painted *dry* — every stroke is
+added up instead of drawn, which costs little — and the sums are compared.
+While the view is still, the picture is exactly what the sheet would be, pixel
+for pixel; while it moves, the picture at hand is used, and a sharp one follows
+as soon as things rest. A sheet with something alive on it (a page in a frame,
+a film that runs) is painted the long way, as is one the view is deep inside.
+The miniatures of the overview are kept the same way.
+
+What grows with the notebook is kept from one change to the next rather than
+worked out again: what each note links to and is called, what the lists want to
+know of it, how it is laid out. Threads are looked for only among the dice that
+are in sight. Undo remembers what was changed, not the whole notebook.
+
+## Limits worth knowing
+
+- The launcher is for desks. It is tested on Linux; its installers for Windows
+  and macOS are made and are meant to work, but it has not been started on
+  either yet, so the frame of its window there is a guess. It
+  is no program for a phone; there a notebook is opened in the browser, as
+  before. In the launcher every notebook has an address of its own, so what a
+  browser remembers per site - drafts above all - is remembered per notebook,
+  and by the name of its file: rename a notebook with the launcher (which
+  refuses while it is not saved) rather than in the folder, or a draft that was
+  not saved stays behind under the old name.
+- Sites decide whether they may be shown in a frame; many refuse. YouTube plays
+  only for a page that has an origin (it answers "error 153" otherwise), and a
+  notebook opened directly from disk (`file://`) has none: there a YouTube film
+  opens in a tab of its own. Serve the notebook from any web server
+  (`python3 -m http.server`, then http://localhost:8000/kubushka.html) and it
+  plays in place.
+- Of a style sheet, layout properties (`font-size`, `margin`, `display`, …) have
+  no effect: notes are painted on a canvas, not laid out by the browser.
+- Unsaved changes are kept as a draft in the browser's storage and restored,
+  with the files attached since the last save. A browser that keeps nothing
+  for a page (a private window, storage that is full) keeps no draft either:
+  then the page warns before it is closed with such files unsaved.
+- On a phone, all of this has been tried in a desktop Chromium that plays the
+  phone — narrow window, fingers, no keys, a keyboard that covers the foot of
+  the window — and not yet on a device in the hand. What a real keyboard on a
+  screen does with words it is still composing, and what a browser keeps for a
+  page opened from the phone's files (the draft), is the browser's to decide.
+- The words under the picture have been tried with Chromium's own tree of what
+  it tells a screen reader, with its search, and with text changed the way a
+  translation changes it — not with a screen reader in use, not with a
+  browser's real translation, and not with exploring by touch on a phone.
+  Only the sheet in view is there as words: search finds what is on it, not
+  what lies on other sheets (**find** does that).
+- What is out of sight is not gone, and not secret: it is in the file, and
+  links that lead to it lead nowhere until it is shown again. Notes that are
+  the notebook's own are known by their words: one that has been changed stays
+  in sight, and so does ink drawn beside them. A notebook made by a program
+  (`--store`) has no first notes; there the tag `workings` says what goes.
+- What a sheet knows of itself is as true as the clock of the device and the
+  name somebody typed: nothing checks either, and anyone who can edit the file
+  can edit them. The names travel with the file — into copies for readers,
+  exported dice and merged copies too. Times are kept to the second and shown
+  in the reader's own time zone, so "today" may differ between two readers.
+- A board moves a card by rewriting a tag, so a thing that carries two of the
+  board's tags stands in two columns. `sort:random` and the die use the
+  browser's clock and chance: two copies of a notebook do not agree on them.
+- A lock is as good as its password, and nobody else keeps it: a forgotten
+  password means the notes are lost. While a locked notebook is open, its
+  notes are in the clear in the browser's memory. `weave --notes` carries a
+  locked notebook over to a new program as it is, sealed; `weave --unweave`
+  writes the sealed piece out as `vault.bin`, not the notes.
+- A copy for readers is a courtesy, not a protection: the file says of itself
+  that it is not to be changed, and whoever opens it in an editor can take
+  that out.
+- Markdown that is taken in keeps what Kubushka reads as Markdown. What other
+  programs add on their own — queries, callouts, embedded notes of theirs —
+  comes in as the text it is. Going out, drawings and the places of the notes
+  on their sheets are left behind.
+- A printed talk shows what is painted on the paper — a film as the picture it
+  stands at — and HTML written in a note as a picture of it. A page from
+  elsewhere (a web site, a PDF) is printed as a frame with its address: a
+  browser lets no page take a picture of another.
+- A recording needs the browser's leave to use the microphone, and browsers
+  give it only to pages from disk, from `localhost` or served over https.
+- The history makes the file larger with every save, up to its twenty-four
+  versions (and eight megabytes); a version is the notes, not the attached
+  files.
+- In a talk, **Esc** first gives the screen back — the browser sees to that —
+  and with the screen the talk ends, even if Esc was meant to leave a note.
+- Choosing a language (**G**) changes the interface — and the first notes too,
+  there and back, as long as the notebook holds nothing but them. Once something
+  has been written, moved or drawn, the notes stay as they are.
+- Modules and plugins: a call stands on a line of its own, in a plain
+  paragraph or in a point of a list — not in a heading, a task or a table. What
+  a module says is asked for when a note is laid out and arrives a moment
+  later; a list that uses a module's filter fills in the same way. Leave can be
+  given block by block, or to all that wait at once: read them first
+  (`{{modules}}`, or the list under **run the modules**, leads to each).
+  A plugin that has leave can read every note and change any of them: the
+  closed room keeps it from sending anything away by itself, and for what a
+  module says no picture and no page is fetched (it may show the files the
+  notebook keeps); but what a plugin writes into a note — a picture from the
+  web, say — is then shown like anything else in a note, and a link is a
+  link. Where a browser will not start a worker inside the
+  frame, the frame runs the blocks itself, and a function that never comes
+  back can then hold up the page. All of it was tried in Chromium only.
+- A sheet has the shape of the window, and a sheet that has to hold what was
+  written in a wider one is shown whole and therefore small: the notes are
+  not set anew for the narrow window, one under another. The die in the
+  middle of a sheet has the window's shape too — upright on a phone — and a
+  note written close above or below it at a desk moves aside there, as notes
+  do that come to lie on the die.
+- A note pushed over the edge of its sheet makes every sheet a little larger
+  the next time the notebook is opened, so that it lies on the paper again;
+  less than a thirtieth over the edge is let be.
+- **share** is the browser's to offer: it needs a browser that hands files to
+  other apps (Chrome on Android does, a desktop Chromium on Linux does not),
+  and on a phone it was tried, like everything else there, only with a share
+  sheet that was played.
+- Dark paper turns what the notebook paints. A style that names a dark ink and
+  no ground stays dark on dark paper, and a page shown in a frame keeps its
+  own colours.
+- The digits of what is worked out are 0 to 9 in every language, as in the
+  days; other figures are read but not written.

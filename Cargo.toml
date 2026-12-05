@@ -1,0 +1,19 @@
+[package]
+name = "kubushka"
+version = "0.1.0"
+edition = "2021"
+description = "A notebook on a die: wiki links, backlinks, transclusion, ink. And a quine."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "weave"
+path = "src/bin/weave.rs"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

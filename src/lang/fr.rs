@@ -1,0 +1,368 @@
+//! Français.
+
+use crate::i18n::{Lang, Seed, Ui};
+
+pub static LANG: Lang = Lang {
+    code: "fr",
+    name: "Français",
+    rtl: false,
+    ui: Ui {
+        write: "écrire",
+        draw: "dessiner",
+        lasso: "lasso",
+        back: "retour",
+        find: "chercher",
+        today: "aujourd’hui",
+        overview: "plan",
+        home: "recadrer",
+        save: "enregistrer",
+        attach: "joindre",
+        present: "présenter",
+        help: "?",
+        bold: "G",
+        italic: "I",
+        strike: "B",
+        mark: "S",
+        code: "code",
+        extract: "extraire",
+        connect: "relier",
+        bigger: "agrandir",
+        smaller: "réduire",
+        name: "nommer",
+        reference: "réf",
+        delete: "supprimer",
+        linked_from: "lié depuis",
+        find_prompt: "chercher",
+        name_prompt: "nom",
+        new_note: "nouvelle note « {} »",
+        a_sketch: "un dessin",
+        sketch_named: "dessin « {} »",
+        language: "langue",
+        loading: "chargement…",
+        unloadable: "ne peut pas être affiché",
+        open_here: "cliquez pour l’ouvrir ici",
+        open_tab: "cliquez pour l’ouvrir dans un nouvel onglet",
+        scripts_off: "scripts désactivés : cliquez pour les exécuter",
+        scripts_on: "scripts en cours : cliquez pour les arrêter",
+        sheet_tags_prompt: "étiquettes de cette feuille",
+        connect_hint: "cliquez sur ce vers quoi ceci doit pointer — Échap annule",
+        not_on_sheet: "ce n’est encore sur aucune feuille",
+        no_such_name: "rien ne porte ce nom",
+        copied: "copié",
+        copied_ref: "{} copié — collez-le dans n’importe quelle note",
+        nowhere_back: "nulle part où revenir",
+        nothing_undo: "rien à annuler",
+        nothing_redo: "rien à rétablir",
+        note_exists: "une note porte déjà ce nom",
+        nothing_to_link: "rien ici vers quoi pointer",
+        connected: "relié",
+        self_link: "rien ne peut pointer vers soi-même",
+        saved: "enregistré — le fichier se contient désormais lui-même, avec ceci",
+        not_saved: "non enregistré",
+        changed_elsewhere: "le fichier a changé depuis son ouverture — choisissez où enregistrer ceci",
+        draft: "reprise là où vous en étiez — pas encore enregistré dans le fichier",
+        attached: "{} voyage désormais dans le carnet",
+        too_big: "{} est trop volumineux pour voyager dans le carnet",
+        relinked: "liens qui suivent le nouveau nom : {}",
+        mentioned_in: "mentionné dans",
+        review: "réviser",
+        show_answer: "montrer",
+        again: "encore",
+        hard: "difficile",
+        good: "bien",
+        easy: "facile",
+        nothing_due: "aucune carte à réviser",
+        record: "enregistrer le son",
+        no_mic: "pas de microphone pour enregistrer",
+        history: "historique",
+        restore: "restaurer",
+        no_versions: "pas encore de versions antérieures : chaque enregistrement en garde une",
+        looking_back: "ceci est une version antérieure : restaurez-la ou quittez-la d'abord",
+        merge: "fusionner une copie",
+        merged: "fusionné : {}",
+        not_a_notebook: "ce fichier n'est pas un carnet",
+        export_die: "exporter ce dé",
+        print: "imprimer l'exposé",
+        original: "tel qu'il était d'abord",
+        lock: "verrouiller",
+        password: "mot de passe",
+        password_again: "encore une fois",
+        wrong_password: "mot de passe erroné",
+        locked: "verrouillé — il est désormais enregistré chiffré",
+        unlocked: "le verrou est ôté",
+        no_lock: "pas de chiffrement ici : ouvrez le carnet depuis le disque, localhost ou en https",
+        import_md: "importer du Markdown",
+        export_md: "exporter en Markdown",
+        imported: "{} notes importées",
+        reader_copy: "copie pour lecteurs",
+        read_only: "une copie pour lecteurs : elle reste telle quelle",
+        dark_paper: "papier sombre",
+        light_paper: "papier clair",
+        share: "partager",
+        run_modules: "lancer les modules",
+        modules_wait: "{} morceaux de programme attendent votre accord : ⋯",
+        undo: "annuler",
+        redo: "rétablir",
+        sheet_n: "feuille {}",
+        run_all: "tous",
+        run_one: "lancer",
+        roll: "lancer le dé",
+        nothing_to_roll: "rien sur quoi lancer le dé",
+        earlier: "avant",
+        later: "après",
+        play: "lire",
+        pause: "pause",
+        hide_workings: "masquer les explications",
+        show_workings: "afficher les explications",
+        created: "créée",
+        modified: "modifiée",
+        your_name: "votre nom",
+        aria: "Kubushka : un carnet sur un dé",
+        file_kind: "Carnet Kubushka",
+    },
+    seed: Seed {
+        home: "Kubushka",
+        motto: "Devise",
+        spiral: "spirale",
+        scale: 0.92,
+        kubushka: "# Kubushka
+*un carnet sur un dé — et un quine*
+
+Chaque face est une feuille de papier. **Cliquez n’importe où et écrivez.** Le Markdown fonctionne, tout comme les [[Liens]], les rétroliens et la transclusion. Choisissez **dessiner** ci-dessous et le pointeur devient une plume, de la même encre. Tout ce qui est ici — ces mots, le dé, le programme qui le dessine — tient dans un seul fichier, et **enregistrer** réécrit ce fichier, lui-même compris.",
+        turning: "## Tourner et zoomer
+- **Ctrl + glisser** tourne le dé ; relâchez, et la face suivante se pose, à l’endroit, sur toute la fenêtre
+- **Ctrl + flèches** passent à la face voisine
+- **Ctrl + molette**, ou un pincement, entre dans le dé posé sur la feuille — et en ressort
+- **Alt + molette** est une loupe pour les petits caractères ; la molette seule déplace la vue
+- au toucher : un doigt déplace la vue, deux tournent et zooment ; un doigt posé sur une note la saisit
+- ce qui a été écrit dans une fenêtre plus large se voit en entier dans une étroite, en plus petit
+- **recadrer** remet la feuille d’aplomb",
+        wells: "## Un dé par feuille
+Au milieu de chaque feuille est posé un dé plus petit, avec six feuilles à lui. Zoomez et vous êtes dessus. Dézoomez, et ce dé-ci se révèle posé sur une feuille lui aussi. Cela continue dans les deux sens.",
+        where_to: "## Où aller
+Les points dans le coin comptent les feuilles. [[Écrire]] est sur le deux, [[Liens]] sur le trois, [[Dessiner]] sur le quatre, [[Des dés dans les dés]] sur le cinq, et le [[Colophon]] — avec le code source du programme — sur le six. Cliquez sur un nom, ou sur le fil qui en part ; le **plan** montre tous les dés d’un coup.
+
+![[Devise]]",
+        writing: "# Écrire
+Cliquez sur du papier vide et écrivez. Cliquez dans une note pour la modifier : tant que le curseur s’y trouve, le balisage est visible ; quand vous la quittez, il devient typographie. Le petit crayon à côté d’une note fait de même — même là où un clic dans la note suivrait un lien ou cocherait une case.
+
+- `# Titre` donne son nom à une note
+- `**gras**` `*italique*` `~~barré~~` `==surligné==`
+- [ ] une tâche : cliquez sur la case
+- [x] fait
+  - **Tab** décale une ligne, et un plan se dessine
+
+Les lettres ont la taille qu’elles avaient à l’écran quand vous avez commencé la note. Zoomez et vous écrivez petit — dans la marge d’un mot, si le cœur vous en dit.",
+        selecting: "## Sélectionner
+Glissez sur des mots pour les sélectionner. Ou partez du papier vide et lancez un **lasso** autour de mots et d’encre ; l’outil *lasso* le fait partout, le bouton droit de la souris aussi.
+
+Une rangée d’outils apparaît. **G** *I* ~~B~~ ==S== `code` font ce qu’ils disent, **[[ ]]** fait des mots un lien, **relier** demande vers quoi ils doivent pointer, **extraire** les déplace dans une note à eux.
+
+Fais glisser une note, une image ou un dessin : ils se déplacent. Dans la note où tu écris, glisser sélectionne des mots ; les deux poignées sur ses côtés la déplacent et règlent sa largeur. **Ctrl + Z** annule.",
+        media_hint: "Images, son et film se posent aussi sur le papier — voir [[Images, son, film]], sur le dé posé sur cette feuille.",
+        styles: "## Styles
+Un bloc entre trois accents graves suivi de `css` est une feuille de style pour tout le carnet. Elle atteint les notes par leurs étiquettes (`data-tag`), leurs titres (`data-title`), ou toutes à la fois (`.note`) :
+
+```css
+[data-tag=\"Devise\"] {
+  color: rgb(122, 35, 24);
+  background: #f3dfbd;
+  border-left: 4px solid #b5472f;
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+```",
+        styled: "Cette note porte l’étiquette #Devise — et la feuille de style d’à côté la colore.",
+        media: "## Images, son, film
+`![une légende](adresse)` seul sur sa ligne montre ce qui se trouve à l’adresse : une image, un film, un son, un PDF, une page web. Les adresses du web fonctionnent, tout comme les fichiers voisins de celui-ci. Ou déposez un fichier sur le papier — **joindre** fait de même — et il voyage dans le carnet.
+
+Un film sur YouTube ou Vimeo : son adresse dans `![](…)`, ou le `<iframe …>` que le site propose pour l’intégrer. Et un bloc entre trois accents graves suivi de `html` s’affiche comme une page vivante.
+
+Les scripts d'une telle page restent désactivés jusqu'à ce que vous cliquiez sur son en-tête. Tirez sur le petit coin d'une image, d'un film ou d'une page pour en changer la taille ; elle est inscrite dans sa ligne : `![une légende|300](adresse)`.
+![Kubushka](kubushka.svg)",
+        keys: "## Touches
+Tant qu'on n'écrit dans aucune note — **Échap** la quitte — chaque outil a sa touche : **W** écrire, **D** dessiner, **L** lasso, **B** retour, **F** chercher, **T** aujourd’hui, **H** recadrer, **M** plan, **P** présenter, **A** joindre, **G** la langue, **#** les étiquettes de la feuille. **Alt + W**, **D** ou **L** change d'outil même en pleine écriture.
+
+**Ctrl + F** cherche : ce qui est trouvé est listé, et surligné sur la feuille.",
+        lists: "## Listes
+`{{list: filtre}}` seul sur sa ligne énumère tout ce que le filtre laisse passer — une ligne par chose, chaque ligne un lien. Voici les tâches ouvertes de ce carnet :
+
+{{list: is:todo}}
+
+Un filtre se compose de `#étiquette`, `[[Nom]]` (y renvoie), un mot ou `\"quelques mots\"` (les contient), `sheet:here`, `die:here`, `sheet:#étiquette`, et `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Un espace veut dire *et*, `|` veut dire *ou*, `-` veut dire *sauf*, les parenthèses regroupent, `limit:5` raccourcit la liste.",
+        sheets: "## Feuilles
+Une feuille porte ses propres étiquettes : cliquez sur les points dans son coin, ou appuyez sur **#**. Celle-ci porte *nuit*, et la feuille de style ci-dessous l'atteint par `.sheet` :
+
+```css
+.sheet[data-tag=\"nuit\"] {
+  background: #1b2238;
+  color: #f1e6cd;
+}
+```
+
+Les notes qui s'y trouvent sont `.sheet[data-tag=\"nuit\"] .note`. Les listes trouvent ces feuilles avec `is:sheet #nuit`, et ce qui s'y trouve avec `sheet:#nuit`.",
+        sheet_ways: "## Désigner une feuille
+Une feuille de style trouve une feuille par ses étiquettes, par son numéro — les points, de 1 à 6 — et par son dé, ainsi que les notes qui s'y trouvent :",
+        talks: "# Présentations
+**P** — ou *présenter* — fait du carnet une présentation : les outils et les fils s’effacent, et une vue suit l’autre. **→** ou **Espace** avance, **←** revient, **Échap** y met fin.
+
+Avec une note en main, ses liens sont les vues, dans l’ordre où ils sont écrits : le titre d’une feuille montre la feuille entière, tout autre lien la note à laquelle il mène, et une liste donne une vue pour chacune de ses lignes. Sans note en main, les feuilles du dé se suivent, et après chaque feuille celles du dé qu’elle porte.
+
+Cliquez dans cette note, puis sur *présenter* :",
+        tables: "## Tableaux
+Les lignes qui commencent par `|` sont les rangées d’un tableau, la première en est l’en-tête. Un clic sur une case de l’en-tête trie les rangées selon cette colonne. Une case qui dit `=sum`, `=avg`, `=count`, `=min` ou `=max` montre cela pour sa colonne. Les nombres sont lus comme ils sont écrits, `3,20` ou `3.20` ; ce qui est calculé s’écrit comme cette langue écrit les nombres.
+
+| Chose | Prix |
+|---|---|
+| pain | 3,20 |
+| fromage | 7,50 |
+| vin | 12 |
+| ensemble | =sum |",
+        days: "## Jours
+`@2030-01-05` dans une tâche dit quand elle est due. `{{agenda}}` énumère les tâches ouvertes qui ont un jour, jour après jour ; `{{sum: …}}` additionne le dernier nombre de chacune.
+
+- [ ] payer le loyer 950 @2030-01-05
+- [ ] appeler le plombier @2030-01-03
+
+{{agenda}}
+
+{{sum: is:todo sheet:here}}",
+        templates: "## Modèles
+Une note marquée `#template/day` est ce par quoi commence la note d’un jour : **aujourd’hui** (**T**) l’écrit dans la nouvelle note, `{{title}}` et `{{date}}` étant remplis. Écrite ainsi — hors d’un bloc de code :
+
+```
+# Plan du jour #template/day
+- [ ] 
+## Notes du {{title}}
+```",
+        cards: "## Cartes
+Une ligne `question :: réponse` est une carte. **réviser** (**R**) interroge les cartes qui sont dues : **Entrée** montre la réponse, **1** à **4** disent comment cela s’est passé — encore, difficile, bien, facile — et la carte revient après un temps qui s’allonge à chaque bonne réponse.
+
+- kubushka :: un dé
+- quine :: un programme qui s’écrit lui-même",
+        formulas: "## Formules et code
+Entre des signes dollar se tient une formule, écrite à la manière de TeX : `$a^2 + b^2 = c^2$` dans une ligne, `$$…$$` sur une ligne à part. Un bloc de code qui nomme son langage est mis en couleurs.",
+        finding: "## Retrouver
+**chercher** (**F**), avant qu’on ait rien tapé, propose les notes épinglées (★) et celles où l’on est allé en dernier (↺) ; le bouton **★** épingle les notes sélectionnées. **↑ ↓** parcourent les résultats, **Entrée** ouvre celui qui est marqué. Laissez le pointeur sur un lien, et la note où il mène se montre à côté. Là où le nom de la note sélectionnée est dit sans lien, **[[ ]]** en fait un. Changez un titre, et les liens qui y mènent changent avec lui.",
+        pen: "## Le stylo
+Avec **dessiner**, un plumier tient six couleurs et trois pointes : le stylo, un large surligneur qui laisse voir le papier, et une gomme qui enlève les traits qu’elle touche. Tenez le stylo immobile un instant à la fin d’un trait, et un trait maladroit devient droit, un cercle maladroit rond, un cadre maladroit carré.",
+        keeping: "## Conserver
+Le bouton **⋯** tient ce qui sert moins souvent. **historique** (**Y**) énumère ce que le fichier contenait à chaque enregistrement ; un clic montre une version, **restaurer** la reprend — et **Ctrl + Z** annule cela. **fusionner une copie** accueille une copie de ce carnet modifiée ailleurs, note par note. **exporter ce dé** écrit le dé en vue comme un carnet à part. **imprimer l'exposé** (**Ctrl + P**) imprime une vue par page, et **enregistrer le son** garde ce qui est dit dans le microphone. **papier sombre** rend le papier sombre et l’encre claire, **papier clair** fait l’inverse ; sans cela, le papier suit le réglage de l’appareil. Là où le navigateur peut passer un fichier à une autre application — sur un téléphone surtout —, **partager** transmet le carnet, enregistré tel qu’il est.",
+        again_note: "## Encore et encore
+Un jour suivi de `+1w` revient, semaine après semaine ; `+3d`, `+2w`, `+1m` et `+1y` comptent en jours, semaines, mois et années. Cochez une telle tâche, et elle ne disparaît pas : son jour passe à la fois suivante, et la case est de nouveau ouverte.
+
+- [ ] arroser les plantes @2026-01-05+1w
+- [ ] relever le compteur @2026-01-01+1m",
+        month: "## Le mois
+`{{calendar}}` montre ce mois-ci : un jour où quelque chose est dû est marqué, aujourd’hui est en gras, et dessous figure, jour après jour, ce qui est dû. `{{calendar: +1}}` est le mois prochain, `{{calendar: 2030-01}}` un mois appelé par son nom. Un filtre le resserre comme dans toute liste, et `is:note` laisse entrer les notes qui portent un jour — un anniversaire `@1815-12-10+1y` revient chaque année.
+
+{{calendar}}",
+        charts: "## Graphiques
+`{{chart}}` sous un tableau le dessine : la première colonne nomme les barres, et chaque colonne de nombres en est une série. `{{chart: line}}` trace des lignes à la place, et le nom d’une colonne — `{{chart: Pluie}}` — dessine cette colonne seule.
+
+| Mois | Pluie | Soleil |
+|---|---|---|
+| mars | 41 | 120 |
+| avril | 38 | 170 |
+| mai | 55 | 210 |
+| juin | 62 | 230 |
+
+{{chart}}",
+        matrices: "## Matrices et cas
+Ce que TeX écrit entre `begin` et `end` fonctionne aussi : `pmatrix`, `bmatrix` et `vmatrix` rangent leurs éléments en lignes et en colonnes, `cases` distingue des cas, et `aligned` pose des lignes l’une sous l’autre, alignées là où se trouve le `&`. Cliquez dans cette note pour voir comment c’est écrit.",
+        arrows: "## Des flèches qui tiennent
+Tracez un trait d’une note à une autre et tenez le stylo immobile à son bout : il devient une flèche qui tient aux deux. Déplacez l’une des notes, et la flèche suit ; enlevez-en une, et la flèche part avec elle. Celle de cette feuille vient de la note sur le stylo.",
+        lock_note: "## La serrure
+**⋯ → verrouiller** demande un mot de passe, deux fois. Dès lors le fichier est écrit chiffré — les notes, leurs versions antérieures, les fichiers qu’elles portent — et demande le mot de passe à l’ouverture ; le brouillon que garde le navigateur est scellé lui aussi. Un mot de passe vide, deux fois, ôte la serrure. Personne d’autre ne garde le mot de passe : s’il est oublié, les notes sont perdues. Le programme et sa source restent lisibles — ils n’ont rien de secret.",
+        markdown: "## Markdown, à l’aller et au retour
+**⋯ → importer du Markdown** prend des fichiers Markdown — ou un dossier entier, compressé en zip — et fait de chacun une note, sur un dé à eux. Les images choisies avec eux voyagent aussi, et les liens de fichier à fichier deviennent des liens de note à note. **exporter en Markdown** écrit les notes du dé en vue sous forme de tels fichiers, réunis en un seul, avec les fichiers qu’elles montrent. Les dessins restent là.",
+        readers: "## Une copie pour lecteurs
+**⋯ → copie pour lecteurs** écrit le dé en vue comme un carnet qu’on peut lire, tourner, fouiller et présenter, mais pas modifier. C’est une politesse, pas une serrure : qui ouvre le fichier dans un éditeur peut tout de même le modifier.",
+        together: "## Deux ordinateurs
+Un carnet rangé dans un dossier partagé ou sur un serveur a pu être enregistré ailleurs depuis qu’il a été ouvert ici. **enregistrer** s’en aperçoit : il accueille ce que l’autre a enregistré, note par note, et écrit les deux ensemble. Et ce qui n’est pas encore enregistré ne se perd pas avec la fenêtre : le navigateur garde un brouillon, avec les fichiers ajoutés depuis.",
+        day_form: "Un jour s’écrit l’année en tête — `@2030-01-05` — de la même façon dans toutes les langues ; une fois la note quittée, il est montré comme cette langue l’écrit, et on peut aussi le taper ainsi.",
+        mod_intro: "## Modules et plugins
+Un carnet peut emporter son propre programme : du JavaScript, écrit dans un bloc de code nommé `module` ou `plugin`. Un module fabrique ce qu’une note peut appeler — macros, widgets, filtres, tris, sommes. Un plugin peut en plus agir : des boutons sous **⋯**, des moments dont il est averti, des chemins pour sortir du carnet et pour y entrer.",
+        mod_room: "## Une pièce fermée
+Ces blocs tournent à l’écart de la page : sans réseau, sans fichiers, avec rien d’autre que ce qu’on leur tend. Ce qui arrive dans un carnet venu d’ailleurs ne tourne pas avant que vous le permettiez — **⋯**, **lancer les modules** ; ce que vous écrivez ici vous-même tourne aussitôt. `{{modules}}` énumère chaque bloc : ✓ il tourne, ◌ il attend, ⚠ il a échoué.",
+        mod_macro: "## Macros
+`kubushka.macro(name, fn)` : là où se trouve `{{name: …}}`, on voit ce que la fonction renvoie — du Markdown, sur une ligne à part ou au milieu d’une ligne.",
+        mod_widget: "## Widgets
+`kubushka.widget(name, draw, click)` dessine. `draw(args, g)` fixe une taille et peint avec `g.rect`, `g.line`, `g.circle`, `g.path` et `g.text`, dans l’encre de la feuille. Ce que `click(args, at)` renvoie est écrit dans la note à la place des anciens arguments — ainsi un widget garde ce qu’il montre, et **Ctrl+Z** l’annule. Cliquez sur la jauge.",
+        mod_filter: "## Filtres et tris
+`kubushka.filter(name, fn)` crée un mot pour les listes : `name:…` laisse passer ce à quoi la fonction dit oui. `kubushka.sorter(name, fn)` crée un ordre : `sort:name` range selon ce que la fonction renvoie. Toutes deux reçoivent une chose, avec `text`, `tags`, `kind` et `due`.",
+        mod_calc: "## Des sommes à soi
+`kubushka.calc(name, fn)` tire un nombre de ce qu’une liste trouve : la fonction reçoit le dernier nombre de chaque élément, et `{{name: …}}` montre ce qu’elle renvoie, écrit comme cette langue écrit les nombres.",
+        mod_command: "## Commandes
+`kubushka.command(label, fn)` pose un bouton sous **⋯** — seul un bloc nommé `plugin` en a le droit. La fonction reçoit la note que l’on a en main et peut la modifier avec `kubushka.change`, en écrire une autre avec `kubushka.add`, ou dire quelque chose avec `kubushka.say` ; **Ctrl+Z** l’annule. Un widget peut aussi être un bouton : celui-ci trie la liste au-dessous.",
+        mod_hook: "## Moments
+`kubushka.on(moment, fn)` permet à un plugin d’être averti de ce qui se passe : `open` quand le carnet est ouvert ; `leave` quand on quitte une note après y avoir écrit — ce que la fonction renvoie devient alors le texte de la note — ; `save` quand le carnet a été enregistré. Avec celui-ci : écrivez `@today` ou `@tomorrow` dans une tâche, puis quittez la note.",
+        mod_export: "## Sorties
+`kubushka.exporter(label, how, fn)` pose une sortie sous **⋯** : la fonction reçoit ce que trouve le filtre indiqué dans `how`, et ce qu’elle renvoie est enregistré dans un fichier. Celle-ci écrit les tâches ouvertes qui ont un jour sous forme de fichier de calendrier ; reprises dans un agenda, elles viennent avec un rappel.",
+        mod_import: "## Entrées
+`kubushka.importer(label, how, fn)` pose une entrée sous **⋯** : on choisit un fichier, la fonction reçoit son texte, et chaque texte qu’elle renvoie devient une note. Celle-ci fait un tableau d’un fichier de valeurs séparées par des virgules.",
+        mod_iface: "## Interfaces
+Ce qu’un bloc fabrique, un autre peut s’en servir : `kubushka.provide(name, what)` offre des fonctions sous un nom, `kubushka.use(name)` les prend, quel que soit l’ordre des blocs. Un module peut ainsi être l’outil des autres.",
+        mod_api: "## Ce qu’un bloc peut demander
+`kubushka.notes(filter)` et `kubushka.tasks(filter)` donnent ce qu’un filtre trouve, chaque élément avec `id`, `kind`, `text`, `tags`, `due` et `n`, son dernier nombre. `kubushka.today()`, `kubushka.lang` et `kubushka.night` disent où l’on en est ; `kubushka.number(n)` et `kubushka.date(day)` écrivent comme le fait cette langue. Un plugin peut en outre `kubushka.change(id, text)`, `kubushka.add(text)`, `kubushka.save(file, text)` et `kubushka.run(label)`. Une fonction qui ne revient pas est arrêtée.",
+        mod_sort: "Trier la liste",
+        mod_ics: "Tâches en calendrier",
+        mod_csv: "Tableau depuis un fichier",
+        mirror_note: "## Des mots pour tous les lecteurs
+La feuille en vue existe aussi en texte simple, sous l'image : un lecteur d'écran lit les notes dans leur ordre, avec titres, listes, liens et cases à cocher ; la recherche du navigateur trouve ce qui est écrit, et sa traduction met la feuille dans une autre langue.",
+        plain_note: "## Hors de vue
+**⋯ → masquer les explications** range ce qui explique le carnet : ces premières notes, son code source, toute note portant `#workings` et tout ce qui se trouve sur une feuille étiquetée `workings`. Rien n'est perdu : tout reste dans le fichier, et ce qu'il contient de programme continue de tourner. **⋯ → afficher les explications** le fait revenir, **?** aussi.",
+        chance_note: "## Le hasard
+**⋯ → lancer le dé** (X) tombe sur une note, où qu'elle soit. `{{roll: #tag}}` est un bouton pour l'une des choses que trouve un filtre, et `sort:random` met une liste dans un autre ordre chaque jour.
+
+{{roll}}",
+        board_note: "## Un tableau
+`{{board: todo doing done}}` range en colonnes ce qui porte ces étiquettes. « et » déplacent une chose d'une colonne ; portée — par le pointeur, ou par un doigt qui s'y est posé — elle va dans n'importe quelle colonne. Son étiquette est réécrite là où elle se trouve.
+
+- [ ] semer #todo
+- [ ] arroser #doing
+- [x] récolter #done
+
+{{board: todo doing done sheet:here}}",
+        film_note: "## Les versions comme un film
+Pendant qu'on regarde une version antérieure (**⋯ → historique**), ‹ et › reculent et avancent d'une version, ▶ les montre l'une après l'autre, et dessous il y a une marque pour chacune : touchez-en une, ou glissez le long. La feuille reste où elle est : on voit une note telle qu'elle était alors, puis ensuite. **restaurer** reprend celle qui est montrée.",
+        mod_block: "## Des blocs dessinés
+`kubushka.block(name, draw, click)` donne un visage à un bloc clôturé : ce qui se trouve entre les clôtures est remis à `draw`, et ce que `click` renvoie y est écrit à la place. Celui-ci dessine des rangées de `#` et de `.` en carrés ; un clic en retourne un.",
+        mod_leave: "## La permission, bloc par bloc
+Un programme venu d'ailleurs attend. **⋯ → lancer les modules** liste ce qui attend : toucher un bloc le montre, **lancer** laisse tourner celui-là, **tous** tous. Pour porter un module dans un autre carnet, choisissez sa note puis **⋯ → exporter en Markdown** ; là-bas, **⋯ → importer du Markdown** le pose sur la feuille en vue, où il attend la permission.",
+        meta_note: "## Ce qu’une feuille sait d’elle-même\nChaque feuille retient quand elle a été **créée** et quand elle a été **modifiée** pour la dernière fois — et par qui, dès que vous avez dit qui vous êtes. Cliquez sur les points dans le coin d’une feuille, ou appuyez sur **#** : sous ses étiquettes se trouve ce que l’on sait d’elle, et c’est là qu’est demandé **votre nom**. Le nom reste dans ce navigateur ; il va sur les feuilles que vous modifiez, et nulle part ailleurs.\n\nUne liste peut demander tout cela : `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — et `sort:modified` met en tête ce qui a été modifié en dernier. `{{sheet}}` dans une note le dit de la feuille où elle se trouve (un tiret tant que rien n’est connu) :\n\n{{sheet}}\n\nModifiées cette semaine :\n{{list: is:sheet modified:week sort:modified limit:5}}",
+        sheet_tag: "nuit",
+        links: "# Liens
+`[[Nom]]` mène à la note dont le titre est *Nom*. S’il n’y en a pas encore, suivre le lien la commence. `[[Nom|d’autres mots]]` affiche d’autres mots, `#étiquette` abrège `[[étiquette]]`, et `((b7))` désigne un seul bloc — **réf** copie un tel pointeur. Pendant que vous écrivez un lien, les noms vers lesquels il pourrait mener sont proposés sous le curseur : **↑ ↓** choisissent, **Entrée** ou **Tab** en écrit un, un clic ou un toucher aussi ; **Échap** les renvoie.
+
+Chaque lien est aussi un **fil**, tendu du mot à sa note — ou qui part vers elle, quand elle est hors de vue. Cliquez sur un fil pour le suivre ; **retour** vous ramène.",
+        backlinks: "## Rétroliens
+Placez le curseur dans une note : les notes qui pointent *vers* elle s’affichent à son coin supérieur droit, chacune avec la ligne où se trouve son lien. Presque tout pointe vers [[Kubushka]].",
+        transclusion: "## Transclusion
+`![[Nom]]` montre la note elle-même, vivante :
+![[Devise]]",
+        motto_note: "# Devise
+*Alea iacta est* — le sort en est jeté.",
+        drawing: "# Dessiner
+Choisissez **dessiner** : le pointeur est une plume. À la souris, les traits lents sont larges et les rapides fins ; un stylet trace aussi fort que vous appuyez.",
+        sketches: "Lancez un lasso autour d’un peu d’encre et choisissez **nommer**. C’est désormais une note comme une autre : [[spirale]] y mène, et `![[spirale]]` la montre —
+![[spirale]]",
+        inklink: "Les dessins pointent aussi : sélectionnez-en un, **relier**, cliquez sur une note. La spirale mène à la [[Devise]].",
+        dice: "# Des dés dans les dés
+Chaque feuille porte un dé, en son milieu.",
+        zoom_in: "Zoomez — **Ctrl + molette**, ou un pincement — et vous y entrez directement. Il porte une note : [[Dedans]].",
+        spin: "**Ctrl + glisser** tourne le dé qui se trouve sous le pointeur : celui où vous êtes, ou le petit au milieu. Ses faces se posent toujours à l’endroit.",
+        zoom_out: "*Dézoomez*, et ce dé repose lui aussi sur une feuille.",
+        inside: "# Dedans
+Vous êtes sur un dé posé sur une feuille du dé d’où vous venez. Ses six feuilles portent elles aussi des dés.
+
+[[Des dés dans les dés|Ressortir]] — ou continuer.",
+        colophon: "# Colophon
+Kubushka est un **quine**. Le fichier que vous avez ouvert contient un programme Rust compilé en WebAssembly, tout le code source de ce programme, et vos notes. **enregistrer** réécrit les trois ; une copie que personne n’a touchée s’enregistre identique à elle-même, octet pour octet.
+
+Le code source n’est pas caché. Il est écrit en petits caractères sur les dés posés sur cette feuille : six dés sur un seul, un fichier par feuille. **Alt + molette** sert de loupe. Zoomez, ou suivez :
+",
+        made: "## Comment c’est fait
+`./build.sh` compile le crate en wasm et lance **weave**, un petit programme Rust qui relie wasm, code source et notes en une seule page. Ni crates ni frameworks : `std`, un canvas et de l’encre.",
+    },
+};

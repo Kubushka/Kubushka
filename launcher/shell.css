@@ -1,0 +1,187 @@
+/* The overview of the notebooks, and the strip of tabs above every notebook:
+   ink on paper, as the notebooks themselves are - their ink, their paper, their
+   letters, the rounded buttons of their tool bar. Colour is the colour of their
+   five inks, and stands only where it says something: the ribbon of a notebook,
+   what is about to be thrown away, where the keyboard is. */
+
+:root {
+  color-scheme: light dark;
+  --ink: 24, 32, 62;
+  --desk: #ebe5d3;
+  --sheet: #f5edda;
+  --field: #f9f3e3;
+  --red: 196, 52, 43;
+  --blue: 38, 92, 196;
+  --green: 36, 128, 70;
+  --orange: 226, 128, 18;
+  --violet: 126, 62, 168;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, P052, "URW Palladio L", "Book Antiqua", C059, "Liberation Serif", Georgia, serif;
+  --mono: "iA Writer Mono S", "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
+  --strip: 38px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: 241, 230, 205;
+    --desk: #24272f;
+    --sheet: #2c3039;
+    --field: #1c1f26;
+    --red: 240, 110, 96;
+    --blue: 118, 166, 255;
+    --green: 98, 198, 130;
+    --orange: 246, 164, 66;
+    --violet: 196, 146, 236;
+  }
+}
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--desk); color: rgb(var(--ink)); font: 16px/1.42 var(--serif); cursor: default; -webkit-user-select: none; user-select: none; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+#fibres { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ------------------------------------------------------------ the strip of tabs */
+
+#strip { position: fixed; inset: 0 0 auto 0; height: var(--strip); box-sizing: border-box; display: flex; align-items: flex-end; padding: 0 8px; z-index: 6;
+  background: color-mix(in srgb, var(--desk) 93%, rgb(var(--ink))); border-bottom: 1px solid rgba(var(--ink), .3); }
+/* (where the window has no frame of its own, it is moved by the strip - and the strip
+   leaves room for the buttons the system draws into it: on the left on a Mac, on the right on Windows) */
+#strip.frameless, #strip.mac, #strip.windows { -webkit-app-region: drag; }
+#strip.mac { padding-left: 82px; }
+#strip.windows { padding-right: 142px; }
+#strip.full { display: none; }
+#tabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; margin-bottom: -1px; -webkit-app-region: no-drag; }
+.tab { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 31px; min-width: 40px; max-width: 230px; flex: 0 1 auto; padding: 0 9px 0 11px;
+  border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; font: 14px var(--serif); color: rgba(var(--ink), .62); white-space: nowrap; outline: none; cursor: pointer; }
+.tab:hover { color: rgba(var(--ink), .92); background: rgba(var(--ink), .05); }
+.tab[aria-selected="true"] { background: var(--desk); border-color: rgba(var(--ink), .3); color: rgb(var(--ink)); }
+.tab:focus-visible { box-shadow: inset 0 0 0 2px rgb(var(--blue)); }
+.tab .name { overflow: hidden; text-overflow: ellipsis; }
+.tab .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--ink)); }
+.tab .unsaved { flex: none; width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--orange)); }
+.tab .x { flex: none; width: 18px; height: 18px; margin-inline-start: 1px; padding: 0; border: 0; border-radius: 5px; background: none; font: 15px/1 var(--serif); color: rgba(var(--ink), .5); opacity: 0; }
+.tab:hover .x, .tab[aria-selected="true"] .x, .tab .x:focus-visible { opacity: 1; }
+.tab .x:hover { background: rgba(var(--ink), .12); color: rgb(var(--ink)); }
+.tab.home { padding: 0 10px; }
+.tab.home svg { width: 19px; height: 19px; display: block; }
+.tab.loading .name { opacity: .55; }
+
+/* ------------------------------------------------------------ a question, asked under the strip */
+
+#bar { position: fixed; inset: var(--strip) 0 auto 0; height: 48px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 16px; z-index: 5;
+  background: var(--sheet); border-bottom: 1px solid rgba(var(--ink), .3); }
+#bar::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--orange)); }
+#bar b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bar i { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(var(--ink), .6); font-size: 14px; }
+
+/* ------------------------------------------------------------ buttons, as the notebooks have them */
+
+.chip { box-sizing: border-box; height: 31px; padding: 0 11px; border: 1px solid rgba(var(--ink), .35); border-radius: 9px; background: var(--sheet); color: rgba(var(--ink), .95);
+  font: 14px var(--serif); white-space: nowrap; transition: border-color .12s, background .12s, color .12s; }
+.chip:hover { border-color: rgba(var(--ink), .75); }
+.chip.on { background: rgb(var(--ink)); border-color: rgb(var(--ink)); color: var(--sheet); }
+.chip.red { color: rgb(var(--red)); border-color: rgba(var(--red), .55); }
+.chip.red:hover { border-color: rgb(var(--red)); }
+.chip.red.on { background: rgb(var(--red)); border-color: rgb(var(--red)); color: var(--sheet); }
+.chip:focus-visible, input:focus-visible, .pip:focus-visible { outline: 2px solid rgb(var(--blue)); outline-offset: 2px; }
+.chip:disabled { opacity: .45; cursor: default; }
+
+.pips { display: flex; align-items: center; gap: 7px; }
+.pip { box-sizing: border-box; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1.5px solid transparent; background: rgb(var(--c)); background-clip: content-box; }
+.pip.on { border-color: rgb(var(--c)); padding: 2px; }
+.pip:hover { transform: scale(1.12); }
+.c0 { --c: var(--ink); } .c1 { --c: var(--red); } .c2 { --c: var(--blue); } .c3 { --c: var(--green); } .c4 { --c: var(--orange); } .c5 { --c: var(--violet); }
+
+/* ------------------------------------------------------------ the overview */
+
+#start { position: fixed; inset: var(--strip) 0 0 0; overflow-y: auto; scrollbar-gutter: stable both-edges; }
+#start, #panel { scrollbar-width: thin; scrollbar-color: rgba(var(--ink), .3) transparent; }
+#start.under { visibility: hidden; }
+#page { max-width: 1120px; margin: 0 auto; padding: 46px 40px 96px; }
+#head { display: flex; align-items: center; gap: 18px; }
+#emblem svg { display: block; width: 66px; height: 66px; }
+h1 { margin: 0; font: bold 46px/1 var(--serif); letter-spacing: -.01em; }
+#motto { margin: 5px 0 0; font: italic 18px/1.2 var(--serif); color: rgba(var(--ink), .62); }
+#tools { margin-inline-start: auto; display: flex; gap: 6px; align-self: flex-start; }
+
+#row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 36px 0 28px; }
+#find { flex: 1 1 220px; max-width: 360px; box-sizing: border-box; height: 40px; padding: 0 13px; border: 1.2px solid rgba(var(--ink), .5); border-radius: 9px; background: var(--field); font: 15px var(--serif); -webkit-user-select: text; user-select: text; }
+#find::placeholder, .book input::placeholder, #panel input::placeholder { font-style: italic; color: rgba(var(--ink), .48); }
+#row .gap { flex: 1; }
+
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 32px 26px; align-items: start; }
+.book { position: relative; outline: none; cursor: pointer; }
+.book.rise { animation: rise .22s ease both; animation-delay: calc(var(--n, 0) * 22ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(7px); } }
+.cover { position: relative; aspect-ratio: 16 / 10; box-sizing: border-box; overflow: hidden; border: 1px solid rgba(var(--ink), .32); border-radius: 7px; background: var(--sheet);
+  box-shadow: 0 1px 0 rgba(var(--ink), .06), 0 12px 22px -17px rgba(var(--ink), .6); transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease; }
+.book:hover .cover, .book:focus-visible .cover { transform: translateY(-3px); border-color: rgba(var(--ink), .55); box-shadow: 0 1px 0 rgba(var(--ink), .06), 0 20px 28px -19px rgba(var(--ink), .75); }
+.book:focus-visible .cover { outline: 2px solid rgb(var(--blue)); outline-offset: 3px; }
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+/* a notebook nobody has looked into yet: its name, as a heading on an empty sheet */
+.cover .face { position: absolute; inset: 0; padding: 13% 11% 0; }
+.cover .face::before { content: ""; position: absolute; inset-inline-start: 6%; top: 9%; width: 7px; height: 7px; border-radius: 50%; background: rgba(var(--ink), .5); }
+.cover .face b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font: bold 23px/1.14 var(--serif); overflow-wrap: anywhere; }
+.cover .face i { display: block; margin-top: 6px; font: italic 13.5px var(--serif); color: rgba(var(--ink), .58); }
+/* its colour: a ribbon, hanging from the upper edge */
+.ribbon { position: absolute; top: -1px; inset-inline-end: 16px; width: 13px; height: 30px; background: rgb(var(--c)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .2)); }
+.badge { position: absolute; inset-inline-start: 9px; bottom: 9px; padding: 1px 9px 2px; border: 1px solid rgba(var(--orange), .8); border-radius: 8px; background: var(--sheet); color: rgb(var(--orange)); font: italic 13px var(--serif); }
+.badge.tpl { inset-inline-start: auto; inset-inline-end: 9px; border-color: rgba(var(--ink), .55); color: rgba(var(--ink), .85); }
+
+.cap { position: relative; display: flex; align-items: center; gap: 8px; min-height: 31px; margin-top: 9px; }
+.cap h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: bold 18px/1.25 var(--serif); }
+.cap input, .new .cover input { flex: 1; min-width: 0; box-sizing: border-box; height: 31px; padding: 0 8px; border: 1.2px solid rgba(var(--ink), .5); border-radius: 8px; background: var(--field); font: bold 17px var(--serif); -webkit-user-select: text; user-select: text; }
+/* (three dots that every font has, set as the one sign that not every font has) */
+.cap .more, #more { font-weight: bold; letter-spacing: 1.5px; text-indent: 1.5px; }
+.cap .more { flex: none; width: 31px; padding: 0; opacity: 0; }
+.book:hover .more, .book:focus-within .more, .more[aria-expanded="true"] { opacity: 1; }
+.when { margin: 1px 0 0; font: italic 13.5px/1.35 var(--serif); color: rgba(var(--ink), .64); }
+.meta { margin: 1px 0 0; font: 13px/1.35 var(--serif); color: rgba(var(--ink), .55); }
+.meta b { font-weight: normal; color: rgba(var(--ink), .8); }
+
+/* what can be done with a notebook: a stack of buttons, as under the notebooks' own ⋯ */
+.menu { position: absolute; inset-inline-end: 0; top: 36px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.menu .chip { box-shadow: 0 6px 14px -8px rgba(var(--ink), .55); }
+.menu .pips { height: 31px; padding: 0 10px; border: 1px solid rgba(var(--ink), .35); border-radius: 9px; background: var(--sheet); box-shadow: 0 6px 14px -8px rgba(var(--ink), .55); }
+
+.confirm { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px 14px; text-align: center; background: var(--sheet); cursor: default; }
+.confirm p { margin: 0; font: 16px/1.3 var(--serif); overflow-wrap: anywhere; }
+.confirm div { display: flex; gap: 6px; }
+
+/* a new notebook: a sheet with a dashed edge, and what is to be said of it */
+.new { cursor: default; }
+.new .cover { aspect-ratio: auto; min-height: 100%; padding: 16px 16px 14px; border-style: dashed; border-color: rgba(var(--ink), .55); box-shadow: none; transform: none !important; display: flex; flex-direction: column; gap: 11px; }
+.new .cover input { flex: none; width: 100%; height: 38px; font-size: 20px; }
+.new .kinds { display: flex; flex-wrap: wrap; gap: 5px; max-height: 106px; overflow-y: auto; }
+.new .kinds .tpl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
+.new .hint { margin: -4px 0 0; min-height: 1.3em; font: italic 13.5px/1.3 var(--serif); color: rgba(var(--ink), .62); }
+.new .hint.bad { color: rgb(var(--red)); font-style: normal; }
+.new .pips { margin-top: 1px; }
+.new .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+
+.nothing { grid-column: 1 / -1; padding: 7vh 0 0; text-align: center; }
+.nothing svg { width: 120px; height: 120px; opacity: .5; }
+.nothing h2 { margin: 12px 0 4px; font: bold 26px var(--serif); }
+.nothing p { margin: 0 auto 20px; max-width: 30em; font: italic 17px/1.4 var(--serif); color: rgba(var(--ink), .64); }
+
+/* ------------------------------------------------------------ the settings: a small sheet at the edge */
+
+#panel { position: fixed; top: calc(var(--strip) + 52px + 36px); inset-inline-end: max(40px, calc((100vw - 1120px) / 2 + 40px)); z-index: 7; box-sizing: border-box; width: 348px; max-width: calc(100vw - 24px); max-height: calc(100vh - var(--strip) - 110px); overflow-y: auto;
+  padding: 16px 18px 18px; border: 1px solid rgba(var(--ink), .4); border-radius: 10px; background: var(--sheet); box-shadow: 0 22px 40px -22px rgba(var(--ink), .8); }
+#panel label, #panel .label { display: block; margin: 14px 0 6px; font: italic 13.5px var(--serif); color: rgba(var(--ink), .62); }
+#panel > :first-child { margin-top: 0; }
+#panel input { box-sizing: border-box; width: 100%; height: 36px; padding: 0 10px; border: 1.2px solid rgba(var(--ink), .5); border-radius: 8px; background: var(--field); font: 15px var(--serif); -webkit-user-select: text; user-select: text; }
+#panel .hint { margin: 5px 0 0; font: italic 13px var(--serif); color: rgba(var(--ink), .55); }
+#panel .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+#panel code { display: block; margin: 0 0 8px; font: 12.5px/1.45 var(--mono); color: rgba(var(--ink), .8); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+
+#toast { position: fixed; left: 50%; bottom: 26px; z-index: 8; transform: translateX(-50%); max-width: min(80vw, 640px); padding: 7px 14px 8px; border-radius: 9px; background: rgb(var(--ink)); color: var(--sheet); font: 15px var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: rise .16s ease both; }
+
+@media (max-width: 620px) {
+  #page { padding: 26px 18px 70px; }
+  h1 { font-size: 36px; }
+  #emblem svg { width: 52px; height: 52px; }
+  #panel { inset-inline-end: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+  <title>Kubushka</title>
+  <g fill="none" stroke="#1d2545" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M160 34 272 92 272 222 160 286 48 222 48 92Z" fill="#f1e9d6"/>
+    <path d="M48 92 160 152 272 92M160 152V286"/>
+  </g>
+  <g fill="#1d2545">
+    <ellipse cx="160" cy="92" rx="24" ry="12.5"/>
+    <ellipse cx="104" cy="189" rx="10.5" ry="20" transform="rotate(-3 104 189)"/>
+    <ellipse cx="216" cy="189" rx="10.5" ry="20" transform="rotate(3 216 189)"/>
+  </g>
+  <g fill="#f1e9d6" stroke="#1d2545" stroke-width="2" stroke-linejoin="round">
+    <path d="M160 84 171 90 160 96.500 149 90Z"/>
+  </g>
+</svg>

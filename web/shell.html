@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-visual">
+<title>Kubushka</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f1e; overscroll-behavior: none; }
+#paper { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#quill { position: fixed; left: 0; top: 0; width: 2px; height: 20px; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; white-space: pre; opacity: 0; pointer-events: none; font: 16px serif; color: transparent; background: transparent; caret-color: transparent; z-index: -1; }
+#mirror { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: clip; pointer-events: none; color: transparent; -webkit-text-size-adjust: none; text-size-adjust: none; }
+#mirror article { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-sizing: border-box; font: 16px/1.42 "Iowan Old Style", "Palatino Linotype", Palatino, P052, "URW Palladio L", "Book Antiqua", C059, "Liberation Serif", Georgia, serif; overflow-wrap: break-word; }
+#mirror article * { margin: 0; padding: 0; font-size: inherit; font-weight: inherit; color: inherit; text-decoration: none; }
+#mirror h2 { font-size: 28px; } #mirror h3 { font-size: 23px; } #mirror h4 { font-size: 19.5px; } #mirror h5 { font-size: 17px; }
+#mirror h2, #mirror h3, #mirror h4, #mirror h5, #mirror h6, #mirror b, #mirror th { font-weight: bold; }
+#mirror ul { list-style: none; } #mirror li { padding-inline-start: 16px; } #mirror blockquote { padding-inline-start: 14px; }
+#mirror pre, #mirror code { font: 14.1px/1.61 "iA Writer Mono S", "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace; white-space: pre-wrap; }
+#mirror table { border-collapse: collapse; } #mirror td, #mirror th { padding: 2px 7px; text-align: start; } #mirror .g { height: 14px; }
+#mirror button { position: absolute; margin: 0; padding: 0; border: 0; background: none; color: transparent; font: 14px Georgia, serif; overflow: hidden; }
+#mirror [role=status] { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; }
+#mirror.shown article { color: rgb(24, 32, 62); background: rgb(247, 239, 220); }
+#mirror.shown.night article { color: rgb(241, 230, 205); background: rgb(43, 47, 56); }
+#frames { position: fixed; left: 0; top: 0; right: 0; bottom: 58px; overflow: hidden; pointer-events: none; }
+#frames iframe { position: absolute; left: 0; top: 0; border: 0; background: #fff; transform-origin: 0 0; pointer-events: auto; visibility: hidden; }
+#plain { position: fixed; inset: 0; margin: auto; width: 34em; max-width: 86vw; height: 14em; color: #f5edda; font: 17px/1.5 Georgia, serif; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="paper" role="application" aria-label="Kubushka: a notebook on a die"></canvas>
+<div id="mirror"></div>
+<div id="frames"></div>
+<textarea id="quill" dir="auto" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" tabindex="-1" aria-label="the note being written"></textarea>
+<noscript><p id="plain">Kubushka is a notebook that draws itself. It needs JavaScript and WebAssembly to do that.<br>
+Kubushka ist ein Notizbuch, das sich selbst zeichnet. Dafür braucht es JavaScript und WebAssembly.<br>
+Kubushka est un carnet qui se dessine lui-même. Il lui faut pour cela JavaScript et WebAssembly.<br>
+Kubushka es un cuaderno que se dibuja a sí mismo. Para ello necesita JavaScript y WebAssembly.<br>
+<span dir="rtl" lang="ar">كوبوشكا دفتر يرسم نفسه، ويحتاج لذلك إلى JavaScript و WebAssembly.</span><br>
+<span dir="rtl" lang="he">קובושקה היא מחברת שמציירת את עצמה. לשם כך היא צריכה JavaScript ו־WebAssembly.</span></p></noscript>
+{{parts}}
+</body>
+</html>

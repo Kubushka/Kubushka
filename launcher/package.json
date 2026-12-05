@@ -1,0 +1,102 @@
+{
+  "name": "kubushka",
+  "productName": "Kubushka",
+  "version": "0.1.0",
+  "description": "A launcher for Kubushka notebooks: an overview of them, and each one in a tab.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test.mjs",
+    "dist": "node dist.mjs"
+  },
+  "desktopName": "kubushka.desktop",
+  "build": {
+    "appId": "kubushka.notebooks.launcher",
+    "productName": "Kubushka",
+    "electronVersion": "43.8.9",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "library.js",
+      "words.js",
+      "preload.js",
+      "notebook-preload.js",
+      "shell.html",
+      "shell.css",
+      "shell.js",
+      "icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/templates",
+        "to": "templates",
+        "filter": [
+          "*.html"
+        ]
+      }
+    ],
+    "artifactName": "Kubushka-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Kubushka-${version}-windows-${arch}-setup.${ext}",
+      "shortcutName": "Kubushka",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "darkModeSupport": true
+    },
+    "dmg": {
+      "title": "Kubushka"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Office",
+      "executableName": "kubushka"
+    },
+    "publish": null
+  },
+  "devDependencies": {
+    "electron-builder": "^26.18.0"
+  }
+}
