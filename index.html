@@ -378,9 +378,9 @@ weave --unweave kubushka.html dir
 ./build.sh --notes old.html</pre>
   </div>
   <div class="figure file rise">
-    <div class="tab"><span>kubushka.html</span><span style="margin-inline-start:auto">3.9 MB</span></div>
+    <div class="tab"><span>kubushka.html</span><span style="margin-inline-start:auto">4.1 MB</span></div>
     <div class="part"><i>I</i><b>The program</b><em>1.5 MB of WebAssembly</em><span>Rust, compiled. It paints every sheet on one canvas.</span></div>
-    <div class="part"><i>II</i><b>Its source</b><em>36 files</em><span>Everything it was built from — tests and manual too.</span></div>
+    <div class="part"><i>II</i><b>Its source</b><em>39 files</em><span>Everything it was built from — tests and manual too.</span></div>
     <div class="part"><i>III</i><b>Your notes</b><em>and their history</em><span>Words, ink, pictures and files, with the earlier versions.</span></div>
     <div class="loop"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6a14 14 0 1 1-13 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M2 12l5.500 4.500L11 10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>save</b> writes all three out again — the notebook is its own installer, backup and build system.</span></div>
   </div>
@@ -397,10 +397,22 @@ weave --unweave kubushka.html dir
     <div class="strip"><b>kubushka.html</b><span class="small" id="said"></span><a href="kubushka.html" target="_blank" rel="noopener" id="own">in a tab of its own ↗</a><a href="kubushka.html" download="kubushka.html">download</a></div>
     <div class="room" id="room">
       <img class="still" src="assets/notebook.png" alt="" loading="lazy">
-      <div class="ask"><button class="chip big on" id="open">Open the notebook here</button><span class="small">3.9 MB, once — then it needs nothing from the net</span></div>
+      <div class="ask"><button class="chip big on" id="open">Open the notebook here</button><span class="small">4.1 MB, once — then it needs nothing from the net</span></div>
     </div>
   </div>
   <div class="chips langs rise" id="langs" role="group" aria-label="language of the notebook"></div>
+</div></section>
+
+<section class="band" id="space"><div class="wrap" data-see>
+  <div class="two">
+    <div class="rise">
+      <h2>The whole notebook, in space</h2>
+      <p class="lead">The <b>map</b> lays every die out at once. Its <b>3D</b> button opens the same as a room: the sheets around their dice, the dice of the sheets beside them, and every link a thread from one note to another.</p>
+      <p>Drag to turn it — all the way round, and over the top. Scroll or pinch to come closer. Click a sheet and the camera flies to it; click a thread and it travels along it to the other end. What links <em>to</em> the sheet in hand is drawn in red, and a second click opens it.</p>
+      <p class="small">By mouse, by keys, by touch.</p>
+    </div>
+    <figure class="rise" style="margin:0"><img src="assets/space.png" alt="The overview in space: dice as open boxes of sheets, joined by curved threads, on dark paper" loading="lazy" style="display:block;width:100%;border:1.6px solid rgb(var(--ink));border-radius:4px;box-shadow:7px 8px 0 rgba(var(--ink),.1)"></figure>
+  </div>
 </div></section>
 
 <section class="band paper" id="launcher"><div class="wrap" data-see>
@@ -409,8 +421,8 @@ weave --unweave kubushka.html dir
       <h2>A desk for many notebooks</h2>
       <p class="lead">A notebook needs nothing but a browser. For a desk where notebooks are opened every day there is the launcher: a window with nothing of a browser's about it.</p>
       <p>Its first page is an overview of your notebooks — a picture of each as you left it. A notebook opens in a tab and saves into its file, in place.</p>
-      <p>Mark any notebook as a <b>template</b>, and new notebooks can begin as copies of it.</p>
-      <p class="small">Linux, Windows and macOS. The notebooks stay what they are: single files in a folder.</p>
+      <p>Mark any notebook as a <b>template</b>, and new notebooks can begin as copies of it. A notebook that carries an earlier Kubushka gets an <b>update</b> button — the launcher puts its own program around your notes, without the net — and when a later launcher is out, it says so and fetches it.</p>
+      <p class="small">For Linux, Windows and macOS: <a href="https://github.com/Kubushka/Kubushka/releases/latest">the installers of the latest release</a>. The notebooks stay what they are: single files in a folder.</p>
     </div>
     <figure class="rise" style="margin:0"><img src="assets/launcher.png" alt="The launcher: an overview of notebooks as cards, with a tab strip above" loading="lazy" style="display:block;width:100%;border:1.6px solid rgb(var(--ink));border-radius:4px;box-shadow:7px 8px 0 rgba(var(--ink),.1)"></figure>
   </div>
@@ -437,6 +449,7 @@ weave --unweave kubushka.html dir
     <p class="lead">Download the file and open it. That is the whole installation.</p>
     <div class="chips" style="margin:1.2em 0">
       <a class="chip big on" href="kubushka.html" download="kubushka.html">Download <small>kubushka.html</small></a>
+      <a class="chip big" href="https://github.com/Kubushka/Kubushka/releases/latest">The launcher</a>
       <a class="chip big" href="https://github.com/Kubushka/Kubushka">GitHub</a>
       <a class="chip big" href="https://github.com/Kubushka/Kubushka/blob/main/docs/MANUAL.md">The manual</a>
     </div>
