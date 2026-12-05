@@ -1012,6 +1012,13 @@ with its own Electron and with the notebook new ones begin as:
 | a Mac | `Kubushka-…-mac-x64.dmg`, `…-arm64.dmg` (and the same as `.zip`) | a disk image: drag Kubushka to Applications |
 | Linux | the installers for Windows (needs `wine`), `Kubushka-…-mac-….zip`, `Kubushka-…-linux-x86_64.AppImage` | a disk image for a Mac can only be made on a Mac; the zip holds the same program |
 
+The AppImage is made with the runtime that carries what it needs to mount
+itself (`toolsets.appimage` in `launcher/package.json`): it starts on a Linux
+that has FUSE 3 and no `libfuse2` - where an AppImage of the older make says
+"AppImages require FUSE to run". (One of those, such as Kubushka 0.1.0 to
+0.1.2, starts there with `--appimage-extract-and-run` after its name, or once
+the system's FUSE 2 package is installed.)
+
 Nothing of this is signed, and both systems say so. Windows shows "Windows
 protected your PC" - **More info**, then **Run anyway**. A Mac refuses a
 program from the net that nobody vouches for: a disk image made on your own Mac

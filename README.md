@@ -182,7 +182,8 @@ and saves into its file, in place.
 
 Installers — Windows (`.exe`), macOS (`.dmg` or `.zip`), Linux (`.AppImage`) —
 are with every [release](https://github.com/Kubushka/Kubushka/releases/latest),
-beside `kubushka.html` and the sums to check them by. To make them yourself:
+beside `kubushka.html` and the sums to check them by. The AppImage needs no
+`libfuse2`: make it executable (`chmod +x`) and start it. To make them yourself:
 
     cd launcher && npm install && node dist.mjs      # → launcher/dist/
 
