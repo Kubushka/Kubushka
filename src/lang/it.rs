@@ -171,7 +171,9 @@ Un blocco delimitato da tre apici inversi, con `css` in apertura, è un foglio d
   border-radius: 4px;
   padding: 6px 10px;
 }
-```",
+```
+
+Tutto ciò che CSS dice di un riquadro viene dipinto: sfumature a strati, bordi fatti di immagini, contorni, `::before` e `::after` — e una `animation` si muove.",
         styled: "Questa nota porta l’etichetta #Motto — e il foglio di stile qui accanto la colora.",
         media: "## Immagini, suoni, filmati
 `![una didascalia](indirizzo)` su una riga a sé mostra ciò che si trova all’indirizzo: un’immagine, un filmato, un suono, un PDF, una pagina web. Funzionano gli indirizzi del web, e anche i file che stanno accanto a questo. Oppure lascia cadere un file sulla carta — **allega** fa lo stesso — e viaggerà dentro il taccuino.

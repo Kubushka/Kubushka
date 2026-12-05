@@ -657,19 +657,34 @@ Every note stands before the style sheet as an element
 `<div class="note" data-tag="…" data-tags="all its tags" data-title="its heading" data-die="…" data-face="1…6" id="n…">`,
 and a note with several tags is matched once for each of them. Selectors,
 cascade, custom properties, `:is()`, `:not()`, media queries — all of CSS
-works, because the browser itself does the matching. What is then painted:
-`color`, `background`, `border`, `border-radius`, `padding`, `box-shadow`,
-`opacity`, `filter`, `mix-blend-mode`. Lengths are in the note's own measure
-(16px is the height of its writing), so a styled note looks the same at every
-zoom. The style sheet cannot reach outside the notes: not the page, not the
-tools.
+works, because the browser itself does the matching. `data-tag` is each of
+the tags in turn, so `[data-tag="idea"]` finds whatever is tagged idea, among
+other things or not; what carries two tags at once is found by `data-tags`,
+which holds them all: `[data-tags~="idea"][data-tags~="urgent"]`.
 
-A `background` is a colour and, over it, gradients in as many layers as you
-like: `linear-gradient`, `radial-gradient`, `conic-gradient` and the
-`repeating-` kind of each, laid out by `background-size`,
-`background-position` and `background-repeat`, and blended by
-`background-blend-mode`. They are painted as shapes, not as a picture: their
-edges stay sharp however close you come.
+**Whatever CSS says about a box is painted** - the box of a note, or of a
+sheet. Colour and gradients, borders and corners, shadows, opacity, filters
+and blending the notebook paints itself, as shapes: their edges stay sharp
+however close you come. That is
+
+- `color`, `background-color`, `padding`, `opacity`, `filter`,
+  `mix-blend-mode`, `box-shadow`;
+- `border` (solid, dashed, dotted) and `border-radius`;
+- `background-image` in as many layers as you like: `linear-gradient`,
+  `radial-gradient`, `conic-gradient` and the `repeating-` kind of each, laid
+  out by `background-size`, `background-position` and `background-repeat`,
+  and blended by `background-blend-mode`;
+- `border-image`, where the image is a gradient: cut by `border-image-slice`,
+  as wide as `border-image-width` says, stretched or said again
+  (`border-image-repeat`), reaching out (`border-image-outset`).
+
+Everything else the browser paints, which knows all of CSS: it is asked for a
+picture of the box, and the picture is laid on the paper. So there are borders
+that are `double`, `groove` or `ridge`, an `outline`, a shadow that is
+`inset`, corners each of its own roundness, `clip-path` and `mask`, pictures
+(`url(…)`), and what a note or a sheet says `::before` and `::after` itself.
+Such a picture is a drawing too, and as sharp. It arrives a moment after it is
+asked for.
 
     ```css
     .sheet[data-tag="squared"] {
@@ -678,11 +693,45 @@ edges stay sharp however close you come.
         linear-gradient(90deg, rgba(60, 90, 160, .25) 1px, transparent 1px), #fdfbf3;
       background-size: 1.5em 1.5em;
     }
+    .sheet[data-tag="mail"] {
+      border-image-source: repeating-linear-gradient(142deg, #d22f47 0 30px, transparent 30px 50px, #315f9b 50px 80px, transparent 80px 100px);
+      border-image-slice: 40;
+      border-image-width: 2.4rem;
+    }
+    .sheet[data-tag="secret"]::after {
+      content: "CONFIDENTIAL"; position: absolute; right: 60px; top: 46px;
+      font: bold 22px sans-serif; color: #b5472f; border: 3px solid; padding: 4px 10px; transform: rotate(8deg);
+    }
     ```
 
-What is not painted: pictures (`url(…)`), and anything that moves — an
-`animation` or a `transition` stands still at its first moment, because a
-sheet is painted from what the style says when it is asked, not while it runs.
+An `animation` runs: with `@keyframes`, a sheet or a note changes whatever of
+the above its style changes, for as long as it is in sight.
+
+    ```css
+    .sheet[data-tag="dusk"] { animation: dusk 60s infinite alternate; }
+    @keyframes dusk { from { background-color: #fdf3c4; } to { background-color: #c9d6f2; } }
+    ```
+
+A sheet that moves is painted anew many times a second, as long as it is in
+view - which a sheet that stands still is not, and which a battery notices.
+
+What a style sheet does not decide:
+
+- **where a note lies and how large it is** - `width`, `margin`, `position`,
+  `display`, `transform`: the notebook lays notes out, and zooms them;
+- **the writing itself** - of `font`, `text-shadow`, `letter-spacing` and
+  their kind only `color` is taken: the notebook sets its own type;
+- **what happens under a pointer** - `:hover`, `transition`, `cursor`:
+  nothing here changes its state;
+- pictures from the net: a picture in a style sheet has to be in it
+  (`url("data:…")`), as everything of a notebook is in its one file. And what
+  `::before` and `::after` write is set in the type the device has;
+- `backdrop-filter`.
+
+Lengths are in the note's own measure (16px is the height of its writing), so
+a styled note looks the same at every zoom. The style sheet cannot reach
+outside the notes and sheets: not the page, not the tools. Where a browser
+will not hand out pictures of boxes, the notebook paints what it can itself.
 
 A sheet stands before the style sheet too, as
 `<div class="sheet" data-tag="…" data-tags="all its tags" data-die="…" data-face="1…6">`,

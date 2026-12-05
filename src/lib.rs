@@ -204,6 +204,13 @@ pub extern "C" fn cover(px: f64, now: f64) {
     host::frame();
 }
 
+/// A style that moves says something else than it did: what was painted with it is painted anew.
+#[no_mangle]
+pub extern "C" fn restyle(now: f64) {
+    with(now, |app| app.css_gen = app.css_gen.wrapping_add(1));
+    host::frame();
+}
+
 #[no_mangle]
 pub extern "C" fn frame(now: f64) {
     with(now, |app| {

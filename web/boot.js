@@ -322,17 +322,19 @@
     },
     h_css(p, n) { setCss(str(p, n)); },
     h_style(p, n) { return styleFor(str(p, n)); },
-    h_style_color(h) { const st = styleList[h]; return st ? st.color : ink(); },
-    h_style_box(h, x, y, w, hh) { const st = styleList[h]; if (st) styleBox(st, x, y, w, hh); },
+    h_style_color(h) { const st = styleList[h]; used(h); return st ? st.color : ink(); },
+    h_style_box(h, x, y, w, hh) { const st = styleList[h]; used(h); if (st) styleBox(st, x, y, w, hh); },
     h_style_sheet(h, x, y, w, hh) {
       // (the box of a sheet is the sheet: its border and padding lie inside)
       const st = styleList[h];
+      used(h);
       if (!st) return;
       const l = st.pad[3] + st.border[3].w, t = st.pad[0] + st.border[0].w, r = st.pad[1] + st.border[1].w, b = st.pad[2] + st.border[2].w;
       styleBox(st, x + l, y + t, w - l - r, hh - t - b);
     },
     h_style_on(h) {
       const st = styleList[h];
+      used(h);
       ctx.save();
       if (!st) return;
       ctx.globalAlpha *= st.opacity;
@@ -603,8 +605,9 @@
   // tags is asked about once for each, so that [data-tag="a"] matches whichever
   // of its tags is a. What can be painted: color, background (a colour, and
   // over it gradients of every kind in layers - with their size, position,
-  // repeat and blend mode), border, border-radius, padding, box-shadow, opacity,
-  // filter, mix-blend-mode. Lengths are in the note's own measure: 16px is the
+  // repeat and blend mode), border, border-image, border-radius, padding, box-shadow,
+  // opacity, filter, mix-blend-mode - and all of it as an animation makes it at the
+  // moment. What else CSS says about a box, the browser paints itself (see `pictured`). Lengths are in the note's own measure: 16px is the
   // height of its writing.
   // The ink where no style names one: dark on light paper, light on dark.
   const DAY_INK = 0x18203eff, NIGHT_INK = 0xf1e6cdff;
@@ -615,11 +618,15 @@
     + ':where(.note){all:initial;display:block;box-sizing:border-box;color:inherit;font:inherit}';
   let styleRoot = null, plainRoot = null, userStyle = null, plainStyle, plainSheet = null;
   const styleIds = new Map(), styleList = [null];
-  const WATCH = ['color', 'backgroundColor', 'backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundBlendMode', 'opacity', 'boxShadow', 'filter', 'mixBlendMode', 'borderTopLeftRadius',
+  const WATCH = ['color', 'backgroundColor', 'backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundBlendMode',
+    'borderImageSource', 'borderImageSlice', 'borderImageWidth', 'borderImageOutset', 'borderImageRepeat', 'opacity', 'boxShadow', 'filter', 'mixBlendMode', 'borderTopLeftRadius',
     'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
     'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
     'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle',
-    'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor'];
+    'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor',
+    // (what only the browser itself can paint: see `beyond`)
+    'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius', 'outlineStyle', 'outlineWidth', 'outlineColor', 'outlineOffset',
+    'clipPath', 'maskImage', 'webkitMaskImage', 'backgroundClip', 'backgroundOrigin', 'backgroundAttachment', 'pseudoBefore', 'pseudoAfter'];
   function shadow() {
     const el = document.createElement('div');
     el.setAttribute('aria-hidden', 'true');
@@ -635,7 +642,7 @@
   }
   // A note lies on a sheet: `.sheet[data-tag="x"] .note` is a note on a sheet tagged x,
   // and what a sheet says about colour and type, its notes inherit.
-  function read(root, sheetAttrs, noteAttrs) {
+  function read(root, sheetAttrs, noteAttrs, keep) {
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
     for (const k in sheetAttrs) if (sheetAttrs[k] !== '') sheet.setAttribute(k, sheetAttrs[k]);
@@ -647,10 +654,104 @@
       sheet.appendChild(el);
     }
     root.appendChild(sheet);
+    const out = look(el, sheet);
+    // (what moves is asked again as time goes by: its elements stay where they are)
+    if (keep) keep.push({ sheet, el }); else sheet.remove();
+    return out;
+  }
+  function look(el, sheet) {
     const cs = getComputedStyle(el), out = {};
     for (const k of WATCH) out[k] = cs[k];
-    sheet.remove();
+    // (what it says before and after itself: ::before and ::after)
+    const said = (c) => !!c && c !== 'none' && c !== 'normal' && c !== '-moz-alt-content';
+    const before = getComputedStyle(el, '::before'), after = getComputedStyle(el, '::after');
+    out.pseudoBefore = said(before.content) ? before.content : 'none';
+    out.pseudoAfter = said(after.content) ? after.content : 'none';
+    // (does it move? An animation that has a name and takes time - its own, or its sheet's, whose ink it inherits)
+    const runs = (c) => !!c.animationName && c.animationName !== 'none' && commas(c.animationDuration || '0s').some((d) => parseFloat(d) > 0);
+    // (when each of its animations begins, in seconds: a picture of it is taken at a moment)
+    const sec = (v) => (/ms$/.test(v) ? parseFloat(v) / 1000 : parseFloat(v)) || 0;
+    const begins = (c) => { if (!runs(c)) return null; const d = commas(c.animationDelay || '0s').map(sec); return commas(c.animationName).map((_, i) => d[i % d.length]); };
+    const whole = sheet !== el ? getComputedStyle(sheet) : null;
+    out.anim = { el: begins(cs), sheet: whole && begins(whole), before: out.pseudoBefore !== 'none' ? begins(before) : null, after: out.pseudoAfter !== 'none' ? begins(after) : null };
+    out.moves = !!(out.anim.el || out.anim.sheet || out.anim.before || out.anim.after);
     return out;
+  }
+  // The styles that move: for each its key, the elements it is asked of, its number, and what it last was.
+  // Their animations do not run by themselves: they are held, and set to the time that has gone
+  // by whenever they are asked. (A browser moves a running one on only when it shows a frame -
+  // and it need not show any for the sake of something nobody sees.)
+  const live = new Map(), liveByNumber = new Map();
+  function hold(L) {
+    L.anims = [];
+    L.t0 = performance.now();
+    L.end = 0;
+    for (const p of L.kept) for (const e of p.el === p.sheet ? [p.sheet] : [p.sheet, p.el]) {
+      if (!e.getAnimations) { L.end = Infinity; continue; }
+      let its = [];
+      // (its own, and those of what it says before and after itself)
+      try { its = e === p.el ? e.getAnimations({ subtree: true }) : e.getAnimations(); } catch (_) { its = e.getAnimations(); }
+      for (const a of its) {
+        // (one the style sheet itself holds still stays where it is)
+        if (a.playState === 'paused') continue;
+        const from = Number(a.currentTime) || 0, rate = a.playbackRate || 1;
+        let end = Infinity;
+        try { end = a.effect.getComputedTiming().endTime; } catch (_) { /* then it never ends */ }
+        try { a.pause(); } catch (_) { continue; }
+        L.anims.push({ a, from, rate });
+        L.end = Math.max(L.end, typeof end === 'number' ? (end - from) / rate : Infinity);
+      }
+    }
+  }
+  // (true: it has come to its end, and will say nothing new)
+  function clock(L) {
+    const t = performance.now() - L.t0;
+    for (const x of L.anims) { try { x.a.currentTime = x.from + t * x.rate; } catch (_) { /* gone */ } }
+    return t > L.end;
+  }
+  let liveFrame = 0, liveTick = 0;
+  const signature = (st) => JSON.stringify(st, (k, v) => (k === 'made' || k === 'hold' ? undefined : v));
+  function still() {
+    for (const L of live.values()) for (const p of L.kept) p.sheet.remove();
+    live.clear();
+    liveByNumber.clear();
+  }
+  // (painted with: so it is in sight, and worth asking about again)
+  function used(h) {
+    if (!liveByNumber.size) return;
+    const L = liveByNumber.get(h);
+    if (L && !L.used) { L.used = true; watch(); }
+  }
+  function watch() { if (!liveFrame && live.size) liveFrame = requestAnimationFrame(() => { liveFrame = 0; moved(false); }); }
+  // Time has gone by: what do the styles that move say now? Where one says something else
+  // than it did, the sheets are painted anew. (Every other frame: often enough for the eye.)
+  function moved(now_) {
+    if (!live.size || !ex) return false;
+    let any = false, watched = false;
+    if (now_ || ++liveTick % 2 === 0) {
+      for (const [key, L] of live) {
+        // (one that was not painted with since it last changed is out of sight - unless somebody asks outright)
+        if (!L.used && !now_) continue;
+        watched = true;
+        const over = clock(L);
+        const made = styleMade(key, (i) => look(L.kept[i].el, L.kept[i].sheet), performance.now() - L.t0);
+        const sig = signature(made.st);
+        if (sig !== L.sig) {
+          // (the picture that was shown stays until the next one is there)
+          const was = styleList[L.h];
+          if (made.st && made.st.hold && was && was.hold) made.st.hold.shown = was.hold.shown;
+          L.sig = sig;
+          styleList[L.h] = made.st;
+          any = true;
+        }
+        if (over) { for (const p of L.kept) p.sheet.remove(); live.delete(key); liveByNumber.delete(L.h); }
+      }
+      // (what is painted next says which of them are still in sight)
+      if (any) { for (const L of live.values()) L.used = false; ex.restyle(now()); }
+      else if (!watched) return false;
+    }
+    watch();
+    return any;
   }
   function setCss(text) {
     if (!styleRoot) {
@@ -662,6 +763,7 @@
       plainSheet = read(plainRoot, {}, null);
     }
     userStyle.textContent = text;
+    still();
     styleIds.clear();
     styleList.length = 1;
   }
@@ -673,6 +775,7 @@
       plainStyle = read(plainRoot, {}, {});
       plainSheet = read(plainRoot, {}, null);
     }
+    still();
     styleIds.clear();
     styleList.length = 1;
     ex.night(night ? 1 : 0, now());
@@ -946,6 +1049,172 @@
       ctx.restore();
     }
   }
+  // ---- What the painters above do not know, the browser paints itself: a picture of the box,
+  // from the same style sheet, taken as an image (SVG can hold a piece of a page) and laid on the
+  // paper. So whatever CSS says about a box is painted: borders of every kind, outlines, shadows
+  // within, corners each of its own, clip paths and masks, pictures, ::before and ::after. The
+  // picture is drawn, not a grid of pixels: it stays sharp however close one comes. It arrives a
+  // moment after it is asked for; until then the painters above do what they can.
+  // (Not every browser lets a paper that holds such a picture be read back: that is tried first.)
+  let pictures = false, picturesDue = 0;
+  const XHTML = 'http://www.w3.org/1999/xhtml';
+  const xml = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const svgUrl = (w, h, inner) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="0" y="0" width="' + w + '" height="' + h + '"><div xmlns="' + XHTML + '" style="position:relative;width:' + w + 'px;height:' + h + 'px;overflow:hidden">' + inner + '</div></foreignObject></svg>');
+  function repaintSoon() {
+    if (!picturesDue) picturesDue = requestAnimationFrame(() => { picturesDue = 0; if (ex) ex.restyle(now()); });
+  }
+  {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = c.height = 4;
+        const x = c.getContext('2d');
+        x.drawImage(img, 0, 0);
+        const d = x.getImageData(1, 1, 1, 1).data;
+        pictures = d[0] < 40 && d[1] > 200 && d[2] < 40 && d[3] > 200;
+      } catch (_) { pictures = false; }
+      if (pictures) repaintSoon();
+    };
+    img.src = svgUrl(4, 4, '<div style="width:4px;height:4px;background:rgb(0,255,0)"></div>');
+  }
+  // Does the style say something the painters do not know?
+  function beyond(cs) {
+    const sides = ['Top', 'Right', 'Bottom', 'Left'], none = (v) => !v || v === 'none';
+    if (sides.some((s) => !/^(none|hidden|solid|dashed|dotted)$/.test(cs['border' + s + 'Style']) && parseFloat(cs['border' + s + 'Width']) > 0)) return true;
+    const r = cs.borderTopLeftRadius || '0px';
+    if (/[\s%(]/.test(r) || ['borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].some((k) => cs[k] !== undefined && cs[k] !== r)) return true;
+    if (/\binset\b/.test(cs.boxShadow || '')) return true;
+    if (!none(cs.outlineStyle) && parseFloat(cs.outlineWidth) > 0) return true;
+    if (!none(cs.clipPath) || !none(cs.maskImage) || !none(cs.webkitMaskImage)) return true;
+    if (commas(cs.backgroundClip || 'border-box').some((v) => v !== 'border-box') || commas(cs.backgroundOrigin || 'padding-box').some((v) => v !== 'padding-box') || commas(cs.backgroundAttachment || 'scroll').some((v) => v !== 'scroll')) return true;
+    if (commas(cs.backgroundImage || 'none').some((t) => t !== 'none' && !imageOf(t))) return true;
+    if (!none(cs.borderImageSource) && !imageOf(cs.borderImageSource)) return true;
+    return cs.pseudoBefore !== 'none' || cs.pseudoAfter !== 'none';
+  }
+  // The picture of a box so wide and so high (its border included), or null while there is none
+  // yet: { img, w, h, margin } - the box lies `margin` inside the picture, which has room around
+  // it for what reaches out (a shadow, an outline, a ribbon).
+  function pictured(st, w, h) {
+    if (!pictures || !st.pic || !(w > 0 && h > 0)) return null;
+    const P = st.pic, H = st.hold, key = Math.round(w * 100) + 'x' + Math.round(h * 100);
+    let e = H.pics.get(key);
+    if (!e) {
+      const M = P.margin, W = Math.ceil(w + 2 * M), HH = Math.ceil(h + 2 * M);
+      const attrs = (o) => Object.keys(o).map((k) => (o[k] !== '' ? ' ' + k + '="' + xml(o[k]) + '"' : '')).join('');
+      // (where it lies and how large it is, the notebook says; and what it does to its writing - opacity, filter, blending - the paper does)
+      const own = 'margin:0!important;display:block!important;box-sizing:border-box!important;transform:none!important;translate:none!important;rotate:none!important;scale:none!important;opacity:1!important;filter:none!important;mix-blend-mode:normal!important;visibility:visible!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;float:none!important;position:absolute!important;right:auto!important;bottom:auto!important;';
+      const box = own + 'left:' + M + 'px!important;top:' + M + 'px!important;width:' + w + 'px!important;height:' + h + 'px!important;';
+      // (of a note's sheet only what the note inherits is wanted: the sheet itself has its own picture)
+      const bare = own + 'left:0!important;top:0!important;width:' + W + 'px!important;height:' + HH + 'px!important;background:none!important;border:0 none!important;border-image:none!important;padding:0!important;box-shadow:none!important;outline:none!important;clip-path:none!important;mask:none!important;-webkit-mask:none!important;overflow:visible!important;';
+      // (an animation stands where it is at this moment)
+      const held = (b) => (b ? 'animation-play-state:paused!important;animation-delay:' + b.map((d) => (d - P.at).toFixed(3) + 's').join(',') + '!important;' : '');
+      const A = P.anim || {};
+      let rules = P.note ? '[data-k="s"]::before,[data-k="s"]::after{content:none!important}' : '';
+      if (A.before) rules += '[data-k="e"]::before{' + held(A.before) + '}';
+      if (A.after) rules += '[data-k="e"]::after{' + held(A.after) + '}';
+      // (a note with several tags answers to each of them)
+      const css = baseCss() + '\n' + (userStyle ? userStyle.textContent : '').replace(/\[\s*data-tag\s*=\s*/g, '[data-tag~=') + '\n' + rules;
+      const inner = '<style>' + xml(css) + '</style>' + (P.note
+        ? '<div class="sheet" data-k="s"' + attrs(P.sheet) + ' style="' + bare + held(A.sheet) + '"><div class="note" data-k="e"' + attrs(P.note) + ' style="' + box + held(A.el) + '"></div></div>'
+        : '<div class="sheet" data-k="e"' + attrs(P.sheet) + ' style="' + box + held(A.el) + '"></div>');
+      e = { img: new Image(), ready: false, w, h, margin: M, W, H: HH };
+      // (a few sizes are kept: a note that is written in grows line by line)
+      if (H.pics.size >= 6) H.pics.delete(H.pics.keys().next().value);
+      H.pics.set(key, e);
+      e.img.onload = () => { e.ready = true; H.shown = e; repaintSoon(); };
+      e.img.onerror = () => { H.pics.delete(key); };
+      e.img.src = svgUrl(W, HH, inner);
+    }
+    return e.ready ? e : H.shown;
+  }
+  // ---- A border that is an image: `border-image`. The image - a gradient - is cut by four
+  // lines into nine parts: the corners go to the corners, the edges are stretched or said again
+  // along the sides, and the middle is left out unless the slice says `fill`. It takes the place
+  // of the border's own lines.
+  function frameOf(cs) {
+    const image = imageOf(cs.borderImageSource || 'none');
+    if (!image) return null;
+    const four = (text, d) => { const w = words(text || d).filter((x) => x !== 'fill'); const a = w[0] || d, b = w[1] || a; return [a, b, w[2] || a, w[3] || b]; };
+    const rep = words(cs.borderImageRepeat || 'stretch');
+    return {
+      image,
+      slice: four(cs.borderImageSlice, '100%'),
+      fill: /\bfill\b/.test(cs.borderImageSlice || ''),
+      width: four(cs.borderImageWidth, '1'),
+      outset: four(cs.borderImageOutset, '0'),
+      rep: [rep[0] || 'stretch', rep[1] || rep[0] || 'stretch'],
+      made: null,
+    };
+  }
+  // … painted: l t r b are the outer edges of the box, `own` the widths of its border (top right bottom left).
+  function frame(F, l, t, r, b, own) {
+    const plain = (w) => /^-?(\d+\.?\d*|\.\d+)$/.test(w);
+    // (the image may reach out of the box)
+    const out = F.outset.map((w, i) => Math.max(0, plain(w) ? +w * own[i] : measure(w, 0) || 0));
+    const x0 = l - out[3], y0 = t - out[0], W = r + out[1] - x0, H = b + out[2] - y0;
+    if (!(W > 0 && H > 0)) return;
+    // where the image is cut (a number counts its pixels; a gradient is as large as the area it frames)
+    const cut = F.slice.map((w, i) => { const whole = i % 2 ? W : H, v = plain(w) ? +w : measure(w, whole); return Math.max(0, Math.min(whole, Number.isFinite(v) ? v : whole)); });
+    // how wide the frame is, side by side: a length, a part of the area, so many border widths, or as the cut is
+    let wide = F.width.map((w, i) => { const v = w === 'auto' ? cut[i] : plain(w) ? +w * own[i] : measure(w, i % 2 ? W : H); return Math.max(0, Number.isFinite(v) ? v : 0); });
+    const f = Math.min(1, wide[1] + wide[3] > 0 ? W / (wide[1] + wide[3]) : 1, wide[0] + wide[2] > 0 ? H / (wide[0] + wide[2]) : 1);
+    wide = wide.map((v) => v * f);
+    const [ct, cr, cb, cl] = cut, [wt, wr, wb, wl] = wide;
+    if (!(wt + wr + wb + wl > 0)) return;
+    if (!F.made || F.made.w !== W || F.made.h !== H) F.made = { w: W, h: H, fill: painter(F.image, W, H) };
+    const fill = F.made.fill;
+    if (!fill) return;
+    const m = ctx.getTransform(), square = Math.abs(m.b) < 1e-9 && Math.abs(m.c) < 1e-9;
+    // one part of the image (sx sy sw sh), laid into one part of the area (dx dy dw dh), seen through (kx ky kw kh)
+    const part = (sx, sy, sw, sh, dx, dy, dw, dh, kx = dx, ky = dy, kw = dw, kh = dh) => {
+      if (!(sw > 0 && sh > 0 && dw > 0 && dh > 0 && kw > 0 && kh > 0)) return;
+      ctx.save();
+      ctx.beginPath();
+      if (square) {
+        // (seen squarely, every part ends on a whole pixel, where its neighbour begins: no seam shows)
+        const X = (v) => Math.round(m.a * v + m.e), Y = (v) => Math.round(m.d * v + m.f);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.rect(X(x0 + kx), Y(y0 + ky), X(x0 + kx + kw) - X(x0 + kx), Y(y0 + ky + kh) - Y(y0 + ky));
+        ctx.setTransform(m);
+      } else {
+        ctx.rect(x0 + kx, y0 + ky, kw, kh);
+      }
+      ctx.clip();
+      ctx.translate(x0 + dx, y0 + dy);
+      ctx.scale(dw / sw, dh / sh);
+      ctx.translate(-sx, -sy);
+      fill(ctx);
+      ctx.restore();
+    };
+    // an edge: along a side, between two corners. `along`: is it a horizontal one? (s: in the image, d: in the area)
+    const edge = (along, how, sx, sy, sw, sh, dx, dy, dw, dh) => {
+      if (!(sw > 0 && sh > 0 && dw > 0 && dh > 0)) return;
+      if (how === 'stretch') { part(sx, sy, sw, sh, dx, dy, dw, dh); return; }
+      // (one piece is as thick as the frame, and as long as that makes it)
+      const room = along ? dw : dh;
+      let one = along ? sw * dh / sh : sh * dw / sw, n, first, step;
+      if (!(one > 0)) return;
+      if (how === 'round') { n = Math.max(1, Math.round(room / one)); one = room / n; first = 0; step = one; }
+      else if (how === 'space') { n = Math.floor(room / one); if (n < 1) return; step = one + (room - n * one) / (n + 1); first = step - one; }
+      else { n = Math.ceil(room / one) + 1; first = (room - n * one) / 2; step = one; }
+      if (n > 2000) { part(sx, sy, sw, sh, dx, dy, dw, dh); return; }
+      for (let i = 0; i < n; i++) {
+        const at = first + i * step;
+        if (along) part(sx, sy, sw, sh, dx + at, dy, one, dh, dx, dy, dw, dh); else part(sx, sy, sw, sh, dx, dy + at, dw, one, dx, dy, dw, dh);
+      }
+    };
+    const sw = W - cl - cr, sh = H - ct - cb, dw = W - wl - wr, dh = H - wt - wb;
+    part(0, 0, cl, ct, 0, 0, wl, wt);
+    part(W - cr, 0, cr, ct, W - wr, 0, wr, wt);
+    part(0, H - cb, cl, cb, 0, H - wb, wl, wb);
+    part(W - cr, H - cb, cr, cb, W - wr, H - wb, wr, wb);
+    edge(true, F.rep[0], cl, 0, sw, ct, wl, 0, dw, wt);
+    edge(true, F.rep[0], cl, H - cb, sw, cb, wl, H - wb, dw, wb);
+    edge(false, F.rep[1], 0, ct, cl, sh, 0, wt, wl, dh);
+    edge(false, F.rep[1], W - cr, ct, cr, sh, W - wr, wt, wr, dh);
+    if (F.fill) part(cl, ct, sw, sh, wl, wt, dw, dh);
+  }
   function shadows(text) {
     if (!text || text === 'none') return [];
     return commas(text).map((one) => {
@@ -955,21 +1224,24 @@
       return { inset, color: rest || 'rgba(0,0,0,0.5)', x: nums[0] || 0, y: nums[1] || 0, blur: nums[2] || 0, spread: nums[3] || 0 };
     }).filter((sh) => !sh.inset);
   }
-  function styleFor(key) {
-    let h = styleIds.get(key);
-    if (h !== undefined) return h;
+  // What the style sheet makes of the thing a key names (null: it leaves it alone), and whether
+  // that moves. `ask(i, sheet, note)` says what the i-th of the elements it is asked of says.
+  function styleMade(key, ask, at = 0) {
+    let n = 0;
     const [tags, title, die, face, id, sheetTags = '', kind = ''] = key.split('\u0001');
     const isSheet = kind === 'sheet';
     const sheetAttrs = { 'data-tags': sheetTags, 'data-die': die, 'data-face': face };
     const noteAttrs = isSheet ? null : { 'data-tags': tags, 'data-title': title, 'data-die': die, 'data-face': face, id: 'n' + id };
     // without a tag of its own first; then what each tag (of the sheet, of the note) adds to that
-    const cs = read(styleRoot, sheetAttrs, noteAttrs);
+    const cs = ask(n++, sheetAttrs, noteAttrs);
     const sheetTagList = [''].concat(sheetTags ? sheetTags.split(' ') : []);
     const noteTagList = [''].concat(!isSheet && tags ? tags.split(' ') : []);
     for (const st of sheetTagList) for (const nt of noteTagList) {
       if (!st && !nt) continue;
-      const tagged = read(styleRoot, st ? { ...sheetAttrs, 'data-tag': st } : sheetAttrs, noteAttrs && (nt ? { ...noteAttrs, 'data-tag': nt } : noteAttrs));
+      const tagged = ask(n++, st ? { ...sheetAttrs, 'data-tag': st } : sheetAttrs, noteAttrs && (nt ? { ...noteAttrs, 'data-tag': nt } : noteAttrs));
       for (const k of WATCH) if (tagged[k] !== cs[k]) cs[k] = tagged[k];
+      if (tagged.moves) cs.anim = tagged.anim;
+      cs.moves = cs.moves || tagged.moves;
     }
     // On dark paper the ink is light. A style that gives a note, or its sheet, a light
     // ground of its own and names no ink was written for dark ink: it gets that.
@@ -985,15 +1257,16 @@
       }
       if (ground && lightGround(ground)) own = DAY_INK;
     }
-    h = 0;
+    let made = null;
     const plain = isSheet ? plainSheet : plainStyle;
-    if (own !== ink() || WATCH.some((k) => cs[k] !== plain[k])) {
+    if (cs.moves || own !== ink() || WATCH.some((k) => cs[k] !== plain[k])) {
       const px = (k) => parseFloat(cs[k]) || 0;
       const side = (s) => ({ w: cs['border' + s + 'Style'] === 'none' || cs['border' + s + 'Style'] === 'hidden' ? 0 : px('border' + s + 'Width'), style: cs['border' + s + 'Style'], color: cs['border' + s + 'Color'] });
-      h = styleList.push({
+      made = {
         color: own,
         background: packed(cs.backgroundColor, 0) & 255 ? cs.backgroundColor : null,
         grounds: groundsOf(cs),
+        frame: frameOf(cs),
         opacity: Math.max(0, Math.min(1, parseFloat(cs.opacity))),
         filter: cs.filter && cs.filter !== 'none' ? cs.filter : null,
         blend: cs.mixBlendMode && cs.mixBlendMode !== 'normal' ? cs.mixBlendMode : null,
@@ -1001,7 +1274,39 @@
         pad: [px('paddingTop'), px('paddingRight'), px('paddingBottom'), px('paddingLeft')],
         border: ['Top', 'Right', 'Bottom', 'Left'].map(side),
         shadows: shadows(cs.boxShadow),
-      }) - 1;
+        pic: null,
+        hold: null,
+      };
+      if (beyond(cs)) {
+        // something only the browser can paint: it paints a picture of the whole box (see `pictured`)
+        const all = (list) => list.filter(Boolean).join(' ');
+        const reach = Math.max(0, ...made.shadows.map((sh) => Math.max(Math.abs(sh.x), Math.abs(sh.y)) + sh.blur * 1.5 + Math.max(0, sh.spread)), cs.outlineStyle !== 'none' ? px('outlineWidth') + Math.max(0, px('outlineOffset')) : 0);
+        made.pic = {
+          sheet: { ...sheetAttrs, 'data-tag': all(sheetTagList) },
+          note: noteAttrs && { ...noteAttrs, 'data-tag': all(noteTagList) },
+          margin: Math.ceil(Math.min(400, Math.max(48, reach + 8))),
+          anim: cs.moves ? cs.anim : null,
+          at: cs.moves ? Math.round(at) / 1000 : 0,
+        };
+        made.hold = { shown: null, pics: new Map() };
+      }
+    }
+    return { st: made, moves: !!cs.moves };
+  }
+  function styleFor(key) {
+    let h = styleIds.get(key);
+    if (h !== undefined) return h;
+    const kept = [];
+    const made = styleMade(key, (i, sheetAttrs, noteAttrs) => read(styleRoot, sheetAttrs, noteAttrs, kept));
+    h = made.st ? styleList.push(made.st) - 1 : 0;
+    if (made.moves && h) {
+      const L = { kept, h, sig: signature(made.st), used: true };
+      hold(L);
+      live.set(key, L);
+      liveByNumber.set(h, L);
+      watch();
+    } else {
+      for (const p of kept) p.sheet.remove();
     }
     styleIds.set(key, h);
     return h;
@@ -1021,6 +1326,14 @@
     if (st.filter) ctx.filter = st.filter;
     if (st.blend) ctx.globalCompositeOperation = st.blend;
     // shadows fall outside the box only; a canvas measures them in its own pixels
+    const pic = st.pic ? pictured(st, r - l, b - t) : null;
+    if (pic) {
+      // the browser's own picture of the box: everything at once
+      const kx = (r - l) / pic.w, ky = (b - t) / pic.h;
+      try { ctx.drawImage(pic.img, l - pic.margin * kx, t - pic.margin * ky, pic.W * kx, pic.H * ky); } catch (_) { /* then it is not there */ }
+      ctx.restore();
+      return;
+    }
     const m = ctx.getTransform(), scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
     for (const sh of st.shadows.slice().reverse()) {
       ctx.save();
@@ -1040,7 +1353,10 @@
     if (st.background) { box(0); ctx.fillStyle = st.background; ctx.fill(); }
     if (st.grounds.length) grounds(st, box, l, t, r, b, l + bl.w, t + bt.w, r - br.w - l - bl.w, b - bb.w - t - bt.w);
     const dash = (b0) => ctx.setLineDash(b0.style === 'dashed' ? [b0.w * 3, b0.w * 2] : b0.style === 'dotted' ? [b0.w, b0.w] : []);
-    if (bt.w > 0 && [br, bb, bl].every((o) => o.w === bt.w && o.color === bt.color && o.style === bt.style)) {
+    if (st.frame) {
+      // an image for a border: it stands where the lines would
+      try { frame(st.frame, l, t, r, b, [bt.w, br.w, bb.w, bl.w]); } catch (_) { /* something a canvas will not paint */ }
+    } else if (bt.w > 0 && [br, bb, bl].every((o) => o.w === bt.w && o.color === bt.color && o.style === bt.style)) {
       // the same all round: one line, round corners and all
       const k = bt.w / 2;
       ctx.beginPath();
@@ -2839,6 +3155,11 @@
     mirror: () => { mirror.now(); return mirror.state(); },
     widgets: () => rooms.widgets(),
     styled: () => styleList.length - 1,
+    // (how many styles move; and - for whoever cannot wait for a frame - what they say now: true if something changed)
+    moving: () => live.size,
+    // (can the browser's own pictures of a box be used here?)
+    pictures: () => pictures,
+    moved: () => moved(true),
     inks: () => styleList.slice(1).map((st) => st.color),
     probe: () => { const n = ex.probe(); return JSON.parse(str(ex.out_ptr(), n)); },
     locate: (name) => { const n = ex.locate(...put(name)); return n ? JSON.parse(str(ex.out_ptr(), n)) : null; },

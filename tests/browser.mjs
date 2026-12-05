@@ -1794,6 +1794,88 @@ try {
       JSON.stringify([stG.tags, stG.sheet_style, fancy, striped, p.logs]));
     await p.close();
 
+    // a style that moves - an animation - is painted as it stands at the moment, again and again; and
+    // when the style sheet no longer says so, nothing is asked any more
+    p = await launch(origin + '/kubushka.html?lang=en');
+    await p.settle();
+    await p.click(1120, 470);
+    await p.type('```css\n.sheet { animation: turning 12s linear infinite; }\n@keyframes turning { from { background-color: rgb(255, 0, 0); } to { background-color: rgb(0, 0, 255); } }\n.note[data-tag="glow"] { animation: glowing 12s linear infinite; }\n@keyframes glowing { from { background-color: rgb(0, 255, 0); } to { background-color: rgb(0, 60, 0); } }\n```');
+    await p.key('Escape');
+    await p.settle();
+    await p.click(1120, 250);
+    await p.type('# Lamp\nit is a #glow');
+    await p.key('Escape');
+    await p.settle();
+    const lamp = await p.loc('Lamp');
+    const inkAt = (x, y) => p.eval(`(() => { const c = document.getElementById('paper'), k = c.width / c.clientWidth, d = c.getContext('2d').getImageData(Math.round(${x} * k), Math.round(${y} * k), 1, 1).data; return [d[0], d[1], d[2]]; })()`);
+    const movingAtFirst = await p.eval('kubushka.moving()');
+    await p.eval('kubushka.moved()');
+    await p.tick(2);
+    const sheetThen = await inkAt(40, 300), lampThen = lamp ? await inkAt(lamp[0] + lamp[2] - 3, lamp[1] + lamp[3] - 3) : null;
+    await sleep(1200);
+    const hasMoved = await p.eval('kubushka.moved()');
+    await p.tick(2);
+    const sheetNow = await inkAt(40, 300), lampNow = lamp ? await inkAt(lamp[0] + lamp[2] - 3, lamp[1] + lamp[3] - 3) : null;
+    // the style sheet is taken away again: written over with one that stands still
+    await p.click(1120, 470);
+    await p.key('a', CTRL);
+    await p.type('```css\n.sheet { background-color: rgb(250, 240, 200); }\n```');
+    await p.key('Escape');
+    await p.settle();
+    const movingAtLast = await p.eval('kubushka.moving()'), sheetStill = await inkAt(40, 300);
+    check('a style that moves is painted as it stands at the moment, on a sheet and on a note - and no longer when the style sheet stops saying so',
+      movingAtFirst > 0 && !!lampThen && !!lampNow &&
+      // (somewhere on the way from red to blue, and from light green to dark; and further on it a second later)
+      sheetThen[1] < 20 && sheetNow[1] < 20 && Math.abs(sheetThen[0] + sheetThen[2] - 255) < 12 && Math.abs(sheetNow[0] - sheetThen[0]) >= 10 &&
+      lampThen[0] < 30 && lampThen[2] < 30 && lampThen[1] >= 55 && Math.abs(lampNow[1] - lampThen[1]) >= 6 &&
+      movingAtLast === 0 && sheetStill[0] === 250 && sheetStill[1] === 240 && sheetStill[2] === 200 && p.logs.length === 0,
+      JSON.stringify([movingAtFirst, hasMoved, sheetThen, sheetNow, lampThen, lampNow, movingAtLast, sheetStill, p.logs]));
+    await p.close();
+
+    // a border that is an image (stripes round a letter sent by air); and what no painter of the
+    // notebook knows - a double border, what a sheet says after itself, a clip path - the browser
+    // paints itself: a picture of the box, also of one that moves
+    p = await launch(origin + '/kubushka.html?lang=en');
+    await p.settle();
+    await p.click(1120, 470);
+    await p.type('```css\n.sheet[data-tag="Mail"] {\n  border-image-source: repeating-linear-gradient(142deg, #d22f47 0px 30px, transparent 30px 50px, #315f9b 50px 80px, transparent 80px 100px);\n  border-image-slice: 40;\n  border-image-width: 2.4rem;\n  background-color: #eee6d3;\n}\n.sheet[data-tag="Seal"] { border: 12px double rgb(200, 0, 0); background: rgb(250, 244, 220); }\n.sheet[data-tag="Seal"]::after { content: ""; position: absolute; left: 100px; top: 120px; width: 60px; height: 40px; background: rgb(0, 200, 0); animation: sealing 12s linear infinite; }\n@keyframes sealing { from { background-color: rgb(0, 200, 0); } to { background-color: rgb(0, 0, 200); } }\n```');
+    await p.key('Escape');
+    await p.settle();
+    const tagIt = async (tags) => {
+      const at = (await p.probe()).mark;
+      await p.click(at[0] + 4, at[1] + 4);
+      await p.settle();
+      await p.key('a', CTRL);
+      await p.type(tags);
+      await p.key('Enter');
+      await p.settle();
+    };
+    const row = (y, x0, x1, step) => p.eval(`(() => { const c = document.getElementById('paper'), k = c.width / c.clientWidth, x = c.getContext('2d'), out = [];
+      for (let px = ${x0}; px < ${x1}; px += ${step}) { const d = x.getImageData(Math.round(px * k), Math.round(${y} * k), 1, 1).data; out.push(d[0] > 170 && d[1] < 90 && d[2] < 110 ? 'r' : d[2] > 120 && d[0] < 90 ? 'b' : d[1] > 150 && d[0] < 60 && d[2] < 60 ? 'g' : '.'); }
+      return out.join(''); })()`);
+    await tagIt('Mail');
+    const mailTop = await row(12, 60, 1220, 4), mailLeft = await p.eval(`(() => { const c = document.getElementById('paper'), k = c.width / c.clientWidth, x = c.getContext('2d'), out = new Set();
+      for (let py = 80; py < 720; py += 4) { const d = x.getImageData(Math.round(12 * k), Math.round(py * k), 1, 1).data; out.add(d[0] > 170 && d[1] < 90 ? 'r' : d[2] > 120 && d[0] < 90 ? 'b' : '.'); }
+      return [...out].sort().join(''); })()`), mailMiddle = await inkAt(200, 200);
+    await tagIt('Seal');
+    const canPicture = await p.eval('kubushka.pictures()');
+    await sleep(400);
+    await p.eval('kubushka.moved()');
+    await sleep(300);
+    await p.tick(3);
+    const sealEdge = await row(400, 0, 16, 1), sealThen = await inkAt(130, 140), sealMoving = await p.eval('kubushka.moving()');
+    await sleep(1300);
+    await p.eval('kubushka.moved()');
+    await sleep(300);
+    await p.tick(3);
+    const sealNow = await inkAt(130, 140);
+    check('a border can be an image, cut and laid round the sheet; and what only the browser can paint - a double border, what a sheet says after itself, moving - it paints',
+      /r{3,}\.+b{3,}\.+r{3,}/.test(mailTop) && mailLeft === '.br' && mailMiddle[0] === 0xee && mailMiddle[1] === 0xe6 && mailMiddle[2] === 0xd3 &&
+      canPicture === true && /^r{2,}\.{2,}r{2,}\.+$/.test(sealEdge) && sealMoving > 0 &&
+      sealThen[0] < 30 && sealNow[0] < 30 && sealThen[1] + sealThen[2] > 180 && sealThen[1] + sealThen[2] < 220 && Math.abs(sealNow[1] - sealThen[1]) >= 8 && p.logs.length === 0,
+      JSON.stringify([mailTop, mailLeft, mailMiddle, canPicture, sealEdge, sealMoving, sealThen, sealNow, p.logs]));
+    await p.close();
+
     // in a language that reads from the right, and on a phone
     p = await launch(origin + '/kubushka.html?lang=ar', { width: 412, height: 915, phone: true });
     await p.settle();

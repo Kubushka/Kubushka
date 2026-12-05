@@ -171,7 +171,9 @@ Un bloc entre trois accents graves suivi de `css` est une feuille de style pour 
   border-radius: 4px;
   padding: 6px 10px;
 }
-```",
+```
+
+Tout ce que CSS dit d’une boîte est peint : dégradés en couches, bordures faites d’images, contours, `::before` et `::after` — et une `animation` s’anime.",
         styled: "Cette note porte l’étiquette #Devise — et la feuille de style d’à côté la colore.",
         media: "## Images, son, film
 `![une légende](adresse)` seul sur sa ligne montre ce qui se trouve à l’adresse : une image, un film, un son, un PDF, une page web. Les adresses du web fonctionnent, tout comme les fichiers voisins de celui-ci. Ou déposez un fichier sur le papier — **joindre** fait de même — et il voyage dans le carnet.

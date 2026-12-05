@@ -171,7 +171,9 @@ Ein Block zwischen drei Backticks mit `css` ist ein Stylesheet für das ganze No
   border-radius: 4px;
   padding: 6px 10px;
 }
-```",
+```
+
+Was CSS über einen Kasten sagt, wird gemalt: Verläufe in Schichten, Ränder aus Bildern, Umrisse, `::before` und `::after` — und eine `animation` läuft.",
         styled: "Diese Notiz trägt das Schlagwort #Motto — und das Stylesheet nebenan färbt sie ein.",
         media: "## Bilder, Ton, Film
 `![eine Bildunterschrift](Adresse)` in einer eigenen Zeile zeigt, was an der Adresse liegt: ein Bild, einen Film, einen Ton, ein PDF, eine Webseite. Adressen im Netz funktionieren, ebenso Dateien neben dieser hier. Oder lass eine Datei aufs Papier fallen — **anhängen** tut dasselbe —, und sie reist im Notizbuch mit.
