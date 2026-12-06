@@ -2,7 +2,8 @@
 //! six sheets around it like the sides of a box taken apart; the die that lies
 //! on a sheet hangs beyond that sheet, smaller. Of a die only its sheets are
 //! drawn: a die with nothing on it is no cube in the room, only the place where
-//! the stems of the dice within it meet. What links the notes - links,
+//! the stems of the dice within it meet - and one that holds a single die is not
+//! even that: the die it holds stands in its place. What links the notes - links,
 //! transclusions, and so the backlinks too - is drawn from note to note as a
 //! thread through the room.
 //!
@@ -24,8 +25,10 @@ use crate::view::{ground, ink, night, paper, poly_path, rrect};
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-/// Nearer than this (a die is 1 across) nothing is drawn.
+/// Nearer than this (a die is 1 across) nothing is drawn - or, for a camera that has come
+/// close to a small die inside others, nearer than this part of its distance to what it looks at.
 const NEAR: f64 = 0.01;
+const NEAR_PART: f64 = 0.008;
 /// The air between the sheets of a die, in dice.
 const GAP: f64 = 0.09;
 /// Where the die of a sheet hangs: not straight before its sheet - there it would stand
@@ -179,12 +182,14 @@ struct Eye {
     f: f64,
     cx: f64,
     cy: f64,
+    /// Nearer than this it sees nothing.
+    near: f64,
 }
 
 impl Eye {
     fn of(c: &Cam, f: f64, cx: f64, cy: f64) -> Eye {
         let back = c.back();
-        Eye { o: c.t + back * c.r, x: c.right(), y: c.up(), z: -back, f, cx, cy }
+        Eye { o: c.t + back * c.r, x: c.right(), y: c.up(), z: -back, f, cx, cy, near: NEAR.min(NEAR_PART * c.r) }
     }
     /// A point of the room as the camera has it: right, up, and how far ahead.
     fn see(&self, p: V3) -> V3 {
@@ -196,7 +201,7 @@ impl Eye {
     }
     fn spot(&self, p: V3) -> Option<(f64, f64, f64)> {
         let q = self.see(p);
-        (q.z > NEAR).then(|| {
+        (q.z > self.near).then(|| {
             let (x, y) = self.flat(q);
             (x, y, q.z)
         })
@@ -207,11 +212,11 @@ impl Eye {
         let mut out = Vec::with_capacity(q.len() + 2);
         for i in 0..q.len() {
             let (a, b) = (q[i], q[(i + 1) % q.len()]);
-            if a.z >= NEAR {
+            if a.z >= self.near {
                 out.push(self.flat(a));
             }
-            if (a.z >= NEAR) != (b.z >= NEAR) {
-                let t = (NEAR - a.z) / (b.z - a.z);
+            if (a.z >= self.near) != (b.z >= self.near) {
+                let t = (self.near - a.z) / (b.z - a.z);
                 out.push(self.flat(a + (b - a) * t));
             }
         }
@@ -353,7 +358,20 @@ impl App {
         for (i, &d) in roots.iter().filter(|&&d| keep[d]).enumerate() {
             todo.push((d, v3(i as f64 * 2.2 * EDGE * 2f64.sqrt() / (1.0 - KID), 0.0, 0.0), 1.0, None));
         }
-        while let Some((d, c, s, stem)) = todo.pop() {
+        while let Some((mut d, c, s, stem)) = todo.pop() {
+            // a die with nothing on it that holds one die only is no place of its own: what it
+            // holds stands where it would, and as large - or a notebook that was left outward
+            // a few times would be a speck at the end of a long stem
+            loop {
+                if !self.store.dice[d].faces.iter().all(|f| f.is_empty()) {
+                    break;
+                }
+                let mut inner = (0..SLOTS).filter_map(|slot| self.store.kid(d, slot).filter(|&k| keep[k]));
+                match (inner.next(), inner.next()) {
+                    (Some(k), None) => d = k,
+                    _ => break,
+                }
+            }
             let die = &self.store.dice[d];
             let bare = die.faces.iter().all(|f| f.is_empty());
             let name = match &named[d] {
@@ -585,12 +603,20 @@ impl App {
             let den = dir.dot(l.n);
             if den.abs() > 1e-9 {
                 let t = (l.c - eye.o).dot(l.n) / den;
-                if t > NEAR {
+                if t > eye.near {
                     return eye.o + dir * t;
                 }
             }
         }
-        eye.o + dir * sp.cam.r
+        // (a die too small to be pointed at, close by: as far away as that)
+        let near = sp
+            .knots
+            .iter()
+            .filter_map(|k| eye.spot(k.c))
+            .map(|(kx, ky, kz)| ((kx - x).hypot(ky - y), kz))
+            .filter(|&(d, _)| d < 36.0)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        eye.o + dir * near.map(|n| n.1).unwrap_or(sp.cam.r)
     }
 
     /// Closer to a point of the room, or further from it, so that it stays where it is in the window.
@@ -1019,7 +1045,7 @@ impl App {
                         continue;
                     }
                     // how large it is on the window, and so how good a picture it needs
-                    let ahead = eye.see(l.c).z.max(NEAR);
+                    let ahead = eye.see(l.c).z.max(eye.near);
                     let size = 2.0 * l.u.len().max(l.v.len()) * f / ahead;
                     let layer = if in_sight && front && size > 14.0 {
                         let got = self.space_layer(l.d, l.f, size * 0.9, &mut paint);
@@ -1400,7 +1426,7 @@ fn lay_picture(eye: &Eye, l: &Leaf, id: u32, la: &Aff, view: (f64, f64), fine: f
     while let Some((a0, b0, a1, b1, depth)) = todo.pop() {
         let (am, bm) = ((a0 + a1) * 0.5, (b0 + b1) * 0.5);
         let q = [eye.see(l.point(a0, b0)), eye.see(l.point(a1, b0)), eye.see(l.point(a0, b1)), eye.see(l.point(a1, b1)), eye.see(l.point(am, bm))];
-        let behind = q.iter().filter(|p| p.z < NEAR).count();
+        let behind = q.iter().filter(|p| p.z < eye.near).count();
         let split = |todo: &mut Vec<(f64, f64, f64, f64, u8)>| {
             todo.push((a0, b0, am, bm, depth + 1));
             todo.push((am, b0, a1, bm, depth + 1));

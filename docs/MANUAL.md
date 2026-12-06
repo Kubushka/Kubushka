@@ -63,15 +63,22 @@ that carries something is there with its six sheets around it, like the sides
 of a box taken apart, each sheet a picture of itself; the die that lies on a
 sheet hangs beyond that sheet, smaller, on a dotted line. Of a die only its
 sheets are drawn, and a die with nothing on it is not there at all - no empty
-cubes stand in the room: where such a die holds one that carries something, the
+cubes stand in the room. Where such a die holds a single die that carries
+something, that one stands in its place, as large as it would be: the dice of
+nothing that come to be around a notebook when it is left outward make the
+room no larger and what is in it no smaller. Where it holds several, the
 dotted lines simply meet. What connects the
 notes is drawn through the room from note to note: a link as a thread with an
 arrow where it arrives, a transclusion as a dashed one.
 
+A die on a sheet is three tenths the size of the die of that sheet, so one
+that lies five dice deep is a speck when the whole room is in the window. The
+wheel upon the speck comes close to it, however small it is.
+
 | | |
 |---|---|
 | Drag, or one finger | turns the room - all the way round, as often as you like, and up as far as straight above |
-| Wheel, or a pinch | closer and further away; what the pointer is on stays under it |
+| Wheel, or a pinch | closer and further away; what the pointer is on stays under it - a sheet, or a die that is still too small to show its sheets |
 | **Shift + drag**, the middle button, or two fingers | moves the room |
 | Click on a sheet | the camera flies there: the sheet stands in the window, square and upright, and is *in hand* |
 | Click on it again, **Enter**, or its name | opens it in the notebook |

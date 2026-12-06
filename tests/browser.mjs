@@ -2928,6 +2928,65 @@ try {
     await p.close();
     p = null;
   }
+
+  // the room of a notebook that was left outward, and of one with notes five dice deep
+  {
+    const sp = async () => (await p.probe()).space;
+    const rest = async () => { for (let i = 0; i < 120; i++) { await sleep(30); await p.tick(); const s = await sp(); if (!s || !s.busy) break; } await p.tick(3); return sp(); };
+    const button = (label) => p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const room = async () => { await p.key('m'); await p.tick(3); await p.click(...(await button('3D'))); await p.tick(2); return rest(); };
+    // (how far apart on the window the sheets are - all of them, or those of one die -, and where their middle is)
+    const span = (s, d) => {
+      const l = s.seen.filter((l) => d === undefined || l[0] === d);
+      if (!l.length) return { n: 0, wide: 0, x: 0, y: 0 };
+      const xs = l.map((q) => q[2]), ys = l.map((q) => q[3]);
+      return { n: l.length, wide: Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), x: xs.reduce((a, b) => a + b, 0) / l.length, y: ys.reduce((a, b) => a + b, 0) / l.length };
+    };
+    p = await launch(origin + '/kubushka.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    const plain = await room();
+    await p.close();
+    // out of the outermost die, and out again: there are dice now with nothing on them, one around the other
+    p = await launch(origin + '/kubushka.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    const first = await p.probe();
+    for (let i = 0; i < 40; i++) await p.wheel(640, 400, 40, CTRL);
+    await p.settle();
+    const out = await p.probe();
+    const far = await room();
+    check('dice with nothing on them around the notebook take no room in the overview in space: it is as large there as it was',
+      out.dice >= first.dice + 3 && out.base !== first.base && far.dice === plain.dice && far.sheets === plain.sheets && Math.abs(far.r / plain.r - 1) < 0.02 && Math.abs(span(far).wide / span(plain).wide - 1) < 0.05 && span(plain).wide > 300,
+      JSON.stringify([first.dice, out.dice, out.base, plain.dice, far.dice, plain.r, far.r, span(plain).wide, span(far).wide]));
+    await p.close();
+    // into the die on the sheet, a note there, and so on: five dice deep
+    p = await launch(origin + '/kubushka.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    const bases = [(await p.probe()).base];
+    for (let depth = 1; depth <= 5; depth++) {
+      for (let i = 0; i < 9; i++) await p.wheel(640, 400, -40, CTRL);
+      await p.settle();
+      bases.push((await p.probe()).base);
+      await p.click(300, 250);
+      await p.type(`# Deep ${depth}`);
+      await p.key('Escape');
+      await p.settle();
+    }
+    const deep = bases[5];
+    let s = await room();
+    const small = span(s, deep);
+    let at = small;
+    for (let round = 0; round < 16 && at.n && at.wide < 150; round++) {
+      for (let i = 0; i < 3; i++) { await p.wheel(at.x, at.y, -240); await p.tick(2); }
+      s = await rest();
+      at = span(s, deep);
+    }
+    const written = s.seen.find((l) => l[0] === deep && !l[5]);
+    check('a die five dice deep is a speck in the room, and the wheel upon it comes close to it: it stays under the pointer, and its sheets are drawn',
+      new Set(bases).size === 6 && small.n > 0 && small.wide < 6 && at.n >= 3 && at.wide >= 150 && Math.hypot(at.x - small.x, at.y - small.y) < 120 && !!written && s.r < 0.02,
+      JSON.stringify([bases, small, at, s.r, written]));
+    await p.close();
+    p = null;
+  }
 } catch (e) {
   check('the test ran through', false, e.stack || String(e));
 } finally {
