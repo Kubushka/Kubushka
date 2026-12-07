@@ -3349,11 +3349,15 @@
   });
 
   // A keyboard on the screen covers the foot of the window without making the window smaller. The
-  // program is told how much of it: it keeps its buttons, and the line being written, above the keyboard.
+  // program is told how much of it: it puts its buttons away for as long, and keeps the line being
+  // written above the keyboard. (A program that shows this page - an app on a phone - may know of a
+  // keyboard the browser does not tell of: it says so with `kubushka.cover`, and that holds until it
+  // says otherwise.)
   const vv = window.visualViewport;
+  let toldCover = 0;
   const covered = () => {
-    const c = Math.abs(vv.scale - 1) < 0.02 ? window.innerHeight - vv.height - vv.offsetTop : 0;
-    ex.cover(c > 80 ? c : 0, now());
+    const c = vv && Math.abs(vv.scale - 1) < 0.02 ? window.innerHeight - vv.height - vv.offsetTop : 0;
+    ex.cover(Math.max(c > 80 ? c : 0, toldCover), now());
   };
   if (vv) for (const what of ['resize', 'scroll']) vv.addEventListener(what, covered);
   ex.hands(fingers ? 1 : 0, now());
@@ -3395,7 +3399,7 @@
     ex, serialize, save, sources, media, attachments, takeFiles, mergeWith, versions, htmlPicture, importFiles, zip, unzip, stamp: () => fileStamp,
     locked: () => !!lock,
     // (a hand with fingers, and a keyboard on the screen: what a phone would say)
-    hands: (n) => ex.hands(n, now()), cover: (px) => ex.cover(px, now()),
+    hands: (n) => ex.hands(n, now()), cover: (px) => { toldCover = Math.max(0, +px || 0); covered(); },
     // (dark paper or light, as the button would have it)
     paper: (dark) => choosePaper(!!dark),
     // (is there another app to hand the notebook to? asked again, for a browser that has learnt to)

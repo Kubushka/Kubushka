@@ -733,6 +733,8 @@ pub struct App {
     pub down_at: f64,
     /// How high the buttons at the foot of the window stand.
     pub bar_h: f64,
+    /// Where the list of what links to the thing in hand was drawn, and where that thing is: both as boxes on the screen.
+    pub back_at: Option<[f64; 8]>,
     /// Can the browser hand a file to another app? Then there is a button for it.
     pub can_share: bool,
     /// The blocks of program the notebook carries, as the page was last told (see `sync_code`).
@@ -869,6 +871,7 @@ impl App {
             caret_y: None,
             down_at: 0.0,
             bar_h: 0.0,
+            back_at: None,
             ctrl_held: false,
             loose: None,
             touched: false,
@@ -2718,6 +2721,9 @@ impl App {
         at("lasso_btn", BtnId::Tool(Tool::Lasso));
         at("delete_btn", BtnId::Op(Op::Delete));
         o.push_str(&format!(",\"fingers\":{},\"cover\":{},\"raise\":{},\"bar_h\":{},\"night\":{},\"room\":{}", self.fingers, self.cover, self.raise, self.bar_h, crate::view::night(), room()));
+        if let Some(b) = self.back_at {
+            o.push_str(&format!(",\"back_at\":[{}]", b.iter().map(|v| format!("{v:.1}")).collect::<Vec<_>>().join(",")));
+        }
         o.push_str(&format!(",\"space\":{}", self.space_probe()));
         {
             let d = self.die_in_view();

@@ -1203,6 +1203,27 @@ try {
     const high = pr.undo_btn && pr.redo_btn ? pr.redo_btn[0] - pr.undo_btn[0] : 0;
     check('on a phone the buttons are made for fingers, and the steps back and on are among them', pr.fingers && high > 30 && pr.bar_h > 100 && pr.bar_h < 170 && p.logs.length === 0, `${JSON.stringify([pr.fingers, high, pr.bar_h])} ${p.logs.join(' | ')}`);
 
+    // what links to the note in hand is listed beside it - and where a narrow window leaves no room
+    // there, below it or above it: never upon what is being written. With a keyboard on the screen,
+    // in what the keyboard leaves - or not at all
+    {
+      const apart = (b) => !!b && (b[1] >= b[7] || b[3] <= b[5] || b[0] >= b[6] || b[2] <= b[4]);
+      const pen = (await p.probe()).pens[0];
+      await p.tap(pen[1], pen[2]);
+      await p.tick(4);
+      const one = await p.probe();
+      await p.eval('kubushka.cover(320)');
+      await p.tick(4);
+      const two = await p.probe();
+      await p.eval('kubushka.cover(0)');
+      await p.tick(2);
+      await p.key('Escape');
+      await p.tick(3);
+      check('on a narrow screen, what links to the note being written is listed below or above it - never upon it, and never under the keyboard',
+        !!one.edit && apart(one.back_at) && one.back_at[0] >= 0 && one.back_at[2] <= PW && (!two.back_at || (apart(two.back_at) && two.back_at[3] <= PH - 320 && two.back_at[1] >= 0)) && !(await p.probe()).edit,
+        JSON.stringify([!!one.edit, one.back_at, two.back_at, two.raise]));
+    }
+
     // a pinch is a magnifying glass: what lies between the fingers stays there - also when they lift
     let at = await p.loc('Where to go');
     const mid = [at[0] + 60, at[1] + 10];
@@ -1236,14 +1257,15 @@ try {
     check('… and a step back and the step again have their buttons', undone === lay && redone === taken && lay === await where('Where to go'), `${undone} ${redone}`);
 
     // a tap writes. The keyboard comes up over the foot of the window, which stays as large as it
-    // was: the tools stand above the keyboard, and the line being written above the tools
+    // was: the tools are put away for as long - they would take what is left of it - and the line
+    // being written stands above the keyboard
     await p.tap(30, 700);
     const writing = await p.eval('document.activeElement === document.getElementById("quill")');
     const field = await p.eval('document.getElementById("quill").getBoundingClientRect().top');
     await p.eval('kubushka.cover(320)');
     await p.tick(3);
     pr = await p.probe();
-    const lifted = [pr.raise, pr.find_btn[1], pr.k];
+    const lifted = [pr.raise, pr.find_btn || pr.save_btn || pr.more_btn || pr.undo_btn || null, pr.k, pr.bar_h, pr.cover];
     await p.type('- one');
     await p.tick(2);
     // (such a keyboard breaks the line without saying that Enter was pressed)
@@ -1256,7 +1278,7 @@ try {
     await p.eval('kubushka.cover(0)');
     await p.tick(3);
     pr = await p.probe();
-    check('a keyboard on the screen leaves the tools and the line being written in sight', writing && field < PH * 0.3 && lifted[0] > 200 && lifted[1] < PH - 320 && near(lifted[2], scale * PW, 1) && more > lifted[0] && pr.raise === 0 && pr.find_btn[1] > PH - 150,
+    check('a keyboard on the screen puts the tools away for as long as it is there, and leaves the line being written in sight above it', writing && field < PH * 0.3 && lifted[0] > 80 && lifted[1] === null && lifted[3] === 0 && lifted[4] === 320 && near(lifted[2], scale * PW, 1) && more > lifted[0] && pr.raise === 0 && pr.bar_h > 40 && pr.find_btn[1] > PH - 150,
       `${JSON.stringify([writing, field, lifted, more, pr.raise, pr.find_btn])}`);
     check('… and a line broken without the Enter key goes on with the list all the same', list === '- one\n- two', JSON.stringify(list));
     await p.tap(...pr.find_btn);

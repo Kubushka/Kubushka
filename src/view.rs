@@ -2623,8 +2623,13 @@ impl App {
 
     /// The tools at the bottom of the window, and the languages.
     fn draw_tools(&mut self) -> f64 {
-        // (a keyboard on the screen covers the foot of the window: the tools stand above it)
+        // (a keyboard on the screen covers the foot of the window, and leaves little above it: while it is there the
+        // tools are put away, and what is being written has all that is left. They are back when the keyboard goes)
         let (w, h) = (self.w, self.h - self.cover);
+        if self.cover > 0.0 {
+            self.bar_h = 0.0;
+            return h;
+        }
         let fingers = self.fingers;
         // tools: bottom centre, in as many rows as the window needs
         let unsaved = self.store.rev != self.saved_rev;
@@ -2990,6 +2995,7 @@ impl App {
         // backlinks: where the thing in hand is linked from. They hang at its top
         // corner on the far side - the near side is where its threads arrive.
         // (while names are offered for a link that is being written, they have the room)
+        self.back_at = None;
         if let Some(t) = self.subject().filter(|_| !map && self.suggest.is_none()) {
             let back = self.index.backlinks(&t);
             // (and where it is spoken of without a link: one click makes the link)
@@ -3023,13 +3029,38 @@ impl App {
                 chips.truncate(room);
                 let wide = chips.iter().map(|c| self.chip_w(&c.0, if c.1.is_none() { ITAL } else { 0 }, px, pad)).fold(0.0, f64::max);
                 // (`chip` counts from the side where reading begins, so the far side is the same sum both ways)
-                let (x, y) = match self.target_box(&t) {
+                let hand = self.target_box(&t);
+                let (x, y) = match hand {
                     Some(bb) => {
                         let far = if self.rtl() { w - bb.0 } else { bb.2 };
-                        ((far + 14.0).clamp(8.0, (w - wide - 8.0).max(8.0)), bb.1.clamp(8.0, (h - 70.0 - step * chips.len() as f64).max(8.0)))
+                        if far + 14.0 + wide + 8.0 <= w {
+                            ((far + 14.0).max(8.0), bb.1.clamp(8.0, (h - 70.0 - step * chips.len() as f64).max(8.0)))
+                        } else {
+                            // A narrow window - or a wide note - leaves no room beside the thing in hand: then they go
+                            // below it, or above it, wherever there is more paper free, and only as many as fit there.
+                            // Never upon it: what is being written is to be seen. (Down to the tools, or to a keyboard.)
+                            let foot = self.h - self.cover - if self.cover > 0.0 { 0.0 } else { self.bar_h.max(62.0) } - 8.0;
+                            let (below, above) = (foot - (bb.3 + 10.0), bb.1 - 10.0 - 8.0);
+                            let under = below >= step * chips.len() as f64 || below >= above;
+                            let fit = ((if under { below } else { above }) / step).floor().max(0.0) as usize;
+                            // (a heading alone says nothing: with room for less than one name, none are shown)
+                            chips.truncate(if fit < 2 { 0 } else { fit });
+                            if chips.last().is_some_and(|c| c.1.is_none()) {
+                                chips.pop();
+                            }
+                            let wide = chips.iter().map(|c| self.chip_w(&c.0, if c.1.is_none() { ITAL } else { 0 }, px, pad)).fold(0.0, f64::max)
+                                + if chips.iter().any(|c| c.2.is_some()) { self.chip_w("[[ ]]", MONO, px * 0.9, 6.0) + 4.0 } else { 0.0 };
+                            let x = (far - wide).clamp(8.0, (w - wide - 8.0).max(8.0));
+                            (x, if under { bb.3 + 10.0 } else { bb.1 - 10.0 - step * chips.len() as f64 })
+                        }
                     }
                     None => ((w - wide - 12.0).max(8.0), 12.0),
                 };
+                if let (Some(bb), false) = (hand, chips.is_empty()) {
+                    let wide = chips.iter().map(|c| self.chip_w(&c.0, if c.1.is_none() { ITAL } else { 0 }, px, pad)).fold(0.0, f64::max);
+                    let x0 = if self.rtl() { w - x - wide } else { x };
+                    self.back_at = Some([x0, y, x0 + wide, y + step * chips.len() as f64 - 4.0, bb.0, bb.1, bb.2, bb.3]);
+                }
                 let mut y = y;
                 for (label, origin, say) in chips {
                     let cw = match origin {
