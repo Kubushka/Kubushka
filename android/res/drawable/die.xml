@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the die of web/attach/kubushka.svg, as the launcher's icon has it: in the middle of
+     the sheet, small enough for every shape a phone cuts its icons to -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:translateX="18.8" android:translateY="18.8" android:scaleX="0.22" android:scaleY="0.22">
+    <path android:pathData="M160 34 272 92 272 222 160 286 48 222 48 92Z" android:fillColor="#f8f1e0" android:strokeColor="#1d2545" android:strokeWidth="7" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M48 92 160 152 272 92M160 152V286" android:strokeColor="#1d2545" android:strokeWidth="7" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M136 92a24 12.5 0 1 0 48 0a24 12.5 0 1 0 -48 0Z" android:fillColor="#1d2545"/>
+    <group android:rotation="-3" android:pivotX="104" android:pivotY="189">
+      <path android:pathData="M93.5 189a10.5 20 0 1 0 21 0a10.5 20 0 1 0 -21 0Z" android:fillColor="#1d2545"/>
+    </group>
+    <group android:rotation="3" android:pivotX="216" android:pivotY="189">
+      <path android:pathData="M205.5 189a10.5 20 0 1 0 21 0a10.5 20 0 1 0 -21 0Z" android:fillColor="#1d2545"/>
+    </group>
+    <path android:pathData="M160 84 171 90 160 96.5 149 90Z" android:fillColor="#f8f1e0" android:strokeColor="#1d2545" android:strokeWidth="2" android:strokeLineJoin="round"/>
+  </group>
+</vector>

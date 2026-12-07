@@ -126,6 +126,10 @@ h1 { margin: 0; font: bold 46px/1 var(--serif); letter-spacing: -.01em; }
 .ribbon { position: absolute; top: -1px; inset-inline-end: 16px; width: 13px; height: 30px; background: rgb(var(--c)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .2)); }
 .badge { position: absolute; inset-inline-start: 9px; bottom: 9px; padding: 1px 9px 2px; border: 1px solid rgba(var(--orange), .8); border-radius: 8px; background: var(--sheet); color: rgb(var(--orange)); font: italic 13px var(--serif); }
 .badge.tpl { inset-inline-start: auto; inset-inline-end: 9px; border-color: rgba(var(--ink), .55); color: rgba(var(--ink), .85); }
+/* (a notebook that lies elsewhere - on a phone, in a drive: with whom) */
+.badge.away { inset-inline-start: auto; inset-inline-end: 9px; bottom: auto; top: 9px; max-width: calc(100% - 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-color: rgba(var(--ink), .55); color: rgba(var(--ink), .85); }
+.new .kinds.where { margin-top: 2px; }
+.nothing .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 .cap { position: relative; display: flex; align-items: center; gap: 8px; min-height: 31px; margin-top: 9px; }
 .cap h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: bold 18px/1.25 var(--serif); }
@@ -201,3 +205,44 @@ h1 { margin: 0; font: bold 46px/1 var(--serif); letter-spacing: -.01em; }
 .chip.update:hover { border-color: rgb(var(--orange)); background: rgb(var(--orange)); color: var(--sheet); }
 .chip.update.busy { opacity: .6; }
 #stale { display: contents; }
+
+/* ------------------------------------------------------------ on a phone: everything by touch
+   (the same overview, shown by the app for Android: nothing waits for a pointer to hover,
+   and whatever is pressed is large enough for a finger) */
+.phone { --strip: 46px; }
+.phone #strip { padding: 0 6px; }
+.phone #tabs { overflow-x: auto; scrollbar-width: none; }
+.phone #tabs::-webkit-scrollbar { display: none; }
+.phone .tab { flex: none; height: 39px; max-width: 200px; padding: 0 4px 0 12px; font-size: 15px; }
+.phone .tab.home { padding: 0 13px; }
+.phone .tab.home svg { width: 22px; height: 22px; }
+.phone .tab .x { opacity: 1; width: 32px; height: 32px; font-size: 20px; }
+.phone #bar { height: auto; min-height: 48px; flex-wrap: wrap; padding: 9px 14px; }
+.phone #bar b { flex: 1 1 60%; white-space: normal; }
+.phone #bar i { flex: 1 1 100%; white-space: normal; order: 1; }
+.phone .chip { height: 38px; padding: 0 14px; font-size: 15px; }
+.phone .chip.update { height: 32px; padding: 0 11px; font-size: 14px; }
+.phone .pips { gap: 10px; }
+.phone .pip { width: 26px; height: 26px; }
+.phone #page { padding: 22px 16px 80px; }
+.phone #row { margin: 26px 0 22px; }
+.phone #find { height: 44px; font-size: 16px; }
+.phone #grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 16px; }
+.phone .cover .face b { font-size: 19px; }
+/* (on a cover this small, "update" would lie on the name: the name begins below it) */
+.phone .cover:has(.update) .face { padding-top: 50px; }
+.phone .cover:has(.update) .face::before { display: none; }
+.phone .cap { min-height: 38px; }
+.phone .cap h3 { font-size: 16.5px; }
+.phone .cap .more { opacity: 1; width: 40px; }
+.phone .cap input { height: 40px; }
+.phone .menu { top: 43px; gap: 6px; }
+.phone .menu .pips { height: 40px; }
+.phone .new { grid-column: 1 / -1; }
+.phone .new .cover input { height: 44px; }
+.phone .confirm div { flex-wrap: wrap; justify-content: center; }
+/* (the sheet of the settings hangs under the button that opens it: the same button closes it) */
+.phone #panel { top: calc(var(--strip) + 70px); inset-inline-end: 10px; max-height: calc(100vh - var(--strip) - 80px); }
+.phone #panel input { height: 42px; font-size: 16px; }
+.phone #toast { bottom: 18px; white-space: normal; text-align: center; }
+.phone .nothing { padding-top: 5vh; }

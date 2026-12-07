@@ -23,7 +23,11 @@
 
   const boot = await launcher.ask('boot');
   let settings = boot.settings, books = boot.books, st = boot.state, up = boot.update;
-  const kinds = boot.kinds;
+  let kinds = boot.kinds;
+  // (on a phone the same overview is shown by the app: there everything is done by touch,
+  // and the folder of the notebooks is one the reader gives the app)
+  const phone = boot.platform === 'android';
+  document.documentElement.classList.toggle('phone', phone);
   let W = WORDS[settings.lang] || WORDS.en;
   const ui = { query: '', creating: false, draft: null, bad: '', renaming: null, confirming: null, menu: null, panel: false, first: true, updating: new Set() };
   const t = (key, arg) => (W[key] || WORDS.en[key] || key).replace('{}', arg === undefined ? '' : arg);
@@ -69,6 +73,9 @@
   }
   let again = 0;
   addEventListener('resize', () => { clearTimeout(again); again = setTimeout(fibres, 120); });
+  // (on a phone the keyboard takes the foot of the window: a notebook being made is kept in sight above it, down to
+  // its last button)
+  addEventListener('resize', () => { if (phone && ui.creating) setTimeout(() => { const n = document.querySelector('.new'); if (n) n.scrollIntoView({ block: 'nearest' }); }, 60); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(fibres, 0));
 
   // ---------------------------------------------------------------- a word at the foot of the window
@@ -125,6 +132,8 @@
         el('button', { class: 'chip', text: t('stay'), onclick: () => launcher.ask('answer', 'stay') }));
       bar.querySelector('button').focus();
     }
+    // (the app lays a notebook under the strip, and under what is asked there: it is told how high they are)
+    if (phone) launcher.ask('layout', { strip: strip.offsetHeight, bar: st.ask ? bar.offsetHeight : 0 });
   }
 
   // ---------------------------------------------------------------- the head of the overview
@@ -142,6 +151,8 @@
       el('span', { class: 'gap' }),
       el('span', { id: 'stale' }),
       el('button', { class: 'chip on', id: 'new', text: '+ ' + t('new'), disabled: !canNew(), onclick: () => beginNew() }));
+    // (nothing to find, to sort or to make before there is a folder)
+    $('row').hidden = phone && !settings.dir && !books.length && !ui.creating;
     renderStale();
     renderNews();
   }
@@ -204,12 +215,27 @@
     for (let i = 2; ; i++) if (!taken.has((wish + ' ' + i).toLowerCase())) return wish + ' ' + i;
   };
   // the notebooks marked as templates: a new notebook can be a copy of one of them
-  const models = () => books.filter((b) => b.template).sort((a, b) => a.name.localeCompare(b.name, settings.lang, { numeric: true }));
+  const models = () => books.filter((b) => b.template && !b.elsewhere).sort((a, b) => a.name.localeCompare(b.name, settings.lang, { numeric: true }));
   const canNew = () => kinds.length > 0 || models().length > 0;
+  /// Another folder for the notebooks - or, on a phone that was never given one, the first.
+  async function chooseFolder() {
+    const r = await launcher.ask('folder');
+    if (!r || !r.dir) return;
+    settings.dir = r.dir;
+    if (r.kinds) kinds = r.kinds;
+    renderAll();
+  }
+  /// On a phone: a notebook that lies elsewhere - in a drive that is kept the same on other devices, for one - is
+  /// opened where it lies, with the chooser of the phone, and shown here from then on.
+  async function openElsewhere() {
+    ui.panel = false;
+    renderPanel();
+    await launcher.ask('openElsewhere');
+  }
   function beginNew() {
     if (!canNew()) return;
     const first = kinds.length ? { kind: kinds[0], name: freeName(t('default_name')) } : { kind: 'template', from: models()[0].file, name: freeName(models()[0].name) };
-    Object.assign(ui, { creating: true, bad: '', menu: null, renaming: null, confirming: null, draft: { ...first, color: 0, auto: true } });
+    Object.assign(ui, { creating: true, bad: '', menu: null, renaming: null, confirming: null, draft: { ...first, color: 0, auto: true, elsewhere: phone && !settings.dir } });
     renderGrid();
     const input = document.querySelector('.new input');
     if (input) { input.focus(); input.select(); }
@@ -217,7 +243,9 @@
   }
   async function create() {
     const d = ui.draft;
-    const r = await launcher.ask('create', { name: d.name, kind: d.kind, from: d.from, color: d.color });
+    const r = await launcher.ask('create', { name: d.name, kind: d.kind, from: d.from, color: d.color, elsewhere: !!d.elsewhere });
+    // (the chooser of the phone was left without a place for it: the notebook is still to be made)
+    if (r && r.cancelled) return;
     if (failed(r)) return renderGrid(), document.querySelector('.new input').focus();
     Object.assign(ui, { creating: false, draft: null, bad: '' });
     renderGrid();
@@ -252,6 +280,10 @@
           kinds.map((k) => el('button', { class: 'chip' + (k === d.kind ? ' on' : ''), 'aria-pressed': String(k === d.kind), text: t(k), onclick: pick(k) })),
           own.map((b) => { const on = d.kind === 'template' && d.from === b.file; return el('button', { class: 'chip tpl' + (on ? ' on' : ''), 'aria-pressed': String(on), 'data-from': b.file, title: t('copy_of', b.name), text: b.name, onclick: pick('template', b) }); })),
         el('p', { class: 'hint' + (ui.bad ? ' bad' : ''), text: hint }),
+        // (on a phone: in the folder - or elsewhere, where the chooser of the phone leads)
+        phone ? el('div', { class: 'kinds where', role: 'group' },
+          settings.dir ? el('button', { class: 'chip' + (d.elsewhere ? '' : ' on'), 'aria-pressed': String(!d.elsewhere), text: t('in_folder'), onclick: () => { d.elsewhere = false; renderGrid(); } }) : null,
+          el('button', { class: 'chip' + (d.elsewhere ? ' on' : ''), 'aria-pressed': String(!!d.elsewhere), 'data-where': 'elsewhere', text: t('elsewhere') + '…', onclick: () => { d.elsewhere = true; renderGrid(); } })) : null,
         pips(d.color, (c) => { d.color = c; renderGrid(); }),
         el('div', { class: 'foot' },
           el('button', { class: 'chip', text: t('cancel'), onclick: () => { ui.creating = false; renderGrid(); } }),
@@ -269,6 +301,8 @@
     if (b.color) cover.append(el('span', { class: 'ribbon c' + b.color }));
     if (info.locked) cover.append(el('span', { class: 'badge', text: t('locked') }));
     if (b.template) cover.append(el('span', { class: 'badge tpl', text: t('template') }));
+    // (it lies elsewhere: with whom, if that is known)
+    if (b.elsewhere) cover.append(el('span', { class: 'badge away', text: b.where || t('elsewhere') }));
     // (it carries an earlier Kubushka than this program's: one press gives it this one)
     if (b.stale && ui.confirming !== b.file) cover.append(el('button', { class: 'chip update' + (ui.updating.has(b.file) ? ' busy' : ''), 'data-act': 'update', title: t('update_hint'), 'aria-label': t('update') + ': ' + b.name, text: t('update'), disabled: ui.updating.has(b.file), onclick: (e) => { e.stopPropagation(); update([b]); }, onkeydown: (e) => e.stopPropagation() }));
     if (ui.confirming === b.file) {
@@ -301,7 +335,13 @@
     }
     if (ui.menu === b.file) {
       const act = (f) => (e) => { e.stopPropagation(); ui.menu = null; f(); };
-      cap.append(el('div', { class: 'menu', role: 'menu', onclick: (e) => e.stopPropagation() },
+      // (a notebook that lies elsewhere is its keeper's to rename, to copy and to throw away: here it is opened, given a
+      // colour - or no longer shown)
+      if (b.elsewhere) cap.append(el('div', { class: 'menu', role: 'menu', onclick: (e) => e.stopPropagation() },
+        el('button', { class: 'chip', role: 'menuitem', text: t('open'), onclick: act(() => { renderGrid(); open(); }) }),
+        pips(b.color, (c) => launcher.ask('color', b.file, c)),
+        el('button', { class: 'chip', role: 'menuitem', 'data-act': 'forget', text: t('forget'), onclick: act(() => launcher.ask('forget', b.file)) })));
+      else cap.append(el('div', { class: 'menu', role: 'menu', onclick: (e) => e.stopPropagation() },
         el('button', { class: 'chip', role: 'menuitem', text: t('open'), onclick: act(() => { renderGrid(); open(); }) }),
         el('button', { class: 'chip', role: 'menuitem', text: t('rename'), onclick: act(() => rename(b.file)) }),
         el('button', { class: 'chip', role: 'menuitem', text: t('duplicate'), onclick: act(async () => { const r = await launcher.ask('duplicate', b.file); if (failed(r)) toast(ui.bad); else setTimeout(() => focusCard(r.file), 60); }) }),
@@ -321,6 +361,7 @@
       onkeydown: (ev) => {
         if (ev.target !== e) return;
         if (ev.key === 'Enter') { ev.preventDefault(); open(); }
+        else if (b.elsewhere) return;
         else if (ev.key === 'F2') rename(b.file);
         else if (ev.key === 'Delete') { ui.confirming = b.file; ui.menu = null; renderGrid(); const y = document.querySelector('.confirm .chip'); if (y) y.focus(); }
       } },
@@ -353,8 +394,13 @@
     if (held) { owed = true; return; }
     const grid = $('grid'), list = shown();
     const kids = [];
+    if (phone) $('row').hidden = !settings.dir && !books.length && !ui.creating;
     if (ui.creating) kids.push(newCard());
     list.forEach((b, i) => kids.push(card(b, i)));
+    // (a phone gives a program no folder by itself: the reader chooses one, before anything else)
+    // (or opens a notebook that lies elsewhere: then there is something to show without a folder)
+    if (phone && !settings.dir && !books.length && !ui.creating) kids.splice(0, kids.length, el('div', { class: 'nothing first' }, die(), el('h2', { text: t('first_folder') }), el('p', { text: t('first_folder_hint') }),
+      el('div', { class: 'chips' }, el('button', { class: 'chip on', id: 'first-folder', text: t('choose_folder'), onclick: chooseFolder }), el('button', { class: 'chip', id: 'first-open', text: t('open_elsewhere'), onclick: openElsewhere }))));
     if (!kids.length) {
       kids.push(books.length
         ? el('div', { class: 'nothing' }, el('p', { text: t('none_found', ui.query.trim()) }))
@@ -384,15 +430,16 @@
       el('div', { class: 'label', text: t('language') }),
       el('div', { class: 'chips' }, CODES.map((c) => el('button', { class: 'chip' + (settings.lang === c ? ' on' : ''), lang: c, 'aria-pressed': String(settings.lang === c), text: WORDS[c].name_of, onclick: () => set({ lang: c }) }))),
       el('div', { class: 'label', text: t('folder') }),
-      el('code', { dir: 'ltr', text: settings.dir }),
+      settings.dir ? el('code', { dir: 'ltr', text: settings.dir }) : null,
       el('div', { class: 'chips' },
-        el('button', { class: 'chip', text: t('choose'), onclick: async () => { const r = await launcher.ask('folder'); if (r && r.dir) { settings.dir = r.dir; renderPanel(); } } }),
-        el('button', { class: 'chip', text: t('take_in'), onclick: async () => {
+        el('button', { class: 'chip', text: t(settings.dir ? 'choose' : 'choose_folder'), onclick: chooseFolder }),
+        el('button', { class: 'chip', text: t('take_in'), disabled: !settings.dir, onclick: async () => {
           const r = await launcher.ask('takeIn');
           if (!r || r.error) return;
           if (r.taken.length) toast(t('taken_in', r.taken.join(', ')));
           else if (r.refused.length) toast(t('not_notebook', r.refused.join(', ')));
-        } })),
+        } }),
+        phone ? el('button', { class: 'chip', id: 'open-elsewhere', text: t('open_elsewhere'), onclick: openElsewhere }) : null),
       ...(up ? [
         el('div', { class: 'label', text: t('new_versions') }),
         el('p', { class: 'hint', id: 'version', text: t('version_is', up.mine) }),
@@ -494,6 +541,15 @@
   launcher.on('toast', (key, arg) => toast(t(key, arg)));
   launcher.on('update', (v) => { up = v; renderNews(); });
   launcher.on('new', () => beginNew());
+  // (on a phone the folder can be taken from the app, in the settings of the phone: then it is asked for anew)
+  launcher.on('folder', (dir, k) => { settings.dir = dir; kinds = k; renderAll(); });
+  // (the way back, on a phone: what is open on the overview is closed; with nothing open, the app is left)
+  launcher.on('back', () => {
+    if (ui.menu || ui.confirming || ui.creating || ui.panel || ui.renaming) {
+      Object.assign(ui, { menu: null, confirming: null, creating: false, panel: false, renaming: null });
+      renderAll();
+    } else launcher.ask('leave');
+  });
 
   speak();
   fibres();

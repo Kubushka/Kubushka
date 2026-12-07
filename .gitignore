@@ -11,3 +11,6 @@
 /examples/
 
 __pycache__/
+
+# the Android app, built (android/build.sh)
+/android/out/

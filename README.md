@@ -106,7 +106,8 @@ While a link is written, the names it could lead to are **offered under the
 caret**: `↑ ↓` choose, `Enter` or `Tab` writes one out. Every link is drawn as a
 **thread** from the word to its note; click a thread to travel along it,
 **back** returns. Put the caret into a note and the notes that link *to* it are
-listed at its corner. Rename a heading and the links to it follow.
+listed at its corner — below or above it where a narrow screen leaves no room
+beside it. Rename a heading and the links to it follow.
 
 **find** (`Ctrl + F`) lists what it finds and marks it on the sheet; `↑ ↓` go
 through the results, `Enter` opens the one that is marked.
@@ -166,6 +167,8 @@ and saves into its file, in place.
   it is a copy of it as it is at that moment.
 - **···** on a notebook: open, rename, duplicate, template, colour, show in the
   folder, delete (to the trash of the computer).
+- **Only notebooks**: an `.html` file that is no Kubushka notebook is not shown,
+  not opened and never changed by the launcher, though it lie in the folder.
 - **update** on a notebook's card: it carries an earlier Kubushka than the
   launcher does. One press puts the launcher's program around its notes — from
   the launcher itself, not from the net — and keeps what the file was before.
@@ -193,6 +196,24 @@ them all and publish them as a release.
 They are not signed, so Windows and macOS warn before they start the program;
 the [manual](docs/MANUAL.md#installers) says what that means and how to sign.
 
+### On Android
+
+The same overview and tabs on a phone or a tablet, in `android/`: a small app
+(1.5 MB, Android 10 or later) that shows the notebooks with the phone's own
+browser and brings nothing else along. At its first start it asks for a folder,
+with the chooser of the phone; it reads and writes there and nowhere else, and
+a notebook's **save** goes into its file, in place. A notebook in a drive that
+is kept the same on other devices (Google Drive, OneDrive …) is opened — or
+made — where it lies, through the same chooser, and saved there.
+
+    ./build.sh && ./android/build.sh                   # → android/out/kubushka-debug.apk
+    adb install -r android/out/kubushka-debug.apk
+
+It is built with the tools of the Android SDK alone — no Gradle, no libraries.
+The [manual](docs/MANUAL.md#on-android) says what a phone makes differ (a trash
+inside the folder, opening a notebook from the files app, downloads, printing)
+and how to sign the app to hand it out.
+
 ## Languages
 
 English, German, French, Spanish, Portuguese, Italian, Russian, Arabic, Persian,
@@ -209,6 +230,8 @@ the sources in `src/bin/weave.rs`.
     node tests/browser.mjs        # the browser suite (needs chromium; CHROME=/path/to/it otherwise)
     python3 tests/check_lang.py de   # one language, looked at in the browser
     node launcher/test.mjs        # the launcher (needs Electron and Xvfb)
+    node android/test/core.mjs    # the Android app reads a file as the launcher does (needs a JDK)
+    node android/test.mjs         # the Android app (needs the SDK and a running emulator)
 
 The browser suite drives a headless Chromium through some two hundred checks —
 writing, links, ink, saving, phones, languages, locks — and takes five to ten
@@ -220,6 +243,7 @@ minutes.
 | `build.sh`, `src/bin/weave.rs` | the build: compile, then weave |
 | `tests/` | the browser suite, the language check, and a notebook with a program of its own to test against |
 | `launcher/` | the desktop program, its tests and its installers |
+| `android/` | the app for Android, its build and its tests |
 | `docs/` | the manual and the screenshots |
 | `.github/workflows/release.yml` | a pushed tag like `v0.1.0` builds the notebook and the installers and publishes them as a release |
 | branch `gh-pages` | the website |

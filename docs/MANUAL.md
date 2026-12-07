@@ -116,9 +116,15 @@ browser says so — the page changes its manners:
   written in.
 - The keyboard on the screen covers the foot of the window and leaves the
   window as large as it was — a sheet has the shape of the window, and is not to
-  change it with every word. The tools stand above the keyboard, and the view
-  is raised just far enough for the line being written to show above the
-  tools; it comes down again when the keyboard goes.
+  change it with every word. The tools are put away for as long as the keyboard
+  is there: they would take most of what it leaves. The view is raised just far
+  enough for the line being written to show above the keyboard, and comes down
+  again, with the tools, when the keyboard goes - the way back of the phone
+  puts it away, or the keyboard's own key for that.
+- The notes that link to the one in hand (*linked from*, *mentioned in*) are
+  listed beside it where there is room - and where a narrow screen, or a wide
+  note, leaves none, below it or above it, wherever more paper is free, and only
+  as many as fit there. Never upon it: what is being written is to be seen.
 - A browser on a phone lets no page write a file where it lies: **save** hands
   the notebook over as a download, a new file each time (`kubushka.html`,
   `kubushka (1).html`, …) — the newest is the notebook. Opened from a server that
@@ -981,7 +987,11 @@ needed, and nothing is built.
 unless another is chosen under **⋯**. They stay what they are: single files that
 any browser opens, that can be copied, mailed, synchronised. A notebook put into
 the folder by hand appears in the overview; one taken out of it is gone from
-there. For each the overview shows a picture of how it was left, when it was
+there. The folder may hold other pages as well: a file ending in `.html` that
+is no Kubushka notebook - it carries no notes of the kind and no program for
+them - is not shown, not opened, and never renamed, copied, thrown away or
+written by the launcher, whoever asks; **take in a file** refuses it, and so
+does the launcher when it is started with it. For each the overview shows a picture of how it was left, when it was
 last written, and how many sheets, notes and open to-dos it has - counted as
 far as they are shown: of a notebook that keeps how it works out of sight, the
 sheets that explain it are not its contents, and one that holds nothing else is
@@ -1138,6 +1148,114 @@ pre-releases are not offered to anybody.
 `KUBUSHKA_APP=dist/linux-unpacked/kubushka node test.mjs` runs the launcher's
 tests against the packed program instead of this folder.
 
+### On Android
+
+The same overview and the same tabs, on a phone or a tablet: `android/` is the
+launcher said again for Android (10 or later). It is small - one file to
+install, a megabyte and a half - because it brings nothing along but the
+notebook new ones begin as: what shows the pages is the phone's own browser
+(the *Android System WebView*), and the overview is the very page the launcher
+shows on a desk, with buttons made for fingers.
+
+    ./build.sh                        # the notebook the app brings along
+    ./android/build.sh                # → android/out/kubushka-debug.apk
+    adb install -r android/out/kubushka-debug.apk
+    node android/test/core.mjs        # it reads a notebook's file as the launcher does
+    node android/test.mjs             # the app itself, on an emulator that is running
+
+It is built with the tools of the Android SDK alone - `aapt2`, `javac`, `d8`,
+`apksigner` - without Gradle and without a single library. Needed are a JDK,
+`zip`, and an SDK with `build-tools` and a `platform`, found in `$ANDROID_HOME`,
+`$ANDROID_SDK_ROOT` or `~/Android/Sdk`.
+
+**The folder.** A phone gives a program no folder by itself. Started for the
+first time, the app asks for one, with the chooser of the phone - a folder made
+for the purpose, `Documents/Kubushka` for one - and from then on it reads and
+writes in that folder, and nowhere else. Another is chosen under **⋯**. The
+notebooks stay what they are: single files, to be reached with the files app of
+the phone, to be copied, sent, and synchronised by whatever synchronises that
+folder.
+
+**Drives that are kept the same on other devices** - Google Drive, OneDrive,
+Dropbox, Nextcloud and their like - come to a phone in two ways, and the app
+takes both:
+
+- *As a folder.* Where the keeper of a drive lets a program have a folder
+  (Nextcloud does; so does whatever keeps a folder of the phone itself in step
+  with a drive), choose that folder as the folder of the notebooks. Everything
+  is then as above.
+- *File by file.* Google Drive and OneDrive hand a program single files, not
+  folders - the chooser of the phone does not offer them when a folder is asked
+  for. So a notebook there is opened by itself: **⋯ → open from elsewhere…**
+  leads to the chooser, and the notebook chosen is opened where it lies, saved
+  there by its own **save**, and stands on the overview from then on, marked
+  with whose it is ("Drive"). **+ new notebook → elsewhere…** makes a new one in
+  such a place: the chooser says where, and under what name. On its card,
+  **⋯** opens it, gives it a colour - or shows it **no longer**: the file stays
+  where it is, and the app gives back its leave for it. To rename such a
+  notebook, to copy it or to throw it away is its keeper's business - done in
+  the app of the drive, or in the files app. The app needs no folder at all for
+  this: the first question can be answered with a notebook from elsewhere.
+
+What reaches the other devices, and when, is the drive's doing: the app writes
+the whole notebook into the file and the drive carries it on - at once or
+later, with a network or when there is one again. Two things follow. A keeper
+that only lets a file be *read* (some do, for files shared by others) gets no
+saving: **save** then hands the notebook to the downloads, as a browser on a
+phone does. And a notebook written on two devices before the drive has carried
+one writing to the other is the drive's to sort out - it keeps two files, or
+the later one; opened in both again, **⋯ → merge a copy** puts them together.
+
+**Saving** is the notebook's own **save**, and goes into the file, in place. As
+in the launcher, every notebook has an address of its own that leads to no
+network - and to no port of the phone either: what a notebook asks of that
+address the app answers from the file, and what the notebook sends back is
+written there. A writing that was cut short - the app stopped, the battery
+empty - is made whole when the app starts again; what was written and not saved
+is kept as a draft, as in a browser; and what was open when the phone put the
+app away is open again when it is come back to.
+
+What a phone makes differ:
+
+- **delete** moves a notebook into a folder `.trash` within the folder of the
+  notebooks - a phone has no trash for the files of a program. It can be taken
+  back from there with the files app.
+- **show in folder** opens the folder in the files app.
+- A notebook that lies elsewhere can be opened *with* Kubushka, from the files
+  app. If the phone lets the app write the file, it is opened where it lies and
+  saved there; if it may only be read - what is opened out of a mail, mostly -
+  a copy is taken into the folder, once, and that is opened. A page that is no
+  Kubushka notebook is turned away, as on a desk.
+- A file a notebook hands out - an export, a file it carries, a copy for
+  readers - is laid into the downloads of the phone, and **print** is the
+  phone's own printing (a PDF among it). A file the notebook carries is shown
+  over the notebook; the way back closes it.
+- The way back of the phone leads from a notebook to the overview - the
+  notebook stays open in its tab - and from there out of the app.
+- The keyboard of the phone lies over the foot of a notebook, as it does in a
+  browser: the app tells the notebook how much of it, and the notebook puts its
+  tools away for as long and keeps the line being written above the keyboard.
+  (A notebook that carries a Kubushka from before it could be told is made
+  smaller instead, to end where the keyboard begins. **update** on its card
+  gives it the program of the app.)
+- A later version is told of on the overview, with the way to its page: an app
+  on a phone does not put another in its own place.
+
+**To hand it out**, the app has to be signed with a key of your own:
+
+    keytool -genkeypair -keystore kubushka.jks -alias kubushka -keyalg RSA -keysize 4096 -validity 20000
+    KUBUSHKA_KEYSTORE=kubushka.jks KUBUSHKA_KEYSTORE_PASS=… ./android/build.sh --release
+                                      # → android/out/Kubushka-<number>-android.apk
+
+Keep that file, and keep it to yourself: a phone takes a later version of an app
+only from whoever signed the one it has. (A build to try out is signed with a
+key made on the spot, which is worth nothing.) A release made by GitHub has the
+app in it when the repository holds the key as secrets - `ANDROID_KEYSTORE`, the
+file in base64, and `ANDROID_KEYSTORE_PASSWORD`; `ANDROID_KEY_ALIAS` if the key
+is not called `kubushka` - and is made without it when it does not. A phone
+installs an app that comes from no store only once it was allowed to ("install
+unknown apps", asked for the program the file is opened with).
+
 ## Building it
 
     ./build.sh                    # → kubushka.html, a fresh notebook
@@ -1219,13 +1337,25 @@ are in sight. Undo remembers what was changed, not the whole notebook.
   made up for the test - asking, fetching, checking the sum, taking the place
   of the file that runs, starting anew - but what Windows' installer does when
   it is run without a question, and what a Mac says to the zip, has not been
-  seen on either. It
-  is no program for a phone; there a notebook is opened in the browser, as
-  before. In the launcher every notebook has an address of its own, so what a
+  seen on either. In the launcher every notebook has an address of its own, so what a
   browser remembers per site - drafts above all - is remembered per notebook,
   and by the name of its file: rename a notebook with the launcher (which
   refuses while it is not saved) rather than in the folder, or a draft that was
   not saved stays behind under the old name.
+- The app for Android has run on an emulator - Android 16, with the system's
+  browser as it comes with that - and through its tests there: the chooser of
+  the phone, saving in place, the files app. It has not been on a phone in the
+  hand yet, nor on an earlier Android (it is made for 10 and later; before 12,
+  paper chosen light or dark turns only when no notebook is open, or with the
+  next start). What a folder that is not on the phone itself - a card, a drive
+  in a cloud - makes of being written in place is that folder's keeper's to
+  decide; the app writes whole notebooks and checks nothing but that it could.
+  Notebooks that lie elsewhere have been tried with the files of the phone
+  itself, through the same chooser and the same leave a drive is reached by -
+  not with an account at Google's or Microsoft's: what their apps make of a file
+  being written whole, time after time, is theirs to decide, and has yet to be
+  seen on a phone in the hand.
+  On an iPhone a notebook is opened in the browser, as before.
 - Sites decide whether they may be shown in a frame; many refuse. YouTube plays
   only for a page that has an origin (it answers "error 153" otherwise), and a
   notebook opened directly from disk (`file://`) has none: there a YouTube film

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kubushka for Android: the launcher's overview and tabs, on a phone. (The numbers of
+     the version and of the systems it runs on are put in by build.sh.) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.kubushka">
+  <!-- to ask, once a day, whether there is a later Kubushka; and for what a notebook itself fetches -->
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <!-- for the recordings a notebook can make: asked of the reader when one is begun -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <!-- (to name the keeper of a notebook that lies elsewhere - "Drive", "Files" - on its card) -->
+  <queries>
+    <intent><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent>
+  </queries>
+  <application android:label="Kubushka" android:icon="@mipmap/icon" android:theme="@style/Kubushka" android:allowBackup="false" android:hasFragileUserData="true" android:supportsRtl="true" android:largeHeap="true">
+    <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <!-- a notebook is a page: it can be opened with this, from the files of the phone -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:scheme="content"/>
+        <data android:scheme="file"/>
+        <data android:mimeType="text/html"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

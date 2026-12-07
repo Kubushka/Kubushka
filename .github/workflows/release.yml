@@ -1,6 +1,10 @@
 # A release: push a tag like v0.1.0, and this builds the notebook, packs the
 # launcher for Linux, Windows and macOS, and publishes all of it - with the sums
 # a launcher checks before it takes a later one of itself (launcher/update.js).
+# The app for Android is in it when the repository holds the key it is signed
+# with (the secrets ANDROID_KEYSTORE - the file, in base64 - and
+# ANDROID_KEYSTORE_PASSWORD; ANDROID_KEY_ALIAS if the key is not called
+# kubushka). Without the key it is built to see that it can be, and left out.
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
@@ -83,9 +87,40 @@ jobs:
             launcher/dist/Kubushka-*.zip
           if-no-files-found: error
 
+  android:
+    name: the app for Android
+    needs: notebook
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+    steps:
+      - uses: actions/checkout@v7
+      # (the app brings the notebook that was just built along)
+      - uses: actions/download-artifact@v8
+        with:
+          name: notebook
+      - name: It reads a notebook's file as the launcher does
+        run: node android/test/core.mjs
+      - name: Build, to see that it can be built
+        run: ./android/build.sh
+      - name: Build, signed with the key of the releases
+        if: env.KEYSTORE != ''
+        env:
+          KUBUSHKA_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KUBUSHKA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'kubushka' }}
+        run: |
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/kubushka.jks"
+          KUBUSHKA_KEYSTORE="$RUNNER_TEMP/kubushka.jks" ./android/build.sh --release
+      - uses: actions/upload-artifact@v7
+        if: env.KEYSTORE != ''
+        with:
+          name: installers-android
+          path: android/out/Kubushka-*-android.apk
+          if-no-files-found: error
+
   publish:
     name: publish
-    needs: [notebook, installers]
+    needs: [notebook, installers, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
