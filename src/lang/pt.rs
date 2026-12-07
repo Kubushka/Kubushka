@@ -60,6 +60,7 @@ pub static LANG: Lang = Lang {
         saved: "salvo — o arquivo agora contém a si mesmo, e isto",
         not_saved: "não foi salvo",
         changed_elsewhere: "o arquivo mudou desde que foi aberto — escolha onde salvar isto",
+        saved_elsewhere: "salvo em outro lugar — {}",
         draft: "retomado de onde parou — ainda não salvo no arquivo",
         attached: "{} agora viaja dentro do caderno",
         too_big: "{} é grande demais para viajar dentro do caderno",
@@ -281,7 +282,7 @@ Trace uma linha de uma nota a outra e segure a caneta parada no fim: ela vira um
         readers: "## Uma cópia para leitores
 **⋯ → cópia para leitores** escreve o dado à vista como um caderno que se pode ler, girar, pesquisar e apresentar, mas não alterar. É uma cortesia, não uma fechadura: quem abrir o arquivo num editor ainda pode alterá-lo.",
         together: "## Dois computadores
-Um caderno guardado numa pasta compartilhada ou num servidor pode ter sido salvo em outro lugar desde que foi aberto aqui. **salvar** percebe: acolhe o que o outro salvou, nota por nota, e escreve os dois juntos. E o que ainda não foi salvo não se perde com a janela: o navegador guarda um rascunho, com os arquivos acrescentados desde então.",
+Um caderno guardado numa pasta compartilhada ou num servidor pode ser salvo em outro lugar enquanto está aberto aqui. De tempos em tempos ele olha o seu arquivo e acolhe o que o outro salvou, nota por nota — assim que se deixa a nota que está sendo escrita. Se aqui não havia nada por salvar, o caderno passa a ser o que o arquivo é; senão, **salvar** escreve os dois juntos. O programa próprio do Kubushka, no computador ou no telefone, pode salvar por si só um instante depois que se para de escrever, se for ajustado assim: então cada um dos dois aparelhos acompanha o outro de perto. E o que ainda não foi salvo não se perde com a janela: o navegador guarda um rascunho, com os arquivos acrescentados desde então.",
         day_form: "Um dia se escreve com o ano na frente — `@2030-01-05` — do mesmo jeito em todas as línguas; ao sair da nota ele aparece como esta língua o escreve, e também pode ser digitado assim.",
         mod_intro: "## Módulos e plugins
 Um caderno pode levar um programa próprio: JavaScript, escrito num bloco de código chamado `module` ou `plugin`. Um módulo faz coisas que uma nota pode chamar — macros, widgets, filtros, ordenações, somas. Um plugin pode além disso agir: botões sob **⋯**, momentos de que é avisado, caminhos para sair do caderno e para entrar nele.",

@@ -60,6 +60,7 @@ pub static LANG: Lang = Lang {
         saved: "salvato — ora il file contiene sé stesso, e anche questo",
         not_saved: "non salvato",
         changed_elsewhere: "il file è cambiato da quando è stato aperto — scegli dove salvare questo",
+        saved_elsewhere: "salvato altrove — {}",
         draft: "ripreso da dove avevi lasciato — non ancora salvato nel file",
         attached: "{} ora viaggia dentro il taccuino",
         too_big: "{} è troppo grande per viaggiare dentro il taccuino",
@@ -281,7 +282,7 @@ Traccia una linea da una nota a un’altra e tieni ferma la penna alla fine: div
         readers: "## Una copia per chi legge
 **⋯ → copia per chi legge** scrive il dado in vista come un taccuino che si può leggere, girare, consultare e presentare, ma non modificare. È una cortesia, non una serratura: chi apre il file in un editor può comunque modificarlo.",
         together: "## Due computer
-Un taccuino tenuto in una cartella condivisa o su un server può essere stato salvato altrove da quando è stato aperto qui. **salva** se ne accorge: accoglie ciò che l’altro ha salvato, nota per nota, e scrive le due cose insieme. E ciò che non è ancora salvato non va perso con la finestra: il browser conserva una bozza, con i file aggiunti nel frattempo.",
+Un taccuino tenuto in una cartella condivisa o su un server può essere salvato altrove mentre è aperto qui. Di tanto in tanto guarda il suo file e accoglie ciò che l’altro ha salvato, nota per nota — appena si lascia la nota che si sta scrivendo. Se qui non c’era nulla di non salvato, il taccuino è allora ciò che è il file; altrimenti **salva** scrive le due cose insieme. Il programma di Kubushka, sul computer come sul telefono, può salvare da solo un attimo dopo che si smette di scrivere, se lo si imposta così: allora ciascuno dei due dispositivi segue l’altro da vicino. E ciò che non è ancora salvato non va perso con la finestra: il browser conserva una bozza, con i file aggiunti nel frattempo.",
         day_form: "Un giorno si scrive con l’anno davanti — `@2030-01-05` — allo stesso modo in ogni lingua; lasciata la nota, viene mostrato come lo scrive questa lingua, e lo si può anche digitare così.",
         mod_intro: "## Moduli e plugin
 Un taccuino può portare con sé un programma proprio: JavaScript, scritto in un blocco di codice chiamato `module` o `plugin`. Un modulo fa cose che una nota può chiamare — macro, widget, filtri, ordinamenti, somme. Un plugin può anche agire: pulsanti sotto **⋯**, momenti di cui viene avvisato, vie per uscire dal taccuino e per entrarvi.",

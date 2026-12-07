@@ -421,6 +421,29 @@ pub unsafe extern "C" fn merge(p: *mut u8, n: usize, now: f64) {
     host::frame();
 }
 
+/// What was saved elsewhere while the notebook lay open here, to be taken in: as
+/// for `merge`. `how`: whether the notebook is then what the file is (see `App::taken`).
+#[no_mangle]
+pub unsafe extern "C" fn taken(p: *mut u8, n: usize, how: u32, now: f64) {
+    let text = take(p, n);
+    with(now, |app| app.taken(&text, how));
+    host::frame();
+}
+
+/// Would one state of the notes bring anything to another (see `App::brings`)?
+#[no_mangle]
+pub unsafe extern "C" fn brings(p: *mut u8, n: usize) -> u32 {
+    let text = take(p, n);
+    crate::app::App::brings(&text) as u32
+}
+
+/// Is the reader in the middle of something that must not change under their hands?
+/// (1: a note is being written; 2: something else - a stroke, a look back, a talk.)
+#[no_mangle]
+pub extern "C" fn busy() -> u32 {
+    with(0.0, |app| app.edit.is_some() as u32 | (app.busy_else() as u32) << 1)
+}
+
 /// Files of Markdown, to be taken in as notes: of each its name, a sign that
 /// parts them (U+001F), its text, and a sign that ends it (U+001E).
 #[no_mangle]
@@ -543,21 +566,28 @@ pub extern "C" fn unsaved() {
     });
 }
 
-/// The host has written the file.
+/// The host has written the file - the notes as they stood at `rev`: what was written
+/// while the file was on its way is not saved yet. (4: it was saved unasked, and
+/// nothing is said of it.)
 #[no_mangle]
-pub extern "C" fn saved(ok: u32) {
+pub extern "C" fn saved(ok: u32, rev: u32) {
     with(0.0, |app| {
+        // (an earlier version that is looked at is not what was written: then as it ever was)
+        let rev = if app.looking.is_none() && rev <= app.store.rev { rev } else { app.store.rev };
         if ok == 2 {
             // (the file is no longer the one that was opened: the host asks where to save)
             app.toast(app.t().changed_elsewhere);
         } else if ok == 3 {
             // (what somebody else had saved meanwhile was taken in, and all of it saved)
-            app.saved_rev = app.store.rev;
+            app.saved_rev = rev;
             app.touched = false;
             let said = format!("{} · {}", app.last_merge, app.t().saved);
             app.toast(&said);
+        } else if ok == 4 {
+            app.saved_rev = rev;
+            app.touched = false;
         } else if ok != 0 {
-            app.saved_rev = app.store.rev;
+            app.saved_rev = rev;
             app.touched = false;
             app.toast(app.t().saved);
         } else {

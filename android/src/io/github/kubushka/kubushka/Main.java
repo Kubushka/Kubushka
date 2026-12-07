@@ -147,7 +147,7 @@ public final class Main extends Activity {
   private JSONObject settingsView() throws JSONException {
     synchronized (settings) {
       return new JSONObject().put("lang", lang()).put("paper", settings.optString("paper")).put("me", settings.optString("me")).put("sort", settings.optString("sort"))
-        .put("updates", settings.optBoolean("updates", true)).put("dir", shelf == null ? "" : shelf.label());
+        .put("updates", settings.optBoolean("updates", true)).put("auto", settings.optBoolean("auto", false)).put("dir", shelf == null ? "" : shelf.label());
     }
   }
 
@@ -847,6 +847,13 @@ public final class Main extends Activity {
 
   private boolean touched(Tab t) { return "true".equals(page(t, TOUCHED)); }
 
+  /// Are notebooks to save themselves? And how long after the last thing written (0: not at all) -
+  /// one that a keeper far away has to be asked for is given more time.
+  boolean auto() { synchronized (settings) { return settings.optBoolean("auto", false); } }
+  int autoWait(Tab.Book book) { return !auto() ? 0 : book.shelf.near() ? 2000 : 6000; }
+  /// Is nothing unsaved in it? (A notebook that saves itself is saved for that: nobody is asked.)
+  private boolean settled(Tab t) throws Exception { return !touched(t) || (auto() && saveTab(t)); }
+
   private boolean saveTab(Tab t) throws Exception {
     page(t, BOOK + ".save(), 0");
     for (int i = 0; i < 100; i++) {
@@ -859,7 +866,7 @@ public final class Main extends Activity {
   private void closeTab(int key, boolean sure) throws Exception {
     Tab t = onUi(() -> tabOf(key));
     if (t == null) return;
-    if (!sure && touched(t)) {
+    if (!sure && !settled(t)) {
       onUi(() -> {
         t.touched = true;
         ask = new ArrayList<>(Arrays.asList(key));
@@ -1020,8 +1027,10 @@ public final class Main extends Activity {
           }
           if (Arrays.asList("recent", "name").contains(wish.optString("sort"))) settings.put("sort", wish.getString("sort"));
           if (wish.opt("updates") instanceof Boolean) settings.put("updates", wish.getBoolean("updates"));
+          if (wish.opt("auto") instanceof Boolean) settings.put("auto", wish.getBoolean("auto"));
         }
         keepSettings();
+        if (wish.opt("auto") instanceof Boolean) onUi(() -> { for (Tab t : tabs) t.auto(); return null; });
         if (paper != null) { final String p = paper; onUi(() -> { paperIs(p); return null; }); }
         if (wish.opt("updates") instanceof Boolean && updates != null) {
           tell("update", updates.view());
@@ -1088,7 +1097,7 @@ public final class Main extends Activity {
         final String file = a.optString(0), key = Elsewhere.idOf(file);
         if (!Elsewhere.is(file)) break;
         final List<Tab> open = onUi(() -> { List<Tab> o = new ArrayList<>(); for (Tab t : tabs) if (t.book.id.equals(key)) o.add(t); return o; });
-        for (Tab t : open) if (touched(t)) return new JSONObject().put("error", "unsaved");
+        for (Tab t : open) if (!settled(t)) return new JSONObject().put("error", "unsaved");
         final Uri uri = Uri.parse(file);
         final Shelf.One one = new Shelf.One(this, uri, away.writable(uri, 0));
         final Core.Program now = own();
@@ -1127,7 +1136,7 @@ public final class Main extends Activity {
       case "rename": {
         final String file = a.getString(0);
         final List<Tab> open = onUi(() -> openOf(file));
-        for (Tab t : open) if (touched(t)) return new JSONObject().put("error", "unsaved");
+        for (Tab t : open) if (!settled(t)) return new JSONObject().put("error", "unsaved");
         final String to = l.rename(file, a.getString(1));
         // (its address has its name in it: it is opened again under the new one)
         final int[] at = { -1 };
@@ -1169,7 +1178,7 @@ public final class Main extends Activity {
         // The app's own program around the notes of a notebook that has an older one.
         final String file = a.getString(0);
         final List<Tab> open = onUi(() -> openOf(file));
-        for (Tab t : open) if (touched(t)) return new JSONObject().put("error", "unsaved");
+        for (Tab t : open) if (!settled(t)) return new JSONObject().put("error", "unsaved");
         l.update(file);
         // (where it is open, it is read again: it is another program now)
         onUi(() -> { for (Tab t : open) if (tabs.contains(t)) t.reload(); tellState(); return null; });

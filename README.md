@@ -123,7 +123,11 @@ other, to be linked to and transcluded.
 **Save** (`Ctrl + S`) writes the whole notebook: program, source, notes, the
 files kept in it and its earlier versions. Chromium browsers write over the file
 in place after asking once which file it is; Firefox and Safari hand it over as
-a download. What is not saved yet is kept as a draft in the browser.
+a download. What is not saved yet is kept as a draft in the browser. A notebook
+that is saved elsewhere while it lies open - on another computer, carried over
+by whatever keeps the two folders alike - takes that in by itself, note by note.
+The launcher and the Android app can be set to save by themselves, a moment
+after the writing stops: then two devices follow each other closely.
 
     cargo run --release --bin weave -- --unweave kubushka.html dir
 

@@ -458,6 +458,9 @@
           else if (r.refused.length) toast(t('not_notebook', r.refused.join(', ')));
         } }),
         phone ? el('button', { class: 'chip', id: 'open-elsewhere', text: t('open_elsewhere'), onclick: openElsewhere }) : null),
+      el('div', { class: 'label', text: t('saving') }),
+      el('div', { class: 'chips' }, [[false, 'save_asked'], [true, 'save_itself']].map(([v, word]) => el('button', { class: 'chip' + ((settings.auto === true) === v ? ' on' : ''), 'aria-pressed': String((settings.auto === true) === v), 'data-auto': String(v), text: t(word), onclick: () => set({ auto: v }) }))),
+      el('p', { class: 'hint', text: t('save_hint') }),
       ...(up ? [
         el('div', { class: 'label', text: t('new_versions') }),
         el('p', { class: 'hint', id: 'version', text: t('version_is', up.mine) }),

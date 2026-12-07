@@ -2110,12 +2110,14 @@
   }
   // Open what was sealed under this salt: with the password in use, if it fits, or
   // with one that is asked for until it does (or the asking is given up).
-  async function unlockWith(salt, sealed, mayCancel) {
+  // (`unasked`: with the password in use or not at all)
+  async function unlockWith(salt, sealed, mayCancel, unasked) {
     const attempt = async (pass) => {
       const key = await keyFor(pass, salt);
       try { return { pass, salt, key, plain: await unseal(sealed, key) }; } catch (_) { return null; }
     };
     let got = lock ? await attempt(lock.pass) : null;
+    if (!got && unasked) return null;
     for (let wrong = false; !got; wrong = true) {
       const pass = await askPassword(false, wrong, mayCancel);
       if (pass === null) return null;
@@ -2206,6 +2208,17 @@
     }
   }
 
+  // (a notebook that is saved by itself is saved every few moments, and so is one that takes in what is
+  // saved that way elsewhere. Of the states kept then, those that lie close together in time go again -
+  // all but the latest, and the one such a run began with: so the earlier versions reach back further
+  // than a minute. Whatever is taken in later goes by a state both sides still keep.)
+  function sparse() {
+    const all = versions(), n = all.length, at = (i) => whenOf(all[i].dataset.version);
+    if (n < 3) return;
+    const [a, b, c] = [at(n - 3), at(n - 2), at(n - 1)];
+    if (a <= b && b <= c && b - a < 3e5 && c - b < 3e5) all[n - 2].remove();
+  }
+
   // Another copy of this notebook, to be taken in note by note. The state both
   // copies come from - the latest that both have kept - tells what was changed where.
   const merger = document.createElement('input');
@@ -2216,40 +2229,52 @@
     merger.value = '';
     if (file) mergeWith(await file.text());
   });
-  // What another copy holds: its notes, the names of the states it has kept, and its
-  // files. (A locked copy is opened with the password in use here, or one that is asked for.)
-  async function readCopy(html) {
+  // What another copy holds: its notes, the names of the states it has kept, its files,
+  // and the program it carries. (A locked copy is opened with the password in use here,
+  // or one that is asked for - `unasked`: or not at all.)
+  async function readCopy(html, unasked) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    const theirs = doc.getElementById('store');
-    if (!theirs || !doc.getElementById('wasm')) throw new Error('no notebook');
+    const theirs = doc.getElementById('store'), prog = doc.getElementById('wasm');
+    if (!theirs || !prog) throw new Error('no notebook');
     const stub = stubOf(theirs.textContent);
     if (!stub) {
       return {
-        store: theirs.textContent,
+        store: theirs.textContent, wasm: prog.textContent, locked: false,
         kept: [...doc.querySelectorAll('script[data-version]')].map((el) => el.dataset.version),
         files: [...doc.querySelectorAll('script[data-file]')].map((el) => ({ name: el.dataset.file, mime: el.dataset.mime || '', text: el.textContent })),
       };
     }
     const vault = doc.getElementById('vault');
-    const got = await unlockWith(unbase64(stub.salt), unbase64(vault ? vault.textContent : ''), true);
+    const got = await unlockWith(unbase64(stub.salt), unbase64(vault ? vault.textContent : ''), true, unasked);
     if (!got) throw new Error('not opened');
     const held = unpack(got.plain);
-    return { store: held.store, kept: held.versions.map((v) => v.id), files: held.files.map((f) => ({ name: f.name, mime: f.mime, bytes: f.bytes })) };
+    return { store: held.store, wasm: prog.textContent, locked: true, kept: held.versions.map((v) => v.id), files: held.files.map((f) => ({ name: f.name, mime: f.mime, bytes: f.bytes })) };
+  }
+  // (`live`: it was saved elsewhere while the notebook lay open here, and is taken in
+  // unasked. If nothing is unsaved here - `live.clean` - there is nothing of this
+  // notebook's own to keep beside it: whatever the file holds now, the notebook becomes.)
+  async function takeCopy(copy, live) {
+    if (!JSON.parse(copy.store).dice) throw new Error('no notes');
+    let base = '';
+    if (live && live.clean) {
+      base = storeEl.textContent;
+    } else {
+      const there = new Set([...copy.kept, stampIdOf(copy.store)]);
+      const mine = [[stampIdOf(storeEl.textContent), storeEl], ...versions().map((el) => [el.dataset.version, el])];
+      const both = mine.filter(([id]) => id && id !== '0' && there.has(id)).sort((a, b) => whenOf(b[0]) - whenOf(a[0]))[0];
+      base = !both ? '' : both[1] === storeEl ? storeEl.textContent : await versionText(both[1]);
+    }
+    // the files the other copy carries and this one does not
+    for (const f of copy.files) if (!attachments.has(f.name)) putFile(f.name, f.mime, f.bytes, f.text);
+    if (live) ex.taken(...put(base + '\n' + copy.store), live.clean ? 1 : 0, now());
+    else ex.merge(...put(base + '\n' + copy.store), now());
+    // what the other copy holds is a state both now come from: the next merge goes by it
+    await keepVersion(copy.store);
   }
   // (says whether the copy was taken in)
   async function mergeWith(html) {
     try {
-      const copy = await readCopy(html);
-      if (!JSON.parse(copy.store).dice) throw new Error('no notes');
-      const there = new Set([...copy.kept, stampIdOf(copy.store)]);
-      const mine = [[stampIdOf(storeEl.textContent), storeEl], ...versions().map((el) => [el.dataset.version, el])];
-      const both = mine.filter(([id]) => id && id !== '0' && there.has(id)).sort((a, b) => whenOf(b[0]) - whenOf(a[0]))[0];
-      const base = !both ? '' : both[1] === storeEl ? storeEl.textContent : await versionText(both[1]);
-      // the files the other copy carries and this one does not
-      for (const f of copy.files) if (!attachments.has(f.name)) putFile(f.name, f.mime, f.bytes, f.text);
-      ex.merge(...put(base + '\n' + copy.store), now());
-      // what the other copy holds is a state both now come from: the next merge goes by it
-      await keepVersion(copy.store);
+      await takeCopy(await readCopy(html));
       return true;
     } catch (_) { ex.merge(0, 0, now()); return false; }
   }
@@ -2363,6 +2388,9 @@
   // Nothing is written over a file that is not the one that was opened: what
   // lies there is read first, and if it has changed, the reader is asked.
   let handle = null, dav = null, etag = null;
+  // (saving, and taking in what was saved elsewhere, go one after the other)
+  let turn = Promise.resolve();
+  const inTurn = (f) => { const p = turn.then(f); turn = p.catch(() => {}); return p; };
   // ---------------------------------------------------------------- modules and plugins
   //
   // A notebook may carry pieces of program of its own: fenced blocks named
@@ -3028,6 +3056,14 @@
     } catch (_) { return null; }
   }
 
+  // (the same, without reading the whole page as a page: its notes are the first thing in it that is called so)
+  const STORE = '<scr' + 'ipt type="application/json" id="store">';
+  function stampAt(html) {
+    const at = html.indexOf(STORE);
+    const id = at < 0 ? null : stampIdOf(html.slice(at + STORE.length, at + STORE.length + 400));
+    return id && id !== '0' ? id : stampIn(html);
+  }
+
   // What the file behind a handle holds now, if it is no longer the notebook that was
   // opened here - null if it still is. (An empty file is: it was just made to be written to.)
   async function elsewhere(h) {
@@ -3037,47 +3073,88 @@
   }
 
   // Can the notebook be sent back to where it came from?
-  async function canPut() {
-    if (dav !== null) return dav;
-    dav = false;
-    if (!/^https?:$/.test(location.protocol)) return false;
-    try {
-      const r = await fetch(here, { method: 'OPTIONS', cache: 'no-store' });
-      dav = r.ok && (r.headers.has('dav') || /\bPUT\b/i.test(r.headers.get('allow') || ''));
-      if (dav) etag = (await fetch(here, { method: 'HEAD', cache: 'no-store' })).headers.get('etag');
-    } catch (_) { dav = false; }
-    return dav;
+  // (asked once; whoever asks while that is under way waits for the answer)
+  let putAsked = null;
+  function canPut() {
+    if (!putAsked) putAsked = (async () => {
+      if (!/^https?:$/.test(location.protocol)) { dav = false; return; }
+      let can = false;
+      try {
+        const r = await fetch(here, { method: 'OPTIONS', cache: 'no-store' });
+        can = r.ok && (r.headers.has('dav') || /\bPUT\b/i.test(r.headers.get('allow') || ''));
+        if (can) etag = (await fetch(here, { method: 'HEAD', cache: 'no-store' })).headers.get('etag');
+      } catch (_) { can = false; }
+      dav = can;
+    })();
+    return putAsked.then(() => !!dav);
   }
   // true: written; false: not possible here; 'changed': somebody else has written it meanwhile
-  async function sendBack(html) {
+  // (`again`: it is tried again later - a place that did not take it this once is still the place)
+  async function sendBack(html, again) {
     if (!(await canPut())) return false;
     const headers = { 'Content-Type': 'text/html; charset=utf-8' };
     if (etag) headers['If-Match'] = etag;
     const r = await fetch(here, { method: 'PUT', headers, body: html });
     if (r.status === 412) return 'changed';
-    if (!r.ok) { dav = false; return false; }
+    if (!r.ok) { if (!again) dav = false; return false; }
     etag = r.headers.get('etag');
     if (!etag) try { etag = (await fetch(here, { method: 'HEAD', cache: 'no-store' })).headers.get('etag'); } catch (_) { etag = null; }
     return true;
   }
 
-  async function save() {
+  function save() { return inTurn(() => saveNow(false)); }
+  // (`quiet`: by itself, with nobody asked and nothing said - only where the notebook can be written
+  // without a question, and only over what was last seen there. It says: true - written; false - it
+  // could not be; null - there was nothing to do, or no way; 'later' - what lies there is another state
+  // by now, and that is taken in first.)
+  async function saveNow(quiet) {
+    let how = null;
+    if (quiet) {
+      if (!ex.changed() && !loose) return null;
+      if (await canPut()) how = 'put';
+      else if (handle && handle.queryPermission && (await handle.queryPermission({ mode: 'readwrite' })) === 'granted') how = 'handle';
+      else return null;
+      try {
+        if (how === 'put') {
+          if (!sure) return 'later';
+          const mark = (await fetch(here, { method: 'HEAD', cache: 'no-store' })).headers.get('etag');
+          if (mark && etag && mark !== etag) return 'later';
+        } else if (seen === null || markOf(await handle.getFile()) !== seen) return 'later';
+      } catch (_) { return false; }
+    }
     const stamp = newStamp();
     // (what the file holds until now becomes an earlier version)
     if (ex.touched()) await keepVersion();
-    let store = ex.touched() ? exportStore(stamp) : null;
+    if (quiet) sparse();
+    // (what is written from here on, while the file is on its way, is not in it)
+    let rev = ex.rev(), store = ex.touched() ? exportStore(stamp) : null;
     let html = lock ? await lockedPage(store, true) : page(store, true);
     let ok = false, taken = false;
     // What somebody else has saved there meanwhile - on another computer, in another
     // window - is taken in note by note, and all of it is what is written.
     const takeIn = async (other) => {
       if (!other || stampIn(other) === null || !(await mergeWith(other))) return false;
+      rev = ex.rev();
       store = exportStore(stamp);
       html = lock ? await lockedPage(store, true) : page(store, true);
       taken = true;
       return true;
     };
-    try {
+    if (quiet) {
+      try {
+        if (how === 'put') {
+          const sent = await sendBack(html, true);
+          if (sent === 'changed') return 'later';
+          ok = sent === true;
+        } else {
+          const w = await handle.createWritable();
+          await w.write(html);
+          await w.close();
+          try { seen = markOf(await handle.getFile()); } catch (_) { seen = null; }
+          ok = true;
+        }
+      } catch (_) { ok = false; }
+    } else try {
       let sent = await sendBack(html);
       for (let i = 0; sent === 'changed' && i < 3; i++) {
         let other = null;
@@ -3111,6 +3188,7 @@
         const w = await handle.createWritable();
         await w.write(html);
         await w.close();
+        try { seen = markOf(await handle.getFile()); } catch (_) { seen = null; }
         // (a file of another name is a copy: this notebook is not that file)
         if (asked && handle.name === fileName()) remember(handle);
         ok = true;
@@ -3130,16 +3208,153 @@
       fileStamp = stamp;
       dropDraft();
     }
-    if (ok) { loose = false; dropLoose(); }
-    tellSaved(!ok ? 0 : taken ? 3 : 1);
-    if (ok) draftRev = ex.rev();
+    // (a file put in while the notebook was on its way is not in what was written)
+    if (ok && (!quiet || ex.rev() === rev)) { loose = false; dropLoose(); }
+    if (!quiet) tellSaved(!ok ? 0 : taken ? 3 : 1, rev);
+    else if (ok) tellSaved(4, rev);
+    // (and what was written meanwhile is a draft again)
+    if (ok) draftRev = rev;
+    return ok;
   }
+
+  // ---------------------------------------------------------------- what is saved elsewhere meanwhile
+
+  // The file may be written while the notebook lies open: on another computer, and
+  // carried here by whatever keeps the two folders alike. So the notebook looks at its
+  // file now and then - and at once, when whoever holds the file says it has changed
+  // (`lookAgain`). What it finds there is taken in note by note, as at saving. If
+  // nothing was unsaved here, the notebook then is what the file is; if something
+  // was, it holds both, and that is still to be saved.
+  // Nothing of this goes by how the file got there. A file that is half written is
+  // waited for; one that is no notebook is left alone; and nothing changes under the
+  // hands of a reader who is writing - it waits until the note is left.
+  let watching = true, sure = false, owed = false, lastLook = 0, dull = null, halves = 0, seen = null;
+  const markOf = (f) => f.lastModified + '-' + f.size;
+  const whole = (text) => /<\/html>\s*$/i.test(text.slice(-200));
+  // (a file close by is looked at often: it costs nothing. A server far away, less often -
+  // and whoever holds the file may say how often)
+  const near = /(^|\.)localhost$|^127\.|^\[::1\]$/.test(location.hostname);
+  const pace = () => { const h = window.__kubushkaHost; return (h && h.pace > 0 && +h.pace) || (near || !dav ? 3000 : 15000); };
+  // What lies there now, if it is not what was last seen there: its mark, and all of it.
+  async function lookAtFile() {
+    if (await canPut()) {
+      // (the mark is asked for before the file: if that is written once more while it is
+      // read, the mark is an old one, and the file is looked at again)
+      const mark = (await fetch(here, { method: 'HEAD', cache: 'no-store' })).headers.get('etag');
+      // (the first time it is read whatever its mark: the page cannot know which state it was opened from)
+      if (!mark || mark === dull || (sure && mark === etag)) return null;
+      const r = await fetch(here, { cache: 'no-store' });
+      return r.ok ? { mark, text: await r.text(), dav: true } : null;
+    }
+    if (handle && handle.queryPermission && (await handle.queryPermission({ mode: 'readwrite' })) === 'granted') {
+      const f = await handle.getFile(), mark = markOf(f);
+      return mark === seen || mark === dull ? null : { mark, text: await f.text(), dav: false };
+    }
+    return null;
+  }
+  // (says whether something was taken in)
+  function lookAgain() {
+    return inTurn(async () => {
+      lastLook = performance.now();
+      // (not under the hands of whoever is writing, and not while a password is asked for)
+      if (!ex || ex.busy() || $('lock')) { owed = true; return false; }
+      owed = false;
+      let got = null;
+      try { got = await lookAtFile(); } catch (_) { /* not to be reached just now: it is looked at again */ }
+      if (!got) return false;
+      const mind = () => { if (got.dav) { etag = got.mark; sure = true; } else seen = got.mark; };
+      const stamp = whole(got.text) ? stampAt(got.text) : null;
+      if (stamp === null) {
+        // (half a file: it is being written, or carried over. It is looked at again in a
+        // moment - and what stays that way is no notebook, and is left alone as at saving)
+        if (++halves < 6) owed = true; else { halves = 0; dull = got.mark; }
+        return false;
+      }
+      halves = 0;
+      // (the same state: the file was touched, or it is what was written from here)
+      if (stamp === fileStamp) { mind(); return false; }
+      if (ex.busy()) { owed = true; return false; }
+      const clean = !ex.changed() && !loose;
+      let copy = null;
+      try { copy = await readCopy(got.text, true); } catch (_) { /* under another lock, or broken */ }
+      // (nothing unsaved here, and the file is under another lock or carries another
+      // program: then it is opened anew, as the file it now is)
+      if (clean && (!copy || copy.locked !== !!lock || copy.wasm !== $('wasm').textContent)) {
+        dropDraft();
+        watching = false;
+        location.reload();
+        return true;
+      }
+      if (!copy) { dull = got.mark; return false; }
+      // (what the file held until now becomes an earlier version, as at saving)
+      await keepVersion();
+      try { await takeCopy(copy, { clean }); } catch (_) { dull = got.mark; return false; }
+      sparse();
+      storeEl.textContent = copy.store;
+      fileStamp = stamp;
+      mind();
+      if (clean) {
+        dropDraft();
+        draftRev = ex.rev();
+      } else {
+        // (what is unsaved here now belongs to this state of the file: its draft is written anew)
+        await resealLoose(lock);
+        draftRev = -1;
+        writeDraft();
+      }
+      return true;
+    });
+  }
+  setInterval(() => {
+    if (!watching || document.hidden) return;
+    if (owed || performance.now() - lastLook >= pace()) lookAgain().catch(() => {});
+  }, 1000);
+  document.addEventListener('visibilitychange', () => { if (watching && !document.hidden) lookAgain().catch(() => {}); });
+  addEventListener('online', () => { owed = true; });
+
+  // ---------------------------------------------------------------- saved by itself
+
+  // Whoever holds the notebook - the launcher, the app - may have it saved unasked, if its reader wants
+  // that: `__kubushkaAuto` says after how many thousandths of a second in which nothing was written.
+  // Then it is saved a moment after the writing stops (a note need not be left for that), now and then
+  // while the writing goes on and on, and when the notebook is put aside. Only where it can be written
+  // without a question: never as a download, never with a window that asks where to. Not over what
+  // somebody else has saved there meanwhile - that is taken in first, as above - and not in the middle of
+  // a stroke, a look back or a talk. What cannot be written is said once, and tried again, less and less often.
+  let autoRev = -1, autoQuiet = 0, autoSince = 0, autoNext = 0, autoFails = 0, autoBusy = false;
+  function saveItself(leaving) {
+    const wait = Math.max(0, +window.__kubushkaAuto || 0);
+    if (!wait || !ex || autoBusy) return;
+    const t = performance.now(), rev = ex.rev();
+    if (rev !== autoRev) { autoRev = rev; autoQuiet = t; }
+    if (!ex.changed() && !loose) { autoSince = 0; return; }
+    if (!autoSince) autoSince = t;
+    if ((ex.busy() & 2) || $('lock') || t < autoNext) return;
+    if (leaving !== true && t - autoQuiet < wait && t - autoSince < 20 * wait) return;
+    autoBusy = true;
+    inTurn(() => saveNow(true)).then((r) => {
+      const t = performance.now();
+      if (r === 'later') {
+        autoNext = t + 2000;
+        owed = true;
+        lookAgain().catch(() => {});
+      } else if (r === false) {
+        if (!autoFails++) tellSaved(0);
+        autoNext = t + Math.min(60000, 5000 * 2 ** (autoFails - 1));
+      } else {
+        autoFails = 0;
+        if (r === true) autoSince = 0;
+      }
+    }, () => { autoNext = performance.now() + 5000; }).then(() => { autoBusy = false; });
+  }
+  setInterval(saveItself, 500);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveItself(true); });
 
   // Where a page cannot write a file in place - on a phone - every save is one more
   // download. But a phone can hand a file to another app: its file manager, a folder
   // in the cloud, a letter. That counts as saved, as a download does.
   // (a plugin may have asked to be told when the notebook has been saved)
-  const tellSaved = (how) => { ex.saved(how); if (how) rooms.event('save', 0); };
+  const tellSaved = (how, rev = ex.rev()) => { ex.saved(how, rev); if (how) rooms.event('save', 0); };
   const savedName = () => (/\.html?$/i.test(fileName()) ? fileName() : 'kubushka.html');
   const canShare = () => {
     try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['<!doctype html>'], 'kubushka.html', { type: 'text/html' })] })); } catch (_) { return false; }
@@ -3191,13 +3406,28 @@
   async function readDraft() {
     try {
       const d = JSON.parse(localStorage.getItem(draftKey) || 'null');
-      if (!d || d.base !== fileStamp || !(d.rev > fileRev)) return null;
-      if (typeof d.json === 'string') return d;
-      if (typeof d.sealed !== 'string') return null;
-      const got = await unlockWith(unbase64(d.salt), unbase64(d.sealed), true);
-      if (!got) return null;
-      lock = { pass: got.pass, salt: got.salt, key: got.key };
-      d.json = dec.decode(got.plain);
+      if (!d) return null;
+      // (the file has gone on since - it was saved elsewhere. The state this draft was written on
+      // tells what the draft changed: the file may still keep it, and the draft carries it. Then
+      // both are kept, note by note - `onto`: that state)
+      const aside = d.base !== fileStamp, kept = aside ? versions().find((el) => el.dataset.version === d.base) : null;
+      if (aside ? !kept && typeof d.from !== 'string' : !(d.rev > fileRev)) return null;
+      let key = null;
+      if (typeof d.json !== 'string') {
+        if (typeof d.sealed !== 'string') return null;
+        const got = await unlockWith(unbase64(d.salt), unbase64(d.sealed), true);
+        if (!got) return null;
+        lock = { pass: got.pass, salt: got.salt, key: got.key };
+        d.json = dec.decode(got.plain);
+        key = got.key;
+      }
+      if (aside) {
+        d.onto = kept ? await versionText(kept) : null;
+        if (d.onto === null) {
+          const z = unbase64(d.from);
+          d.onto = dec.decode(await through(key ? await unseal(z, key) : z, new DecompressionStream('deflate-raw')));
+        }
+      }
       return d;
     } catch (_) { /* no storage, no draft */ }
     return null;
@@ -3239,9 +3469,9 @@
       try { await keepLoose(f.name, f.mime, f.sealed ? await unseal(f.bytes, before.key) : f.bytes); } catch (_) { /* it stays as it is */ }
     }
   }
-  async function takeLoose() {
+  async function takeLoose(base = fileStamp) {
     for (const f of await looseFiles()) {
-      if (f.base !== fileStamp || attachments.has(f.name)) continue;
+      if (f.base !== base || attachments.has(f.name)) continue;
       try {
         const bytes = f.sealed ? await unseal(f.bytes, lock.key) : f.bytes;
         const el = document.createElement('script');
@@ -3262,12 +3492,31 @@
     const t = performance.now();
     if (t - lastAct > 1200 || t - lastDraft > 30000) writeDraft();
   }
+  // A draft carries the state it was written on, packed (and sealed, under a password): the file may
+  // be saved elsewhere many times before the notebook is opened here again, and keep that state no longer.
+  let under = null, packing = null;
+  const underOf = (stamp) => (under && under.stamp === stamp && under.lock === lock ? under.text : undefined);
+  function packUnder() {
+    const stamp = fileStamp, l = lock;
+    if (underOf(stamp) !== undefined || packing === stamp) return;
+    packing = stamp;
+    (async () => {
+      const z = new Uint8Array(await through(enc.encode(storeEl.textContent), new CompressionStream('deflate-raw')));
+      const text = flat(l ? await seal(z) : z);
+      if (lock !== l) return;
+      under = { stamp, lock: l, text };
+      // (a draft that was written meanwhile is given it)
+      const d = JSON.parse(localStorage.getItem(draftKey) || 'null');
+      if (d && d.base === stamp && !d.from && stamp === fileStamp) localStorage.setItem(draftKey, JSON.stringify({ ...d, from: text }));
+    })().catch(() => { /* then the draft goes by what the file keeps */ }).then(() => { if (packing === stamp) packing = null; });
+  }
   function writeDraft() {
     if (!ex || ex.rev() === draftRev) return;
     lastDraft = performance.now();
     draftRev = ex.rev();
+    packUnder();
     const d = { base: fileStamp, rev: draftRev }, json = exportStore(fileStamp);
-    const write = (more) => { try { localStorage.setItem(draftKey, JSON.stringify({ ...d, ...more })); } catch (_) { /* full or forbidden */ } };
+    const write = (more) => { try { localStorage.setItem(draftKey, JSON.stringify({ ...d, ...more, from: underOf(d.base) })); } catch (_) { /* full or forbidden */ } };
     if (!lock) { write({ json }); return; }
     const salt = flat(lock.salt);
     seal(enc.encode(json)).then((b) => write({ sealed: flat(b), salt })).catch(() => {});
@@ -3290,11 +3539,34 @@
     try { fileRev = JSON.parse(storeEl.textContent).rev || 0; } catch (_) { /* as above */ }
   }
   const draft = await readDraft();
-  if (draft) await takeLoose(); else dropLoose();
-  ex.load(...put(draft ? draft.json : storeEl.textContent));
+  if (draft) await takeLoose(draft.base); else dropLoose();
+  ex.load(...put(draft && !draft.onto ? draft.json : storeEl.textContent));
   if (lock) ex.lock_state(3, now());
-  if (draft) ex.unsaved();
+  if (draft && !draft.onto) ex.unsaved();
   draftRev = ex.rev();
+  if (draft && draft.onto) {
+    const from = draft.onto;
+    // (a draft may outlive the saving that took it in: a browser lays down what a page keeps
+    // some seconds late, and may be stopped before it has. Such a draft brings nothing to the
+    // state that was saved after it was written, or to a later one - and is let go)
+    let old = false;
+    for (const el of versions()) {
+      if (old || !(whenOf(el.dataset.version) > whenOf(draft.base))) continue;
+      old = !ex.brings(...put(from + '\n' + (await versionText(el)) + '\n' + draft.json));
+    }
+    // what was written here and never saved, on a file that was saved elsewhere since:
+    // the file as it is now, and the draft taken in - both come from the state it kept
+    if (!old) ex.taken(...put(from + '\n' + draft.json), 2, now());
+    if (ex.changed()) {
+      await resealLoose(lock);
+      draftRev = -1;
+    } else {
+      // (the file holds all of it already - a saving that got there after all: nothing is unsaved)
+      dropDraft();
+      dropLoose();
+      draftRev = ex.rev();
+    }
+  }
   setInterval(draftWhenIdle, 1500);
   // where this notebook was saved to the last time, and whether it can be sent back
   remembered().then((h) => { if (h && !handle && h.name === fileName()) handle = h; });
@@ -3426,7 +3698,7 @@
     // (a day as the language spoken writes it - what the program is told when it asks)
     day: (y, m, d) => { const at = ex.out_ptr(); return str(at, env.h_date(y, m, d, at, 96)); },
     numbers: () => { const at = ex.out_ptr(); return str(at, env.h_numbers(at, 96)); },
-    ex, serialize, save, sources, media, attachments, takeFiles, takeShared, mergeWith, versions, htmlPicture, importFiles, zip, unzip, stamp: () => fileStamp,
+    ex, serialize, save, sources, media, attachments, takeFiles, takeShared, mergeWith, lookAgain, watch: (on) => { watching = !!on; }, versions, htmlPicture, importFiles, zip, unzip, stamp: () => fileStamp,
     locked: () => !!lock,
     // (a hand with fingers, and a keyboard on the screen: what a phone would say)
     hands: (n) => ex.hands(n, now()), cover: (px) => { toldCover = Math.max(0, +px || 0); covered(); },

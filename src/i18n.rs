@@ -96,6 +96,7 @@ pub struct Ui {
     pub saved: &'static str,
     pub not_saved: &'static str,
     pub changed_elsewhere: &'static str,
+    pub saved_elsewhere: &'static str,
     pub draft: &'static str,
     pub attached: &'static str,
     pub too_big: &'static str,
@@ -361,14 +362,14 @@ mod tests {
                 u.bigger, u.smaller, u.name, u.reference, u.delete, u.linked_from, u.find_prompt, u.name_prompt, u.new_note, u.a_sketch, u.sketch_named,
                 u.language, u.connect_hint, u.not_on_sheet, u.no_such_name, u.copied, u.copied_ref, u.nowhere_back, u.nothing_undo, u.nothing_redo,
                 u.note_exists, u.nothing_to_link, u.connected, u.self_link, u.saved, u.not_saved, u.changed_elsewhere, u.draft, u.aria, u.file_kind, u.attach, u.loading,
-                u.unloadable, u.open_here, u.open_tab, u.scripts_off, u.scripts_on, u.sheet_tags_prompt, u.attached, u.too_big, u.overview, u.present, u.your_name, u.modified, u.created, u.show_workings, u.hide_workings, u.pause, u.play, u.later, u.earlier, u.nothing_to_roll, u.roll, u.run_one, u.run_all, u.sheet_n, u.redo, u.undo, u.modules_wait, u.run_modules, u.share, u.light_paper, u.dark_paper, u.read_only, u.reader_copy, u.imported, u.export_md, u.import_md, u.no_lock, u.unlocked, u.locked, u.wrong_password, u.password_again, u.password, u.lock, u.original, u.print, u.export_die, u.not_a_notebook, u.merged, u.merge, u.looking_back, u.no_versions, u.restore, u.history, u.no_mic, u.record, u.nothing_due, u.easy, u.good, u.hard, u.again, u.show_answer, u.review, u.mentioned_in, u.relinked,
+                u.saved_elsewhere, u.unloadable, u.open_here, u.open_tab, u.scripts_off, u.scripts_on, u.sheet_tags_prompt, u.attached, u.too_big, u.overview, u.present, u.your_name, u.modified, u.created, u.show_workings, u.hide_workings, u.pause, u.play, u.later, u.earlier, u.nothing_to_roll, u.roll, u.run_one, u.run_all, u.sheet_n, u.redo, u.undo, u.modules_wait, u.run_modules, u.share, u.light_paper, u.dark_paper, u.read_only, u.reader_copy, u.imported, u.export_md, u.import_md, u.no_lock, u.unlocked, u.locked, u.wrong_password, u.password_again, u.password, u.lock, u.original, u.print, u.export_die, u.not_a_notebook, u.merged, u.merge, u.looking_back, u.no_versions, u.restore, u.history, u.no_mic, u.record, u.nothing_due, u.easy, u.good, u.hard, u.again, u.show_answer, u.review, u.mentioned_in, u.relinked,
             ];
             let s = &l.seed;
             assert!([s.mirror_note, s.plain_note, s.chance_note, s.board_note, s.film_note, s.mod_block, s.mod_leave, s.meta_note, s.mod_intro, s.mod_room, s.mod_macro, s.mod_widget, s.mod_filter, s.mod_calc, s.mod_command, s.mod_hook, s.mod_export, s.mod_import, s.mod_iface, s.mod_api, s.mod_sort, s.mod_ics, s.mod_csv, s.tables, s.keys, s.lists, s.sheets, s.sheet_tag, s.sheet_ways, s.talks, s.days, s.templates, s.cards, s.formulas, s.finding, s.pen, s.keeping, s.again_note, s.month, s.charts, s.matrices, s.arrows, s.lock_note, s.markdown, s.readers, s.together, s.day_form].iter().all(|t| !t.trim().is_empty()), "{}: an empty note", l.code);
             assert!(s.sheets.contains(&format!("data-tag=\"{}\"", s.sheet_tag)), "{}: the sheet's style does not name its tag", l.code);
             assert!(s.lists.lines().any(|line| crate::mark::list_line(line.trim()).is_some()), "{}: no list in the note on lists", l.code);
             assert!(all.iter().all(|t| !t.trim().is_empty()), "{}: an empty text", l.code);
-            for t in [u.sheet_n, u.modules_wait, u.imported, u.merged, u.relinked, u.new_note, u.sketch_named, u.copied_ref, u.attached, u.too_big] {
+            for t in [u.sheet_n, u.modules_wait, u.imported, u.merged, u.saved_elsewhere, u.relinked, u.new_note, u.sketch_named, u.copied_ref, u.attached, u.too_big] {
                 assert_eq!(t.matches("{}").count(), 1, "{}: {t:?} needs exactly one {{}}", l.code);
             }
             // a language written from right to left says so, and the others do not

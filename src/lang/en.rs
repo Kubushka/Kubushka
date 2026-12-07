@@ -60,6 +60,7 @@ pub static LANG: Lang = Lang {
         saved: "saved — the file now contains itself, and this",
         not_saved: "not saved",
         changed_elsewhere: "the file has changed since it was opened — choose where to save this",
+        saved_elsewhere: "saved elsewhere — {}",
         draft: "picked up where you left off — not yet saved to the file",
         attached: "{} travels inside the notebook now",
         too_big: "{} is too large to carry inside the notebook",
@@ -281,7 +282,7 @@ Draw a line from one note to another and hold the pen still at its end: it becom
         readers: "## A copy for readers
 **⋯ → copy for readers** writes the die in view as a notebook that can be read, turned, searched and presented, but not changed. That is a courtesy, not a lock: whoever opens the file in an editor can still change it.",
         together: "## Two computers
-A notebook kept in a shared folder or on a server may have been saved elsewhere since it was opened here. **save** notices that: it takes in what the other one saved, note by note, and writes the two together. And what has not been saved is not lost with the window: the browser keeps a draft, the files put in since included.",
+A notebook kept in a shared folder or on a server may be saved elsewhere while it lies open here. It looks at its file now and then and takes in what the other one saved, note by note — once the note that is being written is left. If nothing was unsaved here, the notebook is then what the file is; if something was, **save** writes the two together. Kubushka's own program, on a computer or a phone, can be told to save by itself a moment after the writing stops: then each of two devices follows the other closely. And what has not been saved is not lost with the window: the browser keeps a draft, the files put in since included.",
         day_form: "A day is written year first — `@2030-01-05` — in every language alike; once the note is left it is shown the way this language writes it, and it may be typed that way too.",
         mod_intro: "## Modules and plugins
 A notebook can carry program of its own: JavaScript, written in a block of code named `module` or `plugin`. A module makes things a note can call on — macros, widgets, filters, sorters, sums. A plugin can act as well: buttons under **⋯**, moments it is told of, ways out of the notebook and into it.",

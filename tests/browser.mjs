@@ -31,7 +31,8 @@ const scratch = mkdtempSync(join(tmpdir(), 'kubushka-test-'));
 // The notebook is served from memory, so that a saved copy can be opened again.
 const pages = new Map([['/kubushka.html', readFileSync(file)]]);
 // Pages under /dav/ can be written back with PUT, as on a WebDAV server.
-const dav = { puts: 0, refused: 0, tag: 1 };
+// (`slow`: how long a file that is written there is on its way; `coming`: how many have set out)
+const dav = { puts: 0, refused: 0, tag: 1, slow: 0, coming: 0 };
 // (what is asked for under /leak is written down: program shut in a closed room must never get this far)
 const leaks = [];
 const server = createServer((req, rsp) => {
@@ -46,11 +47,14 @@ const server = createServer((req, rsp) => {
       req.on('data', (c) => chunks.push(c));
       req.on('end', () => {
         if (req.headers['if-match'] && req.headers['if-match'] !== etag) { dav.refused++; rsp.writeHead(412); rsp.end(); return; }
-        pages.set(path, Buffer.concat(chunks));
-        dav.puts++;
-        dav.tag++;
-        rsp.writeHead(204, { etag: `"v${dav.tag}"` });
-        rsp.end();
+        dav.coming++;
+        setTimeout(() => {
+          pages.set(path, Buffer.concat(chunks));
+          dav.puts++;
+          dav.tag++;
+          rsp.writeHead(204, { etag: `"v${dav.tag}"` });
+          rsp.end();
+        }, dav.slow);
       });
       return;
     }
@@ -644,6 +648,8 @@ try {
   disk = await p.eval(`({ picks: disk.picks, writes: disk.writes, has: ${NOTES}(disk.text).includes("second words"), same: disk.text === kubushka.serialize().html })`);
   check('… and every save after that writes over it, unasked', disk.picks === 1 && disk.writes === 2 && disk.has && disk.same, JSON.stringify(disk));
   // somebody else writes the file meanwhile: what they wrote is taken in, and both are written
+  // (at saving, that is: the notebook is kept from looking at its file by itself - see below for that)
+  await p.eval('kubushka.watch(false)');
   await p.eval(`(() => { const theirs = JSON.parse(${NOTES}(disk.text)); theirs.stamp = 'somebody-else'; theirs.dice[0].f[0].b.push([theirs.next++, 0.5, 0.9, 0.3, 0.02, 'written on another computer']); disk.text = disk.text.replace(/(<script[^>]*id="store"[^>]*>)[\\s\\S]*?(<\\/script>)/, (_, a, b) => a + JSON.stringify(theirs) + b); })()`);
   await write(1120, 620, 'third words');
   await saveNow();
@@ -670,6 +676,7 @@ try {
   await saveNow();
   check('… each time', dav.puts === 2 && pages.get('/dav/kubushka.html').toString('utf8') === (await p.eval('kubushka.serialize().html')), `${dav.puts} PUT`);
   // somebody else saves there meanwhile: the server refuses, their notes are taken in, and both go back
+  await p.eval('kubushka.watch(false)');
   {
     const theirs = JSON.parse(notesIn(pages.get('/dav/kubushka.html')));
     theirs.stamp = 'somebody-else';
@@ -694,6 +701,295 @@ try {
   p = await launch(origin + '/dav/kubushka.html?lang=en');
   check('what was saved there is what opens there', !!(await p.loc('Kept in place')) && p.logs.length === 0, p.logs.join(' | '));
   await p.close();
+
+  // what is saved elsewhere while the notebook lies open - two notebooks on one file, as on two computers
+  // with something between them that keeps their folders alike
+  {
+    pages.set('/dav/live.html', readFileSync(file));
+    const writeIn = async (pg, x, y, words, leave = true) => { await pg.click(x, y); await pg.type(words); if (leave) await pg.key('Escape'); await pg.tick(2); };
+    const saveIn = async (pg) => {
+      await pg.key('s', CTRL);
+      for (let i = 0; i < 80; i++) { await sleep(100); if (!(await pg.eval('kubushka.ex.touched()'))) break; }
+      await pg.tick(2);
+    };
+    const has = (pg, words) => pg.eval(`kubushka.notes().includes(${JSON.stringify(words)})`);
+    const state = (pg) => pg.eval('({ stamp: kubushka.stamp(), unsaved: !!kubushka.ex.changed(), toast: kubushka.probe().toast || "", draft: (() => { try { return JSON.parse(localStorage.getItem("kubushka:" + location.pathname)).base; } catch (e) { return null; } })() })');
+    const a = await launch(origin + '/dav/live.html?lang=en');
+    await writeIn(a, 1120, 560, '# Begun on A');
+    await saveIn(a);
+    const b = await launch(origin + '/dav/live.html?lang=en');
+    // (each looks at the file when the check says so - until the check is about its looking by itself)
+    await a.eval('kubushka.watch(false)');
+    await b.eval('kubushka.watch(false)');
+    let [puts, refused] = [dav.puts, dav.refused];
+
+    // B is writing a note when A saves: nothing changes under B's hands; when the note is left, what A
+    // saved comes in beside it, and what B wrote stays unsaved - with a draft that belongs to the file as it is now
+    await writeIn(b, 1120, 470, 'B is writing', false);
+    await writeIn(a, 1120, 620, 'while B writes');
+    await saveIn(a);
+    const held = [await b.eval('kubushka.lookAgain()'), await has(b, 'while B writes'), await b.eval('!!kubushka.ex.busy()')];
+    await b.eval('kubushka.watch(true)');
+    await b.key('Escape');
+    let came = false;
+    for (let i = 0; i < 50 && !came; i++) { await sleep(100); await b.tick(); came = await has(b, 'while B writes'); }
+    await b.eval('kubushka.watch(false)');
+    await sleep(1400);
+    let [sa, sb] = [await state(a), await state(b)];
+    check('what is saved elsewhere while a note is being written waits until the note is left, and is then taken in by itself; what was written here stays, unsaved, and its draft is one of the file as it now is',
+      held[0] === false && held[1] === false && held[2] === true && came && (await has(b, 'B is writing')) && sb.unsaved && sb.stamp === sa.stamp && sb.draft === sb.stamp && /saved elsewhere/.test(sb.toast) && /\+1 ~0 −0 ⚠0/.test(sb.toast) && dav.puts === puts + 1 && b.logs.length === 0,
+      JSON.stringify([held, came, sa, sb, dav.puts - puts]) + b.logs.join(' | '));
+    // … and B's saving then goes through at once: there is nothing left to take in
+    await saveIn(b);
+    const both = notesIn(pages.get('/dav/live.html'));
+    check('… and saving then writes both, without being refused', dav.refused === refused && dav.puts === puts + 2 && both.includes('B is writing') && both.includes('while B writes') && both.includes('Begun on A') && !(await state(b)).unsaved, `${dav.puts - puts} PUT, ${dav.refused - refused} refused`);
+
+    // A has nothing unsaved: it becomes what the file is, and nothing is to be saved
+    puts = dav.puts;
+    const took = await a.eval('kubushka.lookAgain()');
+    [sa, sb] = [await state(a), await state(b)];
+    check('a notebook with nothing unsaved becomes what was saved elsewhere, and is still saved', took === true && (await has(a, 'B is writing')) && !sa.unsaved && sa.stamp === sb.stamp && sa.draft === null && /saved elsewhere/.test(sa.toast) && dav.puts === puts && (await a.eval('kubushka.lookAgain()')) === false && a.logs.length === 0,
+      JSON.stringify([took, sa, sb]) + a.logs.join(' | '));
+    // … what was deleted elsewhere goes here too, and what was changed is changed - not kept twice
+    const whole = String(pages.get('/dav/live.html'));
+    {
+      const theirs = JSON.parse(notesIn(whole));
+      theirs.stamp = 'elsewhere-1';
+      for (const d of theirs.dice) for (const f of d.f || []) {
+        if (!f || typeof f !== 'object') continue;
+        f.b = (f.b || []).filter((n) => n[5] !== 'while B writes');
+        for (const n of f.b) if (n[5] === 'B is writing') n[5] = 'B has written';
+      }
+      // (the file keeps the state it comes from, as every saved notebook does)
+      // (written in pieces: this test travels in the notebook, where other checks count such things)
+      const kept = '<scr' + 'ipt type="application/octet-stream" data-' + `version="${sa.stamp}" data-z="0">${Buffer.from(notesIn(whole)).toString('base64')}</scr` + 'ipt>\n';
+      pages.set('/dav/live.html', Buffer.from(whole.replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, x, y) => kept + x + JSON.stringify(theirs) + y)));
+      dav.tag += 5;
+    }
+    await a.eval('kubushka.lookAgain()');
+    sa = await state(a);
+    check('… with what was deleted there gone and what was changed there changed', !(await has(a, 'while B writes')) && (await has(a, 'B has written')) && !(await has(a, 'B is writing')) && !(await has(a, '#conflict')) && !sa.unsaved && sa.stamp === 'elsewhere-1' && /\+0 ~1 −1 ⚠0/.test(sa.toast), JSON.stringify(sa));
+    // B has written something more meanwhile, and has not saved it
+    await writeIn(b, 1120, 680, 'B went on meanwhile');
+    await b.eval('kubushka.lookAgain()');
+    sb = await state(b);
+    check('… and beside something unsaved it is all taken in the same way, and stays to be saved', (await has(b, 'B has written')) && (await has(b, 'B went on meanwhile')) && !(await has(b, 'while B writes')) && sb.unsaved && sb.stamp === 'elsewhere-1' && sb.draft === 'elsewhere-1', JSON.stringify(sb));
+
+    // a file that is half there - it is being written, or carried over - is waited for; one that is whole again is looked at
+    const now = String(pages.get('/dav/live.html'));
+    pages.set('/dav/live.html', Buffer.from(now.slice(0, Math.floor(now.length * 0.6))));
+    dav.tag += 5;
+    const half = [await a.eval('kubushka.lookAgain()'), await state(a)];
+    pages.set('/dav/live.html', Buffer.from(now));
+    dav.tag += 5;
+    const back = [await a.eval('kubushka.lookAgain()'), await state(a)];
+    check('half a file is not taken for a notebook: it is looked at again when it is whole', half[0] === false && half[1].stamp === 'elsewhere-1' && !half[1].unsaved && back[0] === false && !back[1].unsaved && (await has(a, 'B has written')) && a.logs.length === 0, JSON.stringify([half, back]) + a.logs.join(' | '));
+
+    // what was written and never saved, on a file that was saved elsewhere before the notebook is opened again:
+    // the draft is not dropped - the file as it is now is opened, and the draft taken in
+    await b.eval('dispatchEvent(new Event("pagehide"))');
+    await writeIn(a, 1120, 620, 'A went on');
+    await saveIn(a);
+    await b.send('Page.reload');
+    for (let i = 0; i < 100; i++) { await sleep(100); if (await b.eval('typeof kubushka === "object" && !!kubushka.ex && kubushka.notes().includes("A went on")').catch(() => false)) break; }
+    await sleep(300);
+    await b.tick(2);
+    sb = await state(b);
+    check('a draft written on a state the file has left behind is taken in when the notebook is opened again, not dropped', (await has(b, 'A went on')) && (await has(b, 'B went on meanwhile')) && sb.unsaved && sb.stamp === (await state(a)).stamp && b.logs.length === 0, JSON.stringify(sb) + b.logs.join(' | '));
+    // … and if the file turns out to hold all of the draft already - a saving that got there after all,
+    // though the notebook never heard of it - nothing is unsaved, and the draft is let go
+    await sleep(1600);
+    await b.eval('dispatchEvent(new Event("pagehide"))');
+    {
+      const whole3 = String(pages.get('/dav/live.html')), theirs = JSON.parse(await b.eval('kubushka.notes()'));
+      theirs.stamp = 'got-there-1';
+      const kept = '<scr' + 'ipt type="application/octet-stream" data-' + `version="${sb.stamp}" data-z="0">${Buffer.from(notesIn(whole3)).toString('base64')}</scr` + 'ipt>\n';
+      pages.set('/dav/live.html', Buffer.from(whole3.replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, x, y) => kept + x + JSON.stringify(theirs) + y)));
+      dav.tag += 5;
+    }
+    const drafted = (await state(b)).draft;
+    await b.send('Page.reload');
+    for (let i = 0; i < 100; i++) { await sleep(100); if (await b.eval('typeof kubushka === "object" && !!kubushka.ex && kubushka.stamp() === "got-there-1"').catch(() => false)) break; }
+    await sleep(300);
+    await b.tick(2);
+    sb = await state(b);
+    check('… and a draft the file already holds all of leaves nothing unsaved', drafted !== null && drafted !== 'got-there-1' && (await has(b, 'B went on meanwhile')) && !sb.unsaved && sb.draft === null && sb.stamp === 'got-there-1' && b.logs.length === 0, JSON.stringify([drafted, sb]) + b.logs.join(' | '));
+    // … nor is a draft taken in twice: one that outlived the saving that took it in (a browser lays down what
+    // a page keeps some seconds late, and may be stopped before it has) brings nothing to what was saved then -
+    // whatever was written on from there elsewhere - and is let go
+    await b.eval('kubushka.watch(false); kubushka.takeShared([{ text: "words of a draft" }])');
+    await b.tick(2);
+    await sleep(1600);
+    await b.eval('dispatchEvent(new Event("pagehide"))');
+    const outlived = await b.eval('localStorage.getItem("kubushka:" + location.pathname)');
+    await saveIn(b);
+    const savedAs = (await state(b)).stamp;
+    await b.eval(`localStorage.setItem("kubushka:" + location.pathname, ${JSON.stringify(outlived)})`);
+    {
+      const whole4 = String(pages.get('/dav/live.html')), theirs = JSON.parse(notesIn(whole4));
+      theirs.stamp = 'later-1';
+      for (const d of theirs.dice) for (const f of d.f || []) if (f && typeof f === 'object') for (const n of f.b || []) if (n[5] === 'words of a draft') n[5] = 'words of a draft, and more';
+      const kept = '<scr' + 'ipt type="application/octet-stream" data-' + `version="${savedAs}" data-z="0">${Buffer.from(notesIn(whole4)).toString('base64')}</scr` + 'ipt>\n';
+      pages.set('/dav/live.html', Buffer.from(whole4.replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, x, y) => kept + x + JSON.stringify(theirs) + y)));
+      dav.tag += 5;
+    }
+    await b.send('Page.reload');
+    for (let i = 0; i < 100; i++) { await sleep(100); if (await b.eval('typeof kubushka === "object" && !!kubushka.ex && kubushka.stamp() === "later-1"').catch(() => false)) break; }
+    await sleep(300);
+    await b.tick(2);
+    sb = await state(b);
+    check('… and a draft that outlived the saving that took it in is not taken in again', !!outlived && /words of a draft/.test(outlived) && (await has(b, 'words of a draft, and more')) && !(await has(b, 'words of a draft"')) && !(await has(b, '#conflict')) && !sb.unsaved && sb.draft === null && sb.stamp === 'later-1' && b.logs.length === 0, JSON.stringify(sb) + b.logs.join(' | '));
+    await b.close();
+    // (A goes on from the file as it is now)
+    await a.eval('kubushka.lookAgain()');
+
+    // a file that carries another program now, with nothing unsaved here: it is opened anew, as the file it is
+    {
+      const whole2 = String(pages.get('/dav/live.html'));
+      const theirs = JSON.parse(notesIn(whole2));
+      theirs.stamp = 'elsewhere-2';
+      theirs.dice[0].f[0].b.push([theirs.next++, 0.05, 0.93, 0.3, 0.02, 'under a later program']);
+      pages.set('/dav/live.html', Buffer.from(whole2.replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, x, y) => x + JSON.stringify(theirs) + y).replace(/(<script[^>]*id="wasm"[^>]*>)([\s\S]*?)(<\/script>)/, (_, x, w, y) => x + w + '\n' + y)));
+      dav.tag += 5;
+    }
+    await a.eval('window.sameWindow = 1; kubushka.watch(true)');
+    let anew = false;
+    for (let i = 0; i < 80 && !anew; i++) { await sleep(100); anew = await a.eval('typeof kubushka === "object" && !!kubushka.ex && !window.sameWindow && kubushka.stamp() === "elsewhere-2"').catch(() => false); }
+    await sleep(300);
+    check('… and a file that carries another program now is opened anew, by itself', anew && (await has(a, 'under a later program')) && !(await state(a)).unsaved && a.logs.length === 0, a.logs.join(' | '));
+    await a.close();
+
+    // the same where the browser has handed the page its file: once it may write there, it looks there too
+    const c = await launch(origin + '/kubushka.html?lang=en');
+    await c.eval(`(() => {
+      window.disk = { text: '', next: '', picks: 0, writes: 0, at: 1 };
+      window.showSaveFilePicker = async () => {
+        disk.picks++;
+        return {
+          name: decodeURIComponent(location.pathname.split('/').pop()),
+          queryPermission: async () => 'granted', requestPermission: async () => 'granted',
+          getFile: async () => ({ lastModified: disk.at, size: disk.text.length, text: async () => disk.text }),
+          createWritable: async () => ({ write: async (t) => { disk.next = t; }, close: async () => { disk.text = disk.next; disk.writes++; disk.at++; } }),
+        };
+      };
+    })()`);
+    await c.eval('kubushka.watch(false)');
+    await writeIn(c, 1120, 560, '# Kept on disk');
+    await saveIn(c);
+    const quiet = await c.eval('kubushka.lookAgain()');
+    await c.eval(`(() => { const theirs = JSON.parse(${NOTES}(disk.text)); theirs.stamp = 'on-disk-1'; theirs.dice[0].f[0].b.push([theirs.next++, 0.5, 0.9, 0.3, 0.02, 'written into the file by another']); disk.text = disk.text.replace(/(<script[^>]*id="store"[^>]*>)[\\s\\S]*?(<\\/script>)/, (_, x, y) => x + JSON.stringify(theirs) + y); disk.at++; })()`);
+    const found = await c.eval('kubushka.lookAgain()');
+    const sc = await state(c);
+    await writeIn(c, 1120, 470, 'and on from there');
+    await saveIn(c);
+    const disk2 = await c.eval(`({ picks: disk.picks, writes: disk.writes, all: ['Kept on disk', 'written into the file by another', 'and on from there'].every((w) => ${NOTES}(disk.text).includes(w)) })`);
+    // … and where the notebook is told to save itself, it is written there unasked as well
+    await c.eval('window.__kubushkaAuto = 500');
+    await writeIn(c, 1120, 620, 'kept there by itself');
+    let handed = false;
+    for (let i = 0; i < 60 && !handed; i++) { await sleep(100); handed = await c.eval(`disk.writes === 3 && ${NOTES}(disk.text).includes('kept there by itself')`); }
+    await sleep(200);
+    const disk3 = [await c.eval('disk.picks'), (await state(c)).unsaved];
+    check('… and a notebook that saves itself writes into the file it was handed, with nobody asked', handed && disk3[0] === 1 && disk3[1] === false && c.logs.length === 0, JSON.stringify(disk3) + c.logs.join(' | '));
+    check('a file the browser has handed the page is looked at as well: what another writes into it is taken in, and the next save goes over it unasked', quiet === false && found === true && (await has(c, 'written into the file by another')) && !sc.unsaved && sc.stamp === 'on-disk-1' && disk2.picks === 1 && disk2.writes === 2 && disk2.all && c.logs.length === 0, JSON.stringify([quiet, found, sc, disk2]) + c.logs.join(' | '));
+    await c.close();
+
+    // A notebook that saves itself - whoever holds it says so, and after how long a quiet (here: a server
+    // that takes it back stands for the launcher and the app)
+    pages.set('/dav/auto.html', readFileSync(file));
+    const d = await launch(origin + '/dav/auto.html?lang=en');
+    const inFile = (words) => notesIn(pages.get('/dav/auto.html')).includes(words);
+    const until = async (f, n = 80) => { for (let i = 0; i < n; i++) { if (await f()) return true; await sleep(100); } return false; };
+    const noQuestions = '(() => { window.asked = 0; window.showSaveFilePicker = async () => { asked++; throw new DOMException("no", "AbortError"); }; HTMLAnchorElement.prototype.click = function () { if (this.download) asked++; }; })()';
+    await d.eval(noQuestions);
+    [puts, refused] = [dav.puts, dav.refused];
+    // (not told to: it waits to be saved, as ever)
+    await writeIn(d, 1120, 560, '# By itself');
+    await sleep(2500);
+    const asEver = [dav.puts - puts, (await state(d)).unsaved];
+    await d.eval('window.__kubushkaAuto = 700');
+    const caughtUp = await until(() => dav.puts === puts + 1);
+    await writeIn(d, 1120, 470, 'a note that is not left', false);
+    const whileWriting = await until(() => inFile('a note that is not left'));
+    await sleep(300);
+    let sd = await state(d);
+    const writing = await d.eval('kubushka.ex.busy()');
+    check('a notebook that is told to save itself is saved a moment after the writing stops - the note need not be left - with nothing asked and nothing said',
+      asEver[0] === 0 && asEver[1] === true && caughtUp && whileWriting && inFile('# By itself') && !sd.unsaved && writing === 1 && !/saved/.test(sd.toast) && sd.draft === null && dav.refused === refused && (await d.eval('asked')) === 0 && d.logs.length === 0,
+      JSON.stringify([asEver, caughtUp, whileWriting, sd, writing, dav.puts - puts]) + d.logs.join(' | '));
+
+    // what is written while the file is on its way is not in the file: it stays to be saved, and is the next time
+    dav.slow = 1800;
+    let coming = dav.coming;
+    await d.type(', and goes on');
+    const setOut = await until(() => dav.coming === coming + 1);
+    puts = dav.puts;
+    await d.type(' while it is on its way');
+    const arrived = await until(() => dav.puts === puts + 1);
+    dav.slow = 0;
+    await d.tick(2);
+    const between = [inFile('and goes on'), inFile('while it is on its way'), (await state(d)).unsaved];
+    const caught = await until(() => inFile('while it is on its way'));
+    await sleep(300);
+    sd = await state(d);
+    check('… and what is written while the file is on its way is not taken for saved: it is saved the next time', setOut && arrived && between[0] === true && between[1] === false && between[2] === true && caught && !sd.unsaved && d.logs.length === 0, JSON.stringify([setOut, arrived, between, caught, sd]) + d.logs.join(' | '));
+
+    // never over what somebody else saved there meanwhile: that is taken in first, and then both are saved
+    await d.key('Escape');
+    await d.tick(2);
+    await until(async () => !(await state(d)).unsaved);
+    await d.eval('kubushka.watch(false)');
+    {
+      const whole5 = String(pages.get('/dav/auto.html')), theirs = JSON.parse(notesIn(whole5));
+      theirs.stamp = 'elsewhere-9';
+      theirs.dice[0].f[0].b.push([theirs.next++, 0.05, 0.93, 0.3, 0.02, 'saved on another computer']);
+      pages.set('/dav/auto.html', Buffer.from(whole5.replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, x, y) => x + JSON.stringify(theirs) + y)));
+      dav.tag += 5;
+    }
+    [puts, refused] = [dav.puts, dav.refused];
+    await writeIn(d, 1120, 620, 'written here meanwhile');
+    const bothThere = await until(() => inFile('written here meanwhile'), 120);
+    await sleep(300);
+    sd = await state(d);
+    const kept = await d.eval('kubushka.versions().length');
+    check('… and never over what was saved elsewhere meanwhile: that is taken in first, and then all of it is saved', bothThere && inFile('saved on another computer') && (await has(d, 'saved on another computer')) && dav.refused === refused && dav.puts === puts + 1 && !sd.unsaved && d.logs.length === 0, JSON.stringify([bothThere, sd, dav.puts - puts, dav.refused - refused]) + d.logs.join(' | '));
+    // (saved every few moments, it does not keep a version of every moment: the first, and the latest ones)
+    check('… and of the many states it is saved in, few are kept as earlier versions', kept >= 2 && kept <= 4, `${kept} kept`);
+
+    // A draft carries the state it was written on: when the file has been saved elsewhere many times before
+    // the notebook is opened here again, and keeps that state no longer, the draft is still taken in note by note
+    await d.eval('window.__kubushkaAuto = 0');
+    await writeIn(d, 1120, 680, 'only in a draft');
+    await sleep(1800);
+    await d.eval('dispatchEvent(new Event("pagehide"))');
+    await sleep(300);
+    const carried = await d.eval('(() => { const x = JSON.parse(localStorage.getItem("kubushka:" + location.pathname)); return [typeof x.from, x.base === kubushka.stamp()]; })()');
+    {
+      const whole6 = String(pages.get('/dav/auto.html')), theirs = JSON.parse(notesIn(whole6));
+      theirs.stamp = 'far-on-1';
+      theirs.dice[0].f[0].b.push([theirs.next++, 0.5, 0.93, 0.3, 0.02, 'far on elsewhere']);
+      const none = whole6.replace(new RegExp('<scr' + 'ipt[^>]* data-' + 'version="[^"]*"[^>]*>[\\s\\S]*?</scr' + 'ipt>\\n?', 'g'), '');
+      pages.set('/dav/auto.html', Buffer.from(none.replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, x, y) => x + JSON.stringify(theirs) + y)));
+      dav.tag += 5;
+    }
+    await d.send('Page.reload');
+    for (let i = 0; i < 100; i++) { await sleep(100); if (await d.eval('typeof kubushka === "object" && !!kubushka.ex && kubushka.stamp() === "far-on-1"').catch(() => false)) break; }
+    await sleep(300);
+    await d.tick(2);
+    sd = await state(d);
+    const none2 = await d.eval('kubushka.versions().length');
+    check('a draft carries the state it was written on: it is taken in note by note even when the file has gone on and keeps that state no longer', carried[0] === 'string' && carried[1] === true && none2 === 0 && (await has(d, 'only in a draft')) && (await has(d, 'far on elsewhere')) && (await has(d, 'written here meanwhile')) && !(await has(d, '#conflict')) && sd.unsaved && sd.stamp === 'far-on-1' && d.logs.length === 0, JSON.stringify([carried, none2, sd]) + d.logs.join(' | '));
+    await d.close();
+
+    // where a notebook could only be handed out - a page that cannot be written back - nothing is saved by itself
+    const e = await launch(origin + '/kubushka.html?lang=en');
+    await e.eval(noQuestions);
+    await e.eval('window.__kubushkaAuto = 500');
+    await writeIn(e, 1120, 560, 'nowhere to go by itself');
+    await sleep(2500);
+    check('… and where a notebook could only be handed out as a file, nothing is saved by itself', (await e.eval('asked')) === 0 && (await state(e)).unsaved && e.logs.length === 0, e.logs.join(' | '));
+    await e.close();
+  }
 
   // every language; the ones that read from the right are mirrored
   for (const [lang, rtl] of [['de', false], ['fr', false], ['es', false], ['pt', false], ['it', false], ['ru', false], ['ar', true], ['fa', true], ['he', true], ['hi', false], ['zh', false], ['ja', false], ['ko', false]]) {

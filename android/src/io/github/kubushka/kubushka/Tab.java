@@ -85,6 +85,17 @@ final class Tab {
   private long held;
   /// A file the notebook carries, opened in a window of its own.
   WebView window;
+  /// What tells when the notebook's file is written by somebody else (see `Shelf.watch`), and the
+  /// notebook being told: it looks at its file and takes in what it finds there. (It also looks by
+  /// itself now and then - see web/boot.js: not every keeper of files tells.)
+  private AutoCloseable watch;
+  private static final android.os.Handler UI = new android.os.Handler(android.os.Looper.getMainLooper());
+  private final Runnable look = () -> { if (!loading) ask("(() => { const n = window.kubushka || window.alea; if (n && n.lookAgain) n.lookAgain(); })()", null); };
+  private void changed() {
+    // (one writing is told of more than once, and the app's own saving too: the notebook is asked once)
+    UI.removeCallbacks(look);
+    UI.postDelayed(look, 80);
+  }
 
   private static final class Out {
     String name, mime;
@@ -113,6 +124,7 @@ final class Tab {
     // (the reader's name, if the app was told one and the notebook has not been told another: a notebook keeps
     // it in the storage of its address. It is written there by a page of nothing else, before the notebook begins)
     view.loadUrl(main.me().isEmpty() ? start : book.origin() + "/.kubushka/begin");
+    try { watch = book.shelf.watch(this::changed); } catch (Exception e) { watch = null; }
   }
 
   static void settle(WebSettings s) {
@@ -138,6 +150,9 @@ final class Tab {
   }
 
   void close() {
+    UI.removeCallbacks(look);
+    if (watch != null) try { watch.close(); } catch (Exception e) { /* it tells no more */ }
+    watch = null;
     if (window != null) main.shut(this);
     try {
       view.stopLoading();
@@ -388,7 +403,12 @@ final class Tab {
   private void join() {
     String js = main.bookScript();
     if (js == null) return;
-    ask(js.replace("'KEY'", "'" + secret + "'").replace("'ORIGIN'", "'" + book.origin() + "'"), null);
+    ask(js.replace("'KEY'", "'" + secret + "'").replace("'ORIGIN'", "'" + book.origin() + "'").replace("'PACE'", book.shelf.near() ? "3000" : "10000").replace("'AUTO'", String.valueOf(main.autoWait(book))), null);
+  }
+
+  /// The notebook is told whether it is to save itself (it reads that where it lies, whenever it gets there).
+  void auto() {
+    if (!loading) ask("window.__kubushkaAuto = " + main.autoWait(book) + ", 0", null);
   }
 
   // ---------------------------------------------------------------- what the browser asks the app

@@ -60,6 +60,7 @@ pub static LANG: Lang = Lang {
         saved: "guardado — el archivo ahora se contiene a sí mismo, y esto",
         not_saved: "no se guardó",
         changed_elsewhere: "el archivo ha cambiado desde que se abrió — elige dónde guardar esto",
+        saved_elsewhere: "guardado en otro lugar — {}",
         draft: "retomado donde lo dejaste — aún sin guardar en el archivo",
         attached: "{} viaja ahora dentro del cuaderno",
         too_big: "{} es demasiado grande para viajar dentro del cuaderno",
@@ -281,7 +282,7 @@ Traza una línea de una nota a otra y mantén la pluma quieta al final: se convi
         readers: "## Una copia para lectores
 **⋯ → copia para lectores** escribe el dado a la vista como un cuaderno que se puede leer, girar, consultar y presentar, pero no cambiar. Es una cortesía, no una cerradura: quien abra el archivo en un editor aún puede cambiarlo.",
         together: "## Dos ordenadores
-Un cuaderno guardado en una carpeta compartida o en un servidor puede haberse guardado en otro lugar desde que se abrió aquí. **guardar** lo nota: incorpora lo que el otro guardó, nota por nota, y escribe las dos cosas juntas. Y lo que aún no se ha guardado no se pierde con la ventana: el navegador conserva un borrador, con los archivos añadidos desde entonces.",
+Un cuaderno guardado en una carpeta compartida o en un servidor puede guardarse en otro lugar mientras está abierto aquí. De vez en cuando mira su archivo e incorpora lo que el otro guardó, nota por nota — en cuanto se deja la nota que se está escribiendo. Si aquí no había nada sin guardar, el cuaderno es entonces lo que es el archivo; si no, **guardar** escribe las dos cosas juntas. El programa propio de Kubushka, en el ordenador o en el teléfono, puede guardar por sí solo un momento después de que se deja de escribir, si se le indica: entonces cada uno de los dos dispositivos sigue de cerca al otro. Y lo que aún no se ha guardado no se pierde con la ventana: el navegador conserva un borrador, con los archivos añadidos desde entonces.",
         day_form: "Un día se escribe con el año delante — `@2030-01-05` — igual en todos los idiomas; al salir de la nota se muestra como lo escribe este idioma, y también puede teclearse así.",
         mod_intro: "## Módulos y plugins
 Un cuaderno puede llevar su propio programa: JavaScript, escrito en un bloque de código llamado `module` o `plugin`. Un módulo hace cosas que una nota puede llamar: macros, widgets, filtros, órdenes, sumas. Un plugin además puede actuar: botones bajo **⋯**, momentos de los que se le avisa, caminos para salir del cuaderno y para entrar en él.",

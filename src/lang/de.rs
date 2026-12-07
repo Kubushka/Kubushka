@@ -60,6 +60,7 @@ pub static LANG: Lang = Lang {
         saved: "gespeichert — die Datei enthält jetzt sich selbst, und dies",
         not_saved: "nicht gespeichert",
         changed_elsewhere: "die Datei wurde seit dem Öffnen geändert — wähle, wohin dies gespeichert wird",
+        saved_elsewhere: "anderswo gespeichert — {}",
         draft: "dort weitergemacht, wo du aufgehört hast — noch nicht in der Datei gespeichert",
         attached: "{} reist jetzt im Notizbuch mit",
         too_big: "{} ist zu groß, um im Notizbuch mitzureisen",
@@ -281,7 +282,7 @@ Zieh eine Linie von einer Notiz zu einer anderen und halte den Stift an ihrem En
         readers: "## Eine Kopie zum Lesen
 **⋯ → Kopie zum Lesen** schreibt den Würfel im Blick als Notizbuch, das sich lesen, drehen, durchsuchen und vortragen lässt, aber nicht ändern. Das ist eine Höflichkeit, kein Schloss: Wer die Datei in einem Editor öffnet, kann sie trotzdem ändern.",
         together: "## Zwei Rechner
-Ein Notizbuch in einem geteilten Ordner oder auf einem Server kann anderswo gespeichert worden sein, seit es hier geöffnet wurde. **speichern** bemerkt das: Es nimmt auf, was der andere gespeichert hat, Notiz für Notiz, und schreibt beides zusammen. Und was noch nicht gespeichert ist, geht mit dem Fenster nicht verloren: Der Browser hebt einen Entwurf auf, samt den Dateien, die seither hineingelegt wurden.",
+Ein Notizbuch in einem geteilten Ordner oder auf einem Server kann anderswo gespeichert werden, während es hier offen liegt. Es sieht von Zeit zu Zeit nach seiner Datei und nimmt auf, was der andere gespeichert hat, Notiz für Notiz — sobald die Notiz verlassen ist, an der gerade geschrieben wird. War hier nichts ungespeichert, ist das Notizbuch dann, was die Datei ist; sonst schreibt **speichern** beides zusammen. Kubushkas eigenes Programm, auf dem Rechner wie auf dem Telefon, kann von selbst speichern, kurz nachdem das Schreiben aufhört, wenn man es so einstellt: Dann folgt von zwei Geräten jedes dem anderen dicht. Und was noch nicht gespeichert ist, geht mit dem Fenster nicht verloren: Der Browser hebt einen Entwurf auf, samt den Dateien, die seither hineingelegt wurden.",
         day_form: "Ein Tag wird mit dem Jahr voran geschrieben — `@2030-01-05` —, in jeder Sprache gleich; ist die Notiz verlassen, wird er so gezeigt, wie diese Sprache ihn schreibt, und so darf er auch getippt werden.",
         mod_intro: "## Module und Plugins
 Ein Notizbuch kann eigenes Programm mitführen: JavaScript, geschrieben in einem Codeblock namens `module` oder `plugin`. Ein Modul macht Dinge, die eine Notiz rufen kann — Makros, Widgets, Filter, Sortierungen, Summen. Ein Plugin kann außerdem handeln: Knöpfe unter **⋯**, Augenblicke, von denen es erfährt, Wege aus dem Notizbuch hinaus und hinein.",

@@ -599,6 +599,10 @@ try {
     killed && back && tabs.length === 1 && tabs[0][0] === 'Journal' && tabs[0][1] && draftKept, JSON.stringify([killed, back, tabs, draftKept]));
   await diary.ev('kubushka.save(), 0');
   await until(async () => !(await touched(diary)));
+  // (saved, the draft is let go - and that, too, the browser in the app lays down some seconds late. What follows
+  // puts other words into the file than were ever saved from here: beside those a draft that was never let go
+  // would rightly be kept, as something the file does not hold)
+  await sleep(6500);
 
   // ---------------------------------------------------------------- a saving that was cut short
   const mark = /^"([0-9a-z]+)-([0-9a-z]+)"$/.exec(await diary.ev('fetch(location.href.split("?")[0], { method: "HEAD", cache: "no-store" }).then((r) => r.headers.get("etag"))'));
@@ -739,6 +743,73 @@ try {
     !!swAsked && !!swLaid && swLaid.length === 1 && swLaidSaved && swAnswered && !!swAsked2 && swOnStart2 && !!swPictured && swPictured.length === 1 && swPicSaved && swDropped && swUntouched,
     JSON.stringify([swAsked, swLaid, swLaidSaved, swAnswered, swAsked2, swOnStart2, swPictured, swPicSaved, swDropped, swUntouched]));
 
+  // ---------------------------------------------------------------- what somebody else writes into the folder meanwhile
+  // (an app that keeps the folder the same on other devices, say. Here: the notebook as it lies open, with one
+  // note more, written over its file from outside the app)
+  const outsideWrite = async (pg, path, stamp, words) => {
+    const st = JSON.parse(await texts(pg));
+    st.stamp = stamp;
+    st.dice.flatMap((d) => d.f || []).find((f) => f && typeof f === 'object' && Array.isArray(f.b)).b.push([st.next++, 0.5, 0.9, 0.3, 0.02, words]);
+    push(pull(path).toString('utf8').replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(st) + b), path);
+  };
+  await shell.press('.book[data-file="Journal.html"] .cover');
+  await sleep(1200);
+  // (the notebook is kept from looking by itself, as it also does now and then: it is the app's telling that is checked)
+  await swInto.ev('window.sameWindow = 1; kubushka.watch(false)');
+  await outsideWrite(swInto, `${DIR}/Journal.html`, 'outside-1', 'carried here from another device');
+  const lvTold = !!(await until(() => swInto.ev('kubushka.stamp() === "outside-1"'), 6000));
+  const lvThen = await swInto.ev('JSON.stringify([kubushka.notes().includes("carried here from another device"), !!kubushka.ex.changed(), window.sameWindow, kubushka.probe().toast || ""])').then(JSON.parse);
+  await swInto.ev('kubushka.watch(true)');
+  // … and beside something that is written here and not saved: both are there, and saving writes both
+  await writeIn(swInto, ' - written here meanwhile');
+  await outsideWrite(swInto, `${DIR}/Journal.html`, 'outside-2', 'and once more');
+  const lvBoth = !!(await until(() => swInto.ev('kubushka.stamp() === "outside-2"'), 10000)) && (await swInto.ev('kubushka.notes().includes("and once more") && kubushka.notes().includes(" - written here meanwhile")')) && (await unsaved(swInto));
+  await pressSave(swInto);
+  await until(async () => !(await touched(swInto)), 15000);
+  const lvFile = onDevice('Journal.html'), lvSaved = lvFile.includes('carried here from another device') && lvFile.includes('and once more') && lvFile.includes(' - written here meanwhile');
+  await home();
+  check('what somebody else writes into the file of a notebook that lies open is taken in at once - the app is told by the folder, and tells the notebook -, which stays saved; beside something unsaved it is taken in as well, and saving writes both',
+    lvTold && lvThen[0] && !lvThen[1] && lvThen[2] === 1 && /\+1 ~0 −0 ⚠0/.test(lvThen[3]) && lvBoth && lvSaved, JSON.stringify([lvTold, lvThen, lvBoth, lvSaved]));
+
+  // ---------------------------------------------------------------- saving by itself
+  // (set in the app: a notebook is then saved a moment after the writing stops, and when the app is left)
+  {
+    const setting = async (on) => {
+      if (await shell.ev('document.querySelector("#panel").hidden')) await shell.press('#more');
+      await until(() => shell.ev('!document.querySelector("#panel").hidden'));
+      const was = await shell.ev('JSON.stringify([...document.querySelectorAll("#panel [data-auto]")].map((c) => [c.textContent, c.getAttribute("aria-pressed")]))').then(JSON.parse);
+      await shell.ev(`document.querySelector('#panel [data-auto="${on}"]').scrollIntoView({ block: 'center' })`);
+      await sleep(300);
+      await shell.press(`#panel [data-auto="${on}"]`);
+      await until(() => shell.ev(`document.querySelector('#panel [data-auto="${on}"]').getAttribute('aria-pressed') === 'true'`), 6000);
+      if (on) screen('saving-by-itself.png');
+      await shell.press('#more');
+      await until(() => shell.ev('document.querySelector("#panel").hidden'));
+      return was;
+    };
+    const inFile = async (words, ms = 20000) => { for (let i = 0; i < ms / 800; i++) { if (onDevice('Journal.html').includes(words)) return true; await sleep(800); } return false; };
+    const auOffered = await setting(true);
+    const auTold = !!(await until(() => swInto.ev('window.__kubushkaAuto === 2000'), 6000));
+    await shell.press('.book[data-file="Journal.html"] .cover');
+    await sleep(1200);
+    await writeIn(swInto, ' - qvx kept without a word');
+    const auSaved = await inFile('qvx kept without a word');
+    const auClean = !!(await until(async () => !(await touched(swInto)), 8000));
+    // (written, and the app left at once - for the home screen of the phone: it is saved all the same)
+    await writeIn(swInto, ' - qvx and on leaving');
+    sh('input keyevent KEYCODE_HOME');
+    const auLeft = await inFile('qvx and on leaving');
+    sh(`am start -W -n ${PKG}/.Main`);
+    await sleep(1500);
+    const auBack = !!(await until(async () => !(await touched(swInto)), 8000));
+    await home();
+    await setting(false);
+    const auOff = !!(await until(() => swInto.ev('window.__kubushkaAuto === 0'), 6000));
+    check('set to, the app has a notebook save itself a moment after the writing stops, and when the app is left - it is off until then, and can be turned off again',
+      auOffered.length === 2 && auOffered[0][1] === 'true' && auOffered[1][1] === 'false' && auTold && auSaved && auClean && auLeft && auBack && auOff,
+      JSON.stringify([auOffered, auTold, auSaved, auClean, auLeft, auBack, auOff]));
+  }
+
   // ---------------------------------------------------------------- notebooks that lie elsewhere, kept where they lie
   // (as a drive would have them that is kept the same on other devices: single files, reached with the chooser of
   // the phone. Here they lie deeper in the folder, which is elsewhere all the same: the app is given each by itself)
@@ -779,6 +850,9 @@ try {
   await pressSave(far);
   await until(async () => !(await touched(far)), 15000);
   const farLater = onDevice('deeper/Away.html').includes(' - and again - after a night');
+  // (and what somebody else writes there meanwhile is taken in, as in the folder)
+  await outsideWrite(far, `${DIR}/deeper/Away.html`, 'outside-far', 'written where it lies');
+  const farTaken = !!(await until(() => far.ev('kubushka.stamp() === "outside-far"'), 12000)) && !(await unsaved(far)) && (await texts(far)).includes('written where it lies');
   await home();
   // it carries an earlier Kubushka: "update" gives it the app's, where it lies
   const farStale = !!(await until(() => shell.ev('!!document.querySelector(".book[data-file^=\\"content:\\"] .chip.update")'), 8000));
@@ -819,9 +893,9 @@ try {
   await shell.ev(`(async () => { for (const b of await launcher.ask('books')) if (b.elsewhere) await launcher.ask('forget', b.file); return 0; })()`);
   await until(async () => !(await awayCards()).length, 8000);
   if (madeAt) sh(`rm -f '${madeAt}/Far away.html'`);
-  check('a notebook that lies elsewhere is opened with the chooser of the phone, where it lies: it is saved there - time and again, and after the app was stopped - and stands on the overview, with whose it is and with "update" if it carries an earlier Kubushka, until it is no longer to be shown; the file stays. A new notebook can be made elsewhere just so',
-    chosenAway && farPlace && farSaved && !!farCard && farCard[1].length > 0 && farKept && farAgain && farLater && farUpdated && offers.length === 2 && forgotten && placed && madePlace && madeWhole && madeSaved && madeCard,
-    JSON.stringify([chosenAway, farPlace, farSaved, farCard, farKept, farAgain, farLater, farUpdated, offers, forgotten, placed, madePlace, madeAt, madeWhole, madeSaved, madeCard]));
+  check('a notebook that lies elsewhere is opened with the chooser of the phone, where it lies: it is saved there - time and again, and after the app was stopped -, takes in what somebody else writes there meanwhile, and stands on the overview, with whose it is and with "update" if it carries an earlier Kubushka, until it is no longer to be shown; the file stays. A new notebook can be made elsewhere just so',
+    chosenAway && farPlace && farSaved && !!farCard && farCard[1].length > 0 && farKept && farAgain && farLater && farTaken && farUpdated && offers.length === 2 && forgotten && placed && madePlace && madeWhole && madeSaved && madeCard,
+    JSON.stringify([chosenAway, farPlace, farSaved, farCard, farKept, farAgain, farLater, farTaken, farUpdated, offers, forgotten, placed, madePlace, madeAt, madeWhole, madeSaved, madeCard]));
 
   // ---------------------------------------------------------------- opened with a notebook that lies elsewhere
   // (one that may only be read: it lies deeper in the folder, where the app can read it without being handed it)

@@ -135,5 +135,11 @@
   const cover = (px) => { keys = Math.max(0, +px || 0); return tell(); };
   if (window.visualViewport) for (const what of ['resize', 'scroll']) window.visualViewport.addEventListener(what, () => { if (keys) setTimeout(tell, 0); });
 
-  Object.defineProperty(window, '__kubushkaHost', { value: Object.freeze({ out, cover, take }) });
+  // (whether the notebook is to save itself, and how long after the last thing written: the app says,
+  // as its reader has it set - and says again when that is changed)
+  window.__kubushkaAuto = +'AUTO' || 0;
+
+  // (`pace`: how often the notebook looks whether its file was written by somebody else - the app
+  // says: often for a file on the phone, less often for one that a keeper far away has to be asked for)
+  Object.defineProperty(window, '__kubushkaHost', { value: Object.freeze({ out, cover, take, pace: +'PACE' || 0 }) });
 })();

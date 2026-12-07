@@ -58,6 +58,14 @@ abstract class Shelf {
   abstract void rename(String from, String to) throws IOException;
   /// Out of the folder, to where it can be taken back from: `.trash`, within it.
   abstract void trash(String name) throws IOException;
+  /// Tells when something in the folder was written, by whoever it was - as far as the keeper of the folder
+  /// tells of it: not every one does, so nobody may rely on being told. (Closed, it tells no more. `changed`
+  /// is called on any thread, and more than once for one writing.)
+  AutoCloseable watch(Runnable changed) { return null; }
+  /// Does the folder lie on the phone itself? (Asking after a file there costs nothing; of a keeper that
+  /// has its files far away, less is asked.)
+  boolean near() { return true; }
+  static boolean near(Uri at) { return "com.android.externalstorage.documents".equals(at.getAuthority()); }
   /// What was being written when the program was stopped is written now. Says which notebooks that were.
   List<String> recover() { return new ArrayList<>(); }
 
@@ -116,6 +124,16 @@ abstract class Shelf {
 
     @Override String key() { return dir.getAbsolutePath(); }
     @Override String label() { return dir.getAbsolutePath(); }
+
+    @Override AutoCloseable watch(final Runnable changed) {
+      dir.mkdirs();
+      // (a file is written over itself, or beside itself and then given its name: either is a change)
+      final android.os.FileObserver o = new android.os.FileObserver(dir, android.os.FileObserver.CLOSE_WRITE | android.os.FileObserver.MOVED_TO | android.os.FileObserver.MOVED_FROM | android.os.FileObserver.CREATE | android.os.FileObserver.DELETE) {
+        @Override public void onEvent(int event, String path) { changed.run(); }
+      };
+      o.startWatching();
+      return o::stopWatching;
+    }
 
     @Override List<Item> list() {
       dir.mkdirs();
@@ -180,6 +198,53 @@ abstract class Shelf {
     }
   }
 
+  /// Listening to a keeper of files. One keeper tells whoever holds a listing of the folder open - the phone's
+  /// own does: it watches a folder for as long as somebody looks at it -, another whoever listens at the
+  /// address. Both are done; whether anything is ever told is the keeper's affair.
+  static final class Listening extends android.database.ContentObserver implements AutoCloseable {
+    private final ContentResolver res;
+    private final Runnable changed;
+    private Cursor held;
+    private boolean shut;
+
+    Listening(ContentResolver res, final Uri at, Runnable changed) {
+      super(new android.os.Handler(android.os.Looper.getMainLooper()));
+      this.res = res;
+      this.changed = changed;
+      try { res.registerContentObserver(at, true, this); } catch (Exception e) { /* then the listing may tell */ }
+      // (asking a keeper far away can take its time)
+      new Thread(() -> {
+        Cursor c = null;
+        try {
+          c = res.query(at, new String[] { Document.COLUMN_DOCUMENT_ID }, null, null, null);
+          if (c != null) { c.getCount(); c.registerContentObserver(this); }
+        } catch (Exception e) {
+          if (c != null) try { c.close(); } catch (Exception x) { /* gone */ }
+          c = null;
+        }
+        synchronized (this) {
+          if (!shut) { held = c; return; }
+        }
+        shut(c);
+      }).start();
+    }
+
+    private void shut(Cursor c) {
+      if (c == null) return;
+      try { c.unregisterContentObserver(this); } catch (Exception e) { /* not listening */ }
+      try { c.close(); } catch (Exception e) { /* gone */ }
+    }
+
+    @Override public void onChange(boolean self) { changed.run(); }
+
+    @Override public void close() {
+      Cursor c;
+      synchronized (this) { shut = true; c = held; held = null; }
+      try { res.unregisterContentObserver(this); } catch (Exception e) { /* not listening */ }
+      shut(c);
+    }
+  }
+
   // ---------------------------------------------------------------- a folder the reader has given, on a phone
 
   static final class Tree extends Shelf {
@@ -198,6 +263,11 @@ abstract class Shelf {
     }
 
     @Override String key() { return tree.toString(); }
+
+    @Override AutoCloseable watch(Runnable changed) {
+      return new Listening(res, DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)), changed);
+    }
+    @Override boolean near() { return near(tree); }
 
     @Override String label() {
       // ("primary:Documents/Kubushka" is the folder Documents/Kubushka of the device itself)
@@ -463,6 +533,8 @@ abstract class Shelf {
 
     @Override String key() { return doc.toString(); }
     @Override String label() { return name; }
+    @Override AutoCloseable watch(Runnable changed) { return new Listening(res, doc, changed); }
+    @Override boolean near() { return near(doc); }
 
     @Override Item stat(String n) throws IOException {
       if (!name.equals(n)) return null;

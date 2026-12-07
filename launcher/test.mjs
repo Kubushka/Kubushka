@@ -8,7 +8,7 @@
 // of the whole window are wanted (SHOTS=dir).
 
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, copyFileSync, existsSync, readFileSync, writeFileSync, readdirSync, rmSync, statSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, existsSync, readFileSync, writeFileSync, readdirSync, renameSync, rmSync, statSync, chmodSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { createServer as httpServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -391,6 +391,49 @@ try {
     tries[0] === 'refused' && tries[1] === 'refused' && /^(refused|opaque 0)$/.test(tries[2]) && tries[3] === 412 && tries[4] === 422 && tries[5] === 404 && /^(refused|opaque 0)$/.test(tries[6]) && /^204 .*PUT/.test(tries[7]) &&
     sha(join(dirs.lib, 'Kitchen.html')) === kept && sha(join(dirs.lib, 'Diary.html')) === mine, JSON.stringify(tries));
 
+  // -- a file that somebody else writes while its notebook lies open - a program that keeps two folders alike,
+  // say - is taken in at once: the launcher watches the folder and tells the notebook. (The notebook is kept
+  // from looking by itself, as it also does now and then: here it is the telling that is checked.)
+  {
+    // (the other computer has the notebook as it lies open here, and writes one note more)
+    const outside = async (pg, name, stamp, words, beside) => {
+      const at = join(dirs.lib, name), json = await pg.ev('kubushka.notes()');
+      const out = readFileSync(at, 'utf8').replace(/(<script[^>]*id="store"[^>]*>)([\s\S]*?)(<\/script>)/, (_, a, old, b) => {
+        const st = JSON.parse(json);
+        st.stamp = stamp;
+        st.dice.flatMap((d) => d.f || []).find((f) => f && typeof f === 'object' && Array.isArray(f.b)).b.push([st.next++, 0.5, 0.9, 0.3, 0.02, words]);
+        return a + JSON.stringify(st) + b;
+      });
+      // (written beside the file and given its name - or written over it, as some do)
+      if (beside) { writeFileSync(at + '.part-of-sync', out); renameSync(at + '.part-of-sync', at); } else writeFileSync(at, out);
+    };
+    const holds = (pg, words) => pg.ev(`kubushka.notes().includes(${JSON.stringify(words)})`);
+    await kitchen.ev('window.sameWindow = 1; kubushka.watch(false)');
+    await diary.ev('window.sameWindow = 1; kubushka.watch(false)');
+    await outside(kitchen, 'Kitchen.html', 'outside-1', 'carried here from another computer', true);
+    let began = Date.now();
+    const first = await until(() => holds(kitchen, 'carried here from another computer'), 2500), tookFirst = Date.now() - began;
+    await outside(kitchen, 'Kitchen.html', 'outside-2', 'and written over the file', false);
+    began = Date.now();
+    const second = await until(() => holds(kitchen, 'and written over the file'), 2500), tookSecond = Date.now() - began;
+    // (a notebook whose tab is not in front is told as well)
+    await outside(diary, 'Diary.html', 'outside-3', 'while its tab was not in front', true);
+    const behind = await until(() => holds(diary, 'while its tab was not in front'), 2500);
+    await until(() => diary.ev('kubushka.stamp() === "outside-3"'), 2500);
+    // (taken in, not opened anew: the window is the one it was)
+    const after = [await kitchen.ev('kubushka.stamp()'), await kitchen.ev('!!kubushka.ex.changed()'), await diary.ev('!!kubushka.ex.changed()'), (await tabsNow()).map((t) => t[2]), await kitchen.ev('window.sameWindow'), await diary.ev('kubushka.stamp()')];
+    // … and what the notebook then saves goes into the file without more ado
+    await writeIn(kitchen, 1180, 520, 'written after that');
+    await kitchen.ev('kubushka.save()');
+    await until(async () => !(await touched(kitchen)));
+    const merged = readFileSync(join(dirs.lib, 'Kitchen.html'), 'utf8');
+    check('what somebody else writes into the file of an open notebook - beside it and renamed, or over it - is taken in at once, in a tab that is not in front too; the notebook stays saved, and saves over it afterwards',
+      !!first && !!second && !!behind && after[0] === 'outside-2' && !after[1] && !after[2] && after[3].every((u) => !u) && after[4] === 1 && after[5] === 'outside-3' && merged.includes('written after that') && merged.includes('carried here from another computer') && merged.includes('and written over the file'),
+      JSON.stringify([first, tookFirst, second, tookSecond, behind, after]));
+    await kitchen.ev('kubushka.watch(true)');
+    await diary.ev('kubushka.watch(true)');
+  }
+
   // -- a notebook that is not saved is not closed without a question; what is not saved stays as a draft
   await shell.press('#tabs .tab[title="Diary"]');
   await until(async () => (await tabsNow())[0][1]);
@@ -420,6 +463,62 @@ try {
     JSON.stringify([asked, stayed, closed, !!draft, gone]));
   again.close();
   diary.close();
+
+  // -- saving by itself: told so, the launcher has every notebook save itself a moment after the writing stops,
+  // and closes one without a question; it is off until it is turned on, and can be turned off again
+  {
+    const inFile = (name, words) => readFileSync(join(dirs.lib, name), 'utf8').includes(words);
+    const panel = async () => {
+      await shell.press('#tabs .home');
+      await atStart();
+      await shell.press('#more');
+      await until(() => shell.ev('!document.querySelector("#panel").hidden'));
+    };
+    await panel();
+    const offered = await shell.ev('[...document.querySelectorAll("#panel [data-auto]")].map((c) => [c.textContent, c.getAttribute("aria-pressed")])');
+    const untold = await kitchen.ev('window.__kubushkaAuto');
+    await shell.press('#panel [data-auto="true"]');
+    const told = await until(() => kitchen.ev('window.__kubushkaAuto === 2000'));
+    await until(() => shell.ev('document.querySelector("#panel [data-auto=true]").getAttribute("aria-pressed") === "true"'));
+    const keptOn = JSON.parse(readFileSync(join(dirs.data, 'settings.json'), 'utf8')).auto;
+    await shell.shot('settings-saving.png');
+    await shell.key('Escape');
+    // a notebook that lies open: written, and in its file a moment later, with its dot gone
+    await shell.press('#tabs .tab[title="Kitchen"]');
+    await until(async () => (await tabsNow())[0][1]);
+    await writeIn(kitchen, 1180, 640, 'qvx kept without a word');
+    const began = Date.now();
+    const byItself = await until(() => inFile('Kitchen.html', 'qvx kept without a word'), 8000), took = Date.now() - began;
+    const dotGone = await until(async () => !(await touched(kitchen)) && !(await tabsNow())[0][2]);
+    // one that is opened afterwards is told as well; closed with something unsaved, it is saved, and nobody is asked
+    await shell.press('#tabs .home');
+    await atStart();
+    await shell.press('.book[data-file="Diary.html"] .cover');
+    const later = await book('Diary.html');
+    const toldToo = await until(() => later.ev('window.__kubushkaAuto === 2000 && typeof kubushka === "object" && !!kubushka.ex'), 15000);
+    await writeIn(later, 1180, 660, 'qvx at the closing of it');
+    await tabX('Diary');
+    const closedIt = await until(async () => (await tabsNow()).length === 1);
+    const unasked = await barNow();
+    const atClosing = inFile('Diary.html', 'qvx at the closing of it');
+    later.close();
+    // turned off again, a notebook waits to be saved, as before
+    await panel();
+    await shell.press('#panel [data-auto="false"]');
+    const off = await until(() => kitchen.ev('window.__kubushkaAuto === 0'));
+    const keptOff = JSON.parse(readFileSync(join(dirs.data, 'settings.json'), 'utf8')).auto;
+    await shell.key('Escape');
+    await shell.press('#tabs .tab[title="Kitchen"]');
+    await until(async () => (await tabsNow())[0][1]);
+    await writeIn(kitchen, 1180, 700, 'qvx left for a hand');
+    await sleep(3500);
+    const waits = [await touched(kitchen), inFile('Kitchen.html', 'qvx left for a hand')];
+    await kitchen.ev('kubushka.save()');
+    await until(async () => !(await touched(kitchen)));
+    check('told to, the launcher has its notebooks save themselves a moment after the writing stops - those that lie open and those opened later - and closes one without a question; it is off until then, and can be turned off again',
+      offered.length === 2 && offered[0].join() === 'when I say so,true' && offered[1].join() === 'by itself,false' && !untold && !!told && keptOn === true && !!byItself && !!dotGone && !!toldToo && !!closedIt && unasked === null && atClosing && !!off && keptOff === false && !!waits[0] && waits[1] === false,
+      JSON.stringify([offered, untold, told, keptOn, !!byItself, took, dotGone, toldToo, closedIt, unasked, atClosing, off, keptOff, waits]));
+  }
 
   // -- managing: another name, a copy, a colour, the trash
   await shell.press('#tabs .home');

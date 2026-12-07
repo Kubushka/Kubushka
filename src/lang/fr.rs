@@ -60,6 +60,7 @@ pub static LANG: Lang = Lang {
         saved: "enregistré — le fichier se contient désormais lui-même, avec ceci",
         not_saved: "non enregistré",
         changed_elsewhere: "le fichier a changé depuis son ouverture — choisissez où enregistrer ceci",
+        saved_elsewhere: "enregistré ailleurs — {}",
         draft: "reprise là où vous en étiez — pas encore enregistré dans le fichier",
         attached: "{} voyage désormais dans le carnet",
         too_big: "{} est trop volumineux pour voyager dans le carnet",
@@ -281,7 +282,7 @@ Tracez un trait d’une note à une autre et tenez le stylo immobile à son bout
         readers: "## Une copie pour lecteurs
 **⋯ → copie pour lecteurs** écrit le dé en vue comme un carnet qu’on peut lire, tourner, fouiller et présenter, mais pas modifier. C’est une politesse, pas une serrure : qui ouvre le fichier dans un éditeur peut tout de même le modifier.",
         together: "## Deux ordinateurs
-Un carnet rangé dans un dossier partagé ou sur un serveur a pu être enregistré ailleurs depuis qu’il a été ouvert ici. **enregistrer** s’en aperçoit : il accueille ce que l’autre a enregistré, note par note, et écrit les deux ensemble. Et ce qui n’est pas encore enregistré ne se perd pas avec la fenêtre : le navigateur garde un brouillon, avec les fichiers ajoutés depuis.",
+Un carnet rangé dans un dossier partagé ou sur un serveur peut être enregistré ailleurs pendant qu’il est ouvert ici. Il regarde son fichier de temps en temps et accueille ce que l’autre a enregistré, note par note — dès que la note en cours d’écriture est quittée. S’il n’y avait rien de non enregistré ici, le carnet est alors ce qu’est le fichier ; sinon, **enregistrer** écrit les deux ensemble. Le programme de Kubushka, sur ordinateur comme sur téléphone, peut enregistrer tout seul, un instant après que l’on cesse d’écrire, si on le règle ainsi : chacun des deux appareils suit alors l’autre de près. Et ce qui n’est pas encore enregistré ne se perd pas avec la fenêtre : le navigateur garde un brouillon, avec les fichiers ajoutés depuis.",
         day_form: "Un jour s’écrit l’année en tête — `@2030-01-05` — de la même façon dans toutes les langues ; une fois la note quittée, il est montré comme cette langue l’écrit, et on peut aussi le taper ainsi.",
         mod_intro: "## Modules et plugins
 Un carnet peut emporter son propre programme : du JavaScript, écrit dans un bloc de code nommé `module` ou `plugin`. Un module fabrique ce qu’une note peut appeler — macros, widgets, filtres, tris, sommes. Un plugin peut en plus agir : des boutons sous **⋯**, des moments dont il est averti, des chemins pour sortir du carnet et pour y entrer.",

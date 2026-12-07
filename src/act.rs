@@ -2371,6 +2371,64 @@ impl App {
     }
 
     pub fn merge_with(&mut self, text: &str) {
+        if self.merge_in(text, false).is_none() {
+            self.toast(self.t().not_a_notebook);
+            return;
+        }
+        let said = self.last_merge.clone();
+        self.toast(&said);
+    }
+
+    /// What was saved elsewhere while the notebook lay open here is taken in, unasked:
+    /// as a copy is, but nothing is said if nothing came of it, and nothing is there to
+    /// take back. `how` - 1: nothing was unsaved here, so the notebook is what the file
+    /// is now, and nothing is to be saved; 2: it is that if nothing came of what was
+    /// taken in (a draft, laid on a file that turns out to hold all of it already);
+    /// 0: it holds more than the file, and is to be saved.
+    pub fn taken(&mut self, text: &str, how: u32) {
+        let touched = self.touched;
+        let Some(n) = self.merge_in(text, true) else { return };
+        let came = n.iter().sum::<usize>() > 0;
+        if how == 1 || (how == 2 && !came) {
+            self.saved_rev = self.store.rev;
+            self.touched = touched;
+        }
+        if came {
+            let said = i18n::fill(self.t().saved_elsewhere, &self.last_merge);
+            self.toast(&said);
+        }
+    }
+
+    /// Would taking one state of the notes into another bring anything - both come from
+    /// a third? (The three, a line each: where both come from, the one that would take,
+    /// the one that would be taken.) How many notes and lines it would be about; what
+    /// cannot be read counts as something. Nothing is changed.
+    pub fn brings(text: &str) -> usize {
+        let mut lines = text.splitn(3, '\n');
+        let mut read = || lines.next().and_then(|s| crate::json::parse(s)).as_ref().and_then(Store::from_json).map(|x| x.0);
+        let (base, mine, theirs) = (read(), read(), read());
+        match (mine, theirs) {
+            (Some(mut mine), Some(theirs)) => mine.merge(base.as_ref(), &theirs).iter().sum(),
+            _ => 1,
+        }
+    }
+
+    /// Is the reader in the middle of something - writing a note, drawing, holding
+    /// something, looking at what was, giving a talk - that must not change under
+    /// their hands? (What is saved elsewhere meanwhile waits until they are through.)
+    pub fn busy(&self) -> bool {
+        self.edit.is_some() || self.busy_else()
+    }
+    /// … with something other than writing a note? (A note that is being written can be
+    /// saved as far as it has got; a stroke half drawn, or an earlier version, cannot.)
+    pub fn busy_else(&self) -> bool {
+        !matches!(self.drag, Drag::None) || self.looking.is_some() || self.talk.is_some()
+    }
+
+    /// (`quiet`: a merge nothing comes of is no step to take back.) How many notes
+    /// and lines were added, changed, taken away and kept twice - or nothing, if
+    /// what was to be taken in is no notebook.
+    fn merge_in(&mut self, text: &str, quiet: bool) -> Option<[usize; 4]> {
         let (base, theirs) = text.split_once('\n').unwrap_or(("", text));
         let read = |s: &str| {
             crate::json::parse(s).as_ref().and_then(Store::from_json).map(|mut x| {
@@ -2379,18 +2437,31 @@ impl App {
                 x.0
             })
         };
-        let Some(theirs) = read(theirs) else {
-            self.toast(self.t().not_a_notebook);
-            return;
-        };
+        let theirs = read(theirs)?;
         let base = read(base);
         self.blur();
-        self.checkpoint(0);
+        let before = quiet.then(|| self.store.snapshot(self.undo.last()));
+        if !quiet {
+            self.checkpoint(0);
+        }
         let plain = self.store.plain;
         if plain {
             self.store.show();
         }
+        // (whatever is written here from now on is later than what the other copy holds:
+        // a draft of it counts as the later of the two)
+        self.store.rev = self.store.rev.max(theirs.rev);
         let n = self.store.merge(base.as_ref(), &theirs);
+        if let Some(snap) = before {
+            if n.iter().sum::<usize>() > 0 {
+                self.touched = true;
+                self.undo.push(snap);
+                if self.undo.len() > 80 {
+                    self.undo.remove(0);
+                }
+                self.redo.clear();
+            }
+        }
         // (what comes from the other copy was written there, by whoever it says)
         self.store.settle();
         if plain {
@@ -2402,9 +2473,8 @@ impl App {
             self.normalize();
             self.arrive_now();
         }
-        let said = i18n::fill(self.t().merged, &format!("+{} ~{} −{} ⚠{}", n[0], n[1], n[2], n[3]));
-        self.last_merge = said.clone();
-        self.toast(&said);
+        self.last_merge = i18n::fill(self.t().merged, &format!("+{} ~{} −{} ⚠{}", n[0], n[1], n[2], n[3]));
+        Some(n)
     }
 
     /// The die in view, and all that lies in it, as files of Markdown: every note

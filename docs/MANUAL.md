@@ -183,9 +183,70 @@ and the two together are what is written; the notice says how many notes came
 in. If it is something else altogether, the notebook says so and asks where to
 save.
 
+**While it lies open**, the notebook does not wait for a save to find that
+out. It looks at its file by itself — every few seconds where the file is close
+by, four times a minute on a server far away, and at once when the launcher or
+the app says the file was written — and what somebody else has saved there is
+taken in the same way, unasked; the notice says *saved elsewhere*, and how many
+notes came of it. What that leaves depends on what was unsaved here:
+
+- *Nothing was:* the notebook then is what the file is, and nothing is to be
+  saved. What was deleted there is gone here, what was changed there is
+  changed; nothing is kept twice.
+- *Something was:* both are kept, as at saving — a note changed in both
+  places twice, one of them marked `#conflict` — and it stays to be saved. The
+  draft is written anew, as one of the file as it now is.
+
+Nothing changes under the hands: while a note is being written, a line drawn,
+an earlier version looked at or a talk given, what came in waits until that is
+done. A file that is half there — it is being written, or carried over — is
+waited for, and one that is no notebook is left alone, as at saving. A file
+that comes under another lock or with another program, with nothing unsaved
+here, is opened anew, as the file it now is. One step of **Ctrl + Z** takes
+back what was taken in.
+
+It does not matter what carries the file: a program that keeps two folders
+alike, a drive, a server, a copy by hand. Whatever puts a later notebook where
+the earlier one lay will do, written over the file or beside it and renamed.
+Two things it cannot do. It cannot see what has not arrived: how soon a saving
+on one computer is a file on the other is the carrier's business. And only
+what is saved travels: the other computer sees a change once it is saved here
+— when you say so, or by itself (below).
+(A page opened from disk can look at its file only where the browser lets it
+hold on to one — Chromium, after the first save of a sitting; in Firefox and
+Safari, opened from disk, it is found out at saving, as before.)
+
+**Saved by itself.** A page cannot write its file unasked, but the launcher
+and the app can, and both can be set to (**⋯ → saving: by itself**; it is off
+until you turn it on). A notebook that lies open in them is then saved
+
+- two seconds after the writing stops — the note need not be left for that;
+- now and then while the writing goes on and on without a pause;
+- and when the notebook is put aside: another tab, another app, the overview.
+
+Nothing is asked and nothing is said; the dot on the tab goes out. Closing a
+notebook asks nothing either — it is saved. It is never written over what
+somebody else saved meanwhile: that is taken in first, as above, and then all
+of it is saved (while a note is being written, both wait until the note is
+left). Not in the middle of a stroke, an earlier version or a talk. What
+cannot be written is said once, and tried again, less and less often. With
+this set on two devices that share a folder, what is written on one is on the
+other as soon as the carrier has brought it.
+
+Only what was written, drawn or taken away is saved this way; a sheet that was
+merely turned to waits for the next save. And only where the notebook can be
+written without a question — whoever holds it says so (`__kubushkaAuto`, the
+quiet to wait for, in thousandths of a second): never as a download, never
+with a window that asks where to.
+
 What is not saved yet is not lost with the window: a draft is kept in the
 browser's storage, with the files put in since the last save, and the notebook
-opens from it the next time.
+opens from it the next time. If the file was saved elsewhere before that next
+time, the draft is not dropped: the file is opened as it is now, and the draft
+is taken in, note by note. The draft carries the state it was written on for
+that, so it does not matter how often the file was saved since. (A draft
+written by an earlier Kubushka does not: it is taken in as long as the file
+still keeps that state among its earlier versions.)
 
 ### Earlier versions, copies, parts
 
@@ -199,7 +260,10 @@ The button **⋯** holds what is done less often.
   it back, and what was not saved yet comes back with it. A notebook that was
   saved before it kept versions lists its first state as "as it first was".
   Twenty-four versions are kept at most; of the older ones, those go first
-  that share a day with a later one.
+  that share a day with a later one. A notebook that is saved by itself (see
+  *Saving*) is saved every few moments, and does not keep a version of each:
+  of states less than five minutes apart only the latest stays, and the one
+  such a run began with.
   While a version is looked at, the others are at hand as a **film**: **‹** and
   **›** go one version back and on, **▶** shows them one after another, and
   under the buttons stands a mark for each — a click or a tap on one shows it,
@@ -1032,8 +1096,9 @@ no picture of it is ever taken.
 - **⋯** at the top: your name (told once here, every notebook opened afterwards
   knows who writes - see *Sheets and their tags*), paper as the device has it,
   light or dark, the language of the launcher (the same fourteen; notebooks that
-  are new are opened in it), the folder, and **take in a file…** for notebooks
-  that lie elsewhere and should be copied here.
+  are new are opened in it), the folder, **take in a file…** for notebooks
+  that lie elsewhere and should be copied here, and **saving**: when you say
+  so, or by itself.
 
 **A later launcher.** Once a day the launcher asks the place its releases are
 published at - `github.com/Kubushka/Kubushka` - for the latest of them, and
@@ -1062,7 +1127,17 @@ ask (one that answers as GitHub's `releases/latest` does - the tests use that).
 Ctrl+S, writes the notebook into its file, in place - no dialog, no download.
 A tab shows a dot while its notebook is not saved; closing it then asks: save,
 close anyway, or stay. What is closed without saving is kept as a draft, as in
-a browser, and is there when the notebook is opened again.
+a browser, and is there when the notebook is opened again. With **⋯ → saving:
+by itself** the notebooks are saved a moment after the writing stops, and
+nothing is asked when one is closed (see *Saving*).
+
+**A file that somebody else writes** while its notebook is open - a program
+that keeps the folder alike on two computers, another launcher on a shared
+drive - is taken in at once (see *Saving*): the launcher watches the folder of
+every open notebook, wherever it lies, and tells the notebook, which reads its
+file and merges it in. In a folder where nothing tells of changes - one that
+lies on another machine - the notebook finds out within a few seconds by
+looking itself.
 
 | | |
 |---|---|
@@ -1186,10 +1261,13 @@ takes both:
   folder of it, choose that folder as the folder of the notebooks. Everything
   is then as above, and it is the way that serves best for writing on two
   devices: on the computer the launcher is given the same folder, a saving
-  travels to the other device by itself, and a saving there that meets it is
-  merged with it, note by note (see *Saving*). Should the two savings pass each
-  other before either device has heard of the other, Syncthing keeps both
-  files - the second beside the first, with `sync-conflict` in its name - and
+  travels to the other device by itself, and the notebook that lies open there
+  takes it in at once - the app is told by the folder, as the launcher is - or,
+  if something is unsaved there, merges it with that, note by note (see
+  *Saving*). With **⋯ → saving: by itself** set in the app and in the launcher
+  nothing has to be saved by hand for that. Should two savings pass each other before either device has heard
+  of the other, what keeps the folders alike keeps both files - Syncthing lays
+  the second beside the first, with `sync-conflict` in its name - and
   **⋯ → merge a copy** makes one of them again.
 - *File by file.* Google Drive and OneDrive hand a program single files, not
   folders - the chooser of the phone does not offer them when a folder is asked
@@ -1201,7 +1279,9 @@ takes both:
   **⋯** opens it, gives it a colour - or shows it **no longer**: the file stays
   where it is, and the app gives back its leave for it. To rename such a
   notebook, to copy it or to throw it away is its keeper's business - done in
-  the app of the drive, or in the files app. The app needs no folder at all for
+  the app of the drive, or in the files app. An open notebook looks at such a
+  file too - every few seconds on the phone itself, every ten where a keeper
+  far away has to be asked - and takes in what was written there meanwhile. The app needs no folder at all for
   this: the first question can be answered with a notebook from elsewhere.
 
 What reaches the other devices, and when, is the drive's doing: the app writes

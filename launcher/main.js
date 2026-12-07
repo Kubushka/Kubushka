@@ -35,7 +35,7 @@ const settingsFile = path.join(dataDir, 'settings.json');
 
 // ---------------------------------------------------------------- what is kept between sittings
 
-let settings = { lang: '', paper: 'device', me: '', dir: '', sort: 'recent', bounds: null, updates: true, update: {} };
+let settings = { lang: '', paper: 'device', me: '', dir: '', sort: 'recent', bounds: null, updates: true, update: {}, auto: false };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile, 'utf8'))); } catch (_) { /* the first sitting */ }
 if (!['device', 'light', 'dark'].includes(settings.paper)) settings.paper = 'device';
 if (!CODES.includes(settings.lang)) settings.lang = '';
@@ -96,6 +96,34 @@ function watch() {
       rescan = setTimeout(refresh, 250);
     });
   } catch (_) { /* a folder that cannot be watched is read when asked */ }
+}
+
+/// A notebook that lies open is told at once when its file is written by somebody
+/// else - a program that keeps two folders alike, another window, an editor: the
+/// folder it lies in is watched, whatever folder that is. The notebook then looks at
+/// its file and takes in what it finds (it also looks by itself now and then: on a
+/// folder that lies on another machine nothing may tell of a change). Files are
+/// written in more than one way - over themselves, or beside themselves and then
+/// renamed - so anything that happens to that name counts.
+const seeing = new Map();   // folder -> what watches it
+const telling = new Map();  // tab -> the moment it is told
+function watchTabs() {
+  const dirs = new Set(tabs.map((t) => path.dirname(t.book.path)));
+  for (const [dir, w] of seeing) if (!dirs.has(dir)) { w.close(); seeing.delete(dir); }
+  for (const dir of dirs) {
+    if (seeing.has(dir)) continue;
+    try {
+      const w = fs.watch(dir, (_, name) => {
+        for (const t of tabs) {
+          if (path.dirname(t.book.path) !== dir || (name && String(name) !== path.basename(t.book.path))) continue;
+          clearTimeout(telling.get(t.key));
+          telling.set(t.key, setTimeout(() => { telling.delete(t.key); if (tabs.includes(t) && !t.loading) ask_page(t, LOOK); }, 60));
+        }
+      });
+      w.on('error', () => { w.close(); seeing.delete(dir); });
+      seeing.set(dir, w);
+    } catch (_) { /* a folder that cannot be watched: the notebook looks by itself */ }
+  }
 }
 async function refresh() {
   listing = lib.list().catch(() => []);
@@ -166,6 +194,10 @@ function layout() {
 const BOOK = '(window.kubushka || window.alea)';
 const TOUCHED = `(() => { const n = ${BOOK}; return !!(n && n.ex && n.ex.touched && n.ex.touched()); })()`;
 const LOCKED = '(() => { try { const p = ' + BOOK + '.probe(); return !!(typeof p === "string" ? JSON.parse(p) : p).locked; } catch (e) { return true; } })()';
+const LOOK = `(() => { const n = ${BOOK}; if (n && n.lookAgain) n.lookAgain(); })()`;
+// A notebook is told whether it is to save itself, and how long after the last thing written
+// (it asks nobody: it reads this where it lies, whenever it gets there)
+const AUTO = () => `window.__kubushkaAuto = ${settings.auto === true ? 2000 : 0}, 0`;
 const ask_page = (t, code) => (t.view.webContents.isDestroyed() ? Promise.resolve(null) : t.view.webContents.executeJavaScript(code, true).catch(() => null));
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -231,6 +263,7 @@ function openTab(book, opt = {}) {
   view.setBackgroundColor(paper());
   const t = { key: nextKey++, book, view, color: opt.color || 0, touched: false, loading: true, ready: false, locked: !!opt.locked, snapped: 0 };
   tabs.push(t);
+  watchTabs();
   const wc = view.webContents;
   shortcuts(wc);
   wc.setWindowOpenHandler(({ url }) => elsewhere(url, book));
@@ -243,6 +276,7 @@ function openTab(book, opt = {}) {
   });
   wc.on('did-finish-load', () => {
     t.loading = false;
+    ask_page(t, AUTO());
     tellState();
     setTimeout(() => { t.ready = true; snap(t); }, 1500);
   });
@@ -295,6 +329,12 @@ function elsewhere(url, book) {
   return { action: 'deny' };
 }
 
+// Is nothing unsaved in it? (A notebook that saves itself is saved for that: nobody is asked.)
+async function settled(t) {
+  if ((await ask_page(t, TOUCHED)) !== true) return true;
+  return settings.auto === true && (await saveTab(t));
+}
+
 async function saveTab(t) {
   await ask_page(t, BOOK + '.save()');
   for (let i = 0; i < 100; i++) {
@@ -308,6 +348,7 @@ function dropTab(t) {
   const i = tabs.indexOf(t);
   if (i < 0) return;
   tabs.splice(i, 1);
+  watchTabs();
   if (ask) ask.keys = ask.keys.filter((k) => k !== t.key);
   try { win.contentView.removeChildView(t.view); } catch (_) { /* the window is gone already */ }
   if (!t.view.webContents.isDestroyed()) t.view.webContents.close({ waitForBeforeUnload: false });
@@ -326,7 +367,7 @@ function dropTab(t) {
 async function closeTab(key, sure) {
   const t = tabOf(key);
   if (!t) return;
-  if (!sure && (await ask_page(t, TOUCHED)) === true) {
+  if (!sure && !(await settled(t))) {
     t.touched = true;
     ask = { keys: [t.key], then: null };
     select(t.key);
@@ -421,7 +462,7 @@ function createWindow() {
     if (quitting) return;
     e.preventDefault();
     // (asked of the notebooks themselves, now: what was last heard of them may be a moment old)
-    Promise.all(tabs.map(async (t) => ((await ask_page(t, TOUCHED)) === true ? t : null))).then((dirty) => {
+    Promise.all(tabs.map(async (t) => ((await settled(t)) ? null : t))).then((dirty) => {
       dirty = dirty.filter(Boolean);
       if (dirty.length) {
         for (const t of dirty) t.touched = true;
@@ -482,8 +523,13 @@ async function serve(request) {
       case 'HEAD':
         return new Response(null, { status: 200, headers: { ETag: mark(await fsp.stat(book.path)), 'Content-Type': HTML, 'Cache-Control': 'no-store' } });
       case 'GET': {
-        const body = await fsp.readFile(book.path);
-        return new Response(body, { status: 200, headers: { ETag: mark(await fsp.stat(book.path)), 'Content-Type': HTML, 'Cache-Control': 'no-store' } });
+        // (the mark is that of the file that is read - or of an earlier one, if it is
+        // written meanwhile: never of a later one than what the notebook is given)
+        const fh = await fsp.open(book.path, 'r');
+        try {
+          const tag = mark(await fh.stat());
+          return new Response(await fh.readFile(), { status: 200, headers: { ETag: tag, 'Content-Type': HTML, 'Cache-Control': 'no-store' } });
+        } finally { await fh.close(); }
       }
       case 'PUT': {
         // (not over what somebody else has written there meanwhile: the notebook reads that, and takes it in)
@@ -536,7 +582,7 @@ handle('create', async (wish) => {
 });
 handle('rename', async (file, name) => {
   const open = tabs.filter((t) => t.book.lib && t.book.file === file);
-  for (const t of open) if ((await ask_page(t, TOUCHED)) === true) return { error: 'unsaved' };
+  for (const t of open) if (!(await settled(t))) return { error: 'unsaved' };
   const to = await lib.rename(String(file), name);
   // (its address has its name in it: it is opened again under the new one)
   const at = open.length ? tabs.indexOf(open[0]) : -1, front = open.some((t) => t.key === active);
@@ -567,7 +613,7 @@ handle('trash', async (file) => {
 handle('update', async (file) => {
   file = String(file);
   const open = tabs.filter((t) => t.book.lib && t.book.file === file);
-  for (const t of open) if ((await ask_page(t, TOUCHED)) === true) return { error: 'unsaved' };
+  for (const t of open) if (!(await settled(t))) return { error: 'unsaved' };
   await lib.update(file);
   // (where it is open, it is read again: it is another program now)
   for (const t of open) if (!t.view.webContents.isDestroyed()) { t.loading = true; t.ready = false; t.view.webContents.reload(); }
@@ -620,6 +666,10 @@ handle('set', (wish) => {
   }
   if (typeof wish.me === 'string') settings.me = wish.me.split(/\s+/).filter(Boolean).join(' ').slice(0, 60);
   if (['recent', 'name'].includes(wish.sort)) settings.sort = wish.sort;
+  if (typeof wish.auto === 'boolean') {
+    settings.auto = wish.auto;
+    for (const t of tabs) if (!t.loading) ask_page(t, AUTO());
+  }
   if (typeof wish.updates === 'boolean') {
     settings.updates = wish.updates;
     if (updater) { tell('update', updater.view()); if (wish.updates) updater.check(); }
