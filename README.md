@@ -204,7 +204,9 @@ browser and brings nothing else along. At its first start it asks for a folder,
 with the chooser of the phone; it reads and writes there and nowhere else, and
 a notebook's **save** goes into its file, in place. A notebook in a drive that
 is kept the same on other devices (Google Drive, OneDrive …) is opened — or
-made — where it lies, through the same chooser, and saved there.
+made — where it lies, through the same chooser, and saved there. What another app
+shares — a link, words, pictures, files — can be laid into a notebook: the
+overview asks into which, and it lands on a free die of its own.
 
     ./build.sh && ./android/build.sh                   # → android/out/kubushka-debug.apk
     adb install -r android/out/kubushka-debug.apk

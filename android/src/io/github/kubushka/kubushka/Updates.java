@@ -1,4 +1,4 @@
-package io.github.kubushka;
+package io.github.kubushka.kubushka;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;

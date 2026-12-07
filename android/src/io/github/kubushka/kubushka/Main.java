@@ -1,4 +1,4 @@
-package io.github.kubushka;
+package io.github.kubushka.kubushka;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
@@ -251,6 +251,8 @@ public final class Main extends Activity {
         for (int k : ask) { Tab t = tabOf(k); if (t != null) names.put(t.book.name()); }
         s.put("ask", new JSONObject().put("names", names));
       } else s.put("ask", JSONObject.NULL);
+      Share w = waiting;
+      s.put("share", w == null ? JSONObject.NULL : w.view());
       return s;
     } catch (JSONException e) {
       return new JSONObject();
@@ -258,6 +260,173 @@ public final class Main extends Activity {
   }
 
   void tellState() { tell("state", state()); }
+
+  // ---------------------------------------------------------------- what is shared with the app
+
+  /// What another app shared with this one - words, a link, files - until it lies in a notebook: the files
+  /// are copied at once (the leave to read them ends with the sharing), the reader says into which
+  /// notebook it goes, and that notebook fetches it and lays it on a die that holds nothing yet.
+  static final class Share {
+    /// More than a notebook takes as one file is not copied at all (LIMIT in web/boot.js).
+    static final long MOST = 64L << 20;
+    final String token;
+    final File dir;
+    final List<File> files = new ArrayList<>();
+    /// What the notebook is told: words as `{text, title}`, a file as `{file, name, type}`.
+    final JSONArray things = new JSONArray();
+    /// The first words, and the names of the files: for the question into which notebook it goes.
+    String words = "";
+    final JSONArray names = new JSONArray();
+    /// A file that was too large to be taken.
+    String big;
+    volatile boolean told;
+
+    Share(File cache) {
+      byte[] r = new byte[12];
+      new java.security.SecureRandom().nextBytes(r);
+      StringBuilder b = new StringBuilder();
+      for (byte x : r) b.append(String.format("%02x", x));
+      token = b.toString();
+      dir = new File(cache, token);
+    }
+
+    String forBook(boolean save) {
+      try { return new JSONObject().put("token", token).put("things", things).put("save", save).toString(); } catch (JSONException e) { return "null"; }
+    }
+
+    JSONObject view() throws JSONException { return new JSONObject().put("words", words).put("files", names).put("n", things.length()); }
+
+    void drop() {
+      for (File f : files) f.delete();
+      dir.delete();
+    }
+  }
+
+  /// What was shared and waits for the reader to say into which notebook it goes.
+  private volatile Share waiting;
+
+  private static String clip(CharSequence c) { return c == null ? "" : c.toString().trim(); }
+
+  /// Another app shares something with this one. (Beside the drawing thread: files are copied.)
+  @SuppressWarnings("deprecation")
+  private void sharedWith(Intent i) {
+    final boolean many = Intent.ACTION_SEND_MULTIPLE.equals(i.getAction());
+    File cache = new File(getCacheDir(), "shared");
+    // (what an earlier sharing left behind - the app was put away before it was laid anywhere)
+    if (waiting == null) { boolean held = false; try { held = onUi(() -> { for (Tab t : tabs) if (t.share != null) return true; return false; }); } catch (Exception e) { held = true; } if (!held) wipe(cache); }
+    final Share s = new Share(cache);
+    try {
+      String title = clip(i.getCharSequenceExtra(Intent.EXTRA_SUBJECT));
+      if (title.isEmpty()) title = clip(i.getCharSequenceExtra(Intent.EXTRA_TITLE));
+      List<CharSequence> texts = new ArrayList<>();
+      List<Uri> uris = new ArrayList<>();
+      if (many) {
+        ArrayList<CharSequence> t = i.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT);
+        if (t != null) texts.addAll(t);
+        ArrayList<Uri> u = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+        if (u != null) uris.addAll(u);
+      } else {
+        texts.add(i.getCharSequenceExtra(Intent.EXTRA_TEXT));
+        Object u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (u instanceof Uri) uris.add((Uri) u);
+      }
+      android.content.ClipData clip = i.getClipData();
+      if (uris.isEmpty() && clip != null) for (int k = 0; k < clip.getItemCount(); k++) { Uri u = clip.getItemAt(k).getUri(); if (u != null) uris.add(u); }
+      for (CharSequence c : texts) {
+        String text = clip(c);
+        if (text.isEmpty()) continue;
+        s.things.put(new JSONObject().put("text", text).put("title", texts.size() == 1 ? title : ""));
+        if (s.words.isEmpty()) s.words = (title.isEmpty() || title.equals(text) ? text : title).replaceAll("\\s+", " ");
+      }
+      if (s.words.length() > 90) s.words = s.words.substring(0, s.words.offsetByCodePoints(0, Math.min(88, s.words.codePointCount(0, 88)))) + "…";
+      String kind = i.getType();
+      for (Uri u : uris) {
+        // (a file is named by whoever keeps it: not by a path into the app's own keeping, which a stranger could name)
+        if (u == null || !("content".equals(u.getScheme()) || (debug && "file".equals(u.getScheme())))) continue;
+        String name = "", mime = null;
+        try (android.database.Cursor c = getContentResolver().query(u, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+          if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
+        } catch (Exception e) { /* then it has no name */ }
+        try { mime = getContentResolver().getType(u); } catch (Exception e) { mime = null; }
+        if ((mime == null || mime.isEmpty()) && kind != null && kind.indexOf('*') < 0 && uris.size() == 1) mime = kind;
+        if (name.isEmpty()) name = u.getLastPathSegment() == null ? "" : u.getLastPathSegment();
+        name = name.replaceAll("[\\\\/:\\u0000-\\u001f]", " ").trim();
+        if (name.length() > 120) name = name.substring(name.length() - 120).trim();
+        if (name.isEmpty()) name = "file";
+        if (name.lastIndexOf('.') <= 0 && mime != null) {
+          String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
+          if (ext != null && !ext.isEmpty()) name += "." + ext;
+        }
+        if (mime == null || mime.isEmpty()) {
+          String ext = name.lastIndexOf('.') > 0 ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT) : "";
+          mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        }
+        s.dir.mkdirs();
+        File f = new File(s.dir, String.valueOf(s.files.size()));
+        boolean whole = false;
+        try (InputStream in = getContentResolver().openInputStream(u); OutputStream out = new java.io.FileOutputStream(f)) {
+          if (in != null) {
+            byte[] buf = new byte[65536];
+            long all = 0;
+            int n;
+            whole = true;
+            while ((n = in.read(buf)) > 0) {
+              all += n;
+              if (all > Share.MOST) { whole = false; s.big = name; break; }
+              out.write(buf, 0, n);
+            }
+          }
+        } catch (Exception e) { whole = false; }
+        if (!whole) { f.delete(); continue; }
+        s.things.put(new JSONObject().put("file", s.files.size()).put("name", name).put("type", mime == null ? "" : mime));
+        s.files.add(f);
+        s.names.put(name);
+      }
+    } catch (Exception e) { /* what could be read of it is what there is */ }
+    if (s.big != null) say("share_big", s.big);
+    if (s.things.length() == 0) {
+      s.drop();
+      if (s.big == null) say("share_none", "");
+      return;
+    }
+    Share was = waiting;
+    waiting = s;
+    if (was != null) was.drop();
+    // (the reader says into which notebook: the overview asks)
+    ui.post(() -> { if (whole != null) unwhole(); select("start"); });
+  }
+
+  private static void wipe(File dir) {
+    File[] all = dir.listFiles();
+    if (all == null) return;
+    for (File f : all) { if (f.isDirectory()) wipe(f); f.delete(); }
+  }
+
+  /// The notebook the reader chose is handed what waits. (On the drawing thread.)
+  private void hand(Tab t) {
+    Share s = waiting;
+    if (s == null || t == null) return;
+    waiting = null;
+    Share before = t.share;
+    if (before != null) before.drop();
+    t.share = s;
+    tellState();
+    t.give();
+  }
+
+  /// A notebook says what came of what it was handed: so many notes.
+  void shared(Tab t, String token, int notes) {
+    Share s = t.share;
+    if (s == null || !s.token.equals(token)) return;
+    t.share = null;
+    io.execute(s::drop);
+    if (notes <= 0) say("share_none", "");
+  }
+
+  private Tab tabFor(String file) {
+    for (Tab t : tabs) if ((t.book.lib ? t.book.file : t.book.shelf.key()).equals(file)) return t;
+    return null;
+  }
 
   /// How much of the foot of the window the keyboard of the phone takes, above the phone's own bar: in pixels.
   private int keys;
@@ -300,6 +469,11 @@ public final class Main extends Activity {
     if (!"start".equals(key) && to == null) return;
     Tab was = tabOf(active);
     active = to == null ? "start" : (Object) to.key;
+    // (a keyboard that was up for what is left - the name of a new notebook, a note - does not come along)
+    if (was != to) try {
+      android.view.inputmethod.InputMethodManager keys = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+      if (keys != null) keys.hideSoftInputFromWindow(root.getWindowToken(), 0);
+    } catch (Exception e) { /* then it stays */ }
     if (was != null && was != to) {
       // (looked at once more, for its picture, before it goes out of sight)
       final Tab leave = was;
@@ -555,6 +729,10 @@ public final class Main extends Activity {
     if (ask != null) ask.remove((Integer) t.key);
     root.removeView(t.view);
     t.close();
+    // (what it was to be handed and never took goes with it)
+    final Share owed = t.share;
+    t.share = null;
+    if (owed != null) io.execute(owed::drop);
     if (Integer.valueOf(t.key).equals(active)) {
       active = "start";
       Tab next = i < tabs.size() ? tabs.get(i) : i > 0 ? tabs.get(i - 1) : null;
@@ -569,6 +747,7 @@ public final class Main extends Activity {
 
   void loaded(Tab t) {
     tellState();
+    t.give();
     ui.postDelayed(() -> {
       t.ready = true;
       snap(t, false, null);
@@ -773,7 +952,23 @@ public final class Main extends Activity {
         return new JSONObject().put("settings", settingsView()).put("books", listing).put("state", onUi(this::state)).put("kinds", new JSONArray().put("guide").put("blank"))
           .put("frameless", false).put("platform", "android").put("update", updates == null ? JSONObject.NULL : updates.view());
       case "ready":
+        // (what was shared with the app before its overview stood is asked about now)
+        tellState();
         return null;
+      case "shareInto": {
+        final String file = a.getString(0);
+        if (waiting == null) return null;
+        openBook(file);
+        boolean given = onUi(() -> { Tab t = tabFor(file); if (t == null) return false; select(t.key); hand(t); return true; });
+        return given ? null : new JSONObject().put("error", "not_reached");
+      }
+      case "shareDrop": {
+        Share w = waiting;
+        waiting = null;
+        if (w != null) w.drop();
+        tellState();
+        return null;
+      }
       case "books":
         return refresh();
       case "open":
@@ -1437,6 +1632,7 @@ public final class Main extends Activity {
 
   /// A notebook that was opened with the app, from the files of the phone.
   private void opened(Intent i) {
+    if (i != null && (Intent.ACTION_SEND.equals(i.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(i.getAction()))) { sharedWith(i); return; }
     if (i == null || !Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null) return;
     // (a test can say that the file may only be read: nothing else on an emulator hands one over like that)
     openUri(i.getData(), i.getFlags(), debug && i.getBooleanExtra("readonly", false));

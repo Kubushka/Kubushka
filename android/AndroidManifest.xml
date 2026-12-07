@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Kubushka for Android: the launcher's overview and tabs, on a phone. (The numbers of
      the version and of the systems it runs on are put in by build.sh.) -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.kubushka">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.kubushka.kubushka">
   <!-- to ask, once a day, whether there is a later Kubushka; and for what a notebook itself fetches -->
   <uses-permission android:name="android.permission.INTERNET"/>
   <!-- for the recordings a notebook can make: asked of the reader when one is begun -->
@@ -27,6 +27,13 @@
         <data android:scheme="content"/>
         <data android:scheme="file"/>
         <data android:mimeType="text/html"/>
+      </intent-filter>
+      <!-- what another app shares - words, a link, pictures, any file - can be laid into a notebook: the reader says into which -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <action android:name="android.intent.action.SEND_MULTIPLE"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="*/*"/>
       </intent-filter>
     </activity>
   </application>

@@ -1104,6 +1104,33 @@ try {
     await p.key('z', CTRL);
     await p.tick(3);
     check('… and undo takes them out again', (await p.probe()).blocks === was.blocks, `${(await p.probe()).blocks} notes`);
+
+    // what another program hands the notebook - on a phone, what is shared with it: words, a link, files - is
+    // laid on a die of its own that holds nothing yet, never among what lies on the sheet in front
+    const lone = await p.probe();
+    const took = await p.eval(`(async () => {
+      const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+      const one = await kubushka.takeShared([{ text: 'https://example.org/page', title: 'An [example]' }, new File([png], 'shared pic.png', { type: 'image/png' })]);
+      const more = await kubushka.takeShared([{ text: 'first words' }, { text: 'second words', title: 'Called so' }, new File([png], 'a.png', { type: 'image/png' }), new File(['plain words'], 'Plain.txt', { type: 'text/plain' })]);
+      const none = await kubushka.takeShared([{ text: '   ' }]);
+      return JSON.stringify([one, more, none, kubushka.attachments.has('shared pic.png'), kubushka.attachments.has('a.png')]);
+    })()`).then(JSON.parse);
+    await p.settle();
+    const given = await p.probe();
+    const dice = (await all()).dice.map((d) => (d.f || []).flatMap((f) => (f && f.b) || []).map((b) => b[5]));
+    const first = dice.find((d) => d.some((t) => t.startsWith('[An  example ](https://example.org/page)'))) || [];
+    const second = dice.find((d) => d.includes('first words')) || [];
+    check('what another program hands the notebook - words, a link, files - is laid on a die of its own that held nothing: words that come with one file are one note with it, a link that is called something is written as such',
+      took[0] === 1 && took[1] === 4 && took[2] === 0 && took[3] && took[4] && given.dice === lone.dice + 2 && given.blocks === lone.blocks + 5 &&
+      first.length === 1 && first[0] === '[An  example ](https://example.org/page)\n\n![](shared%20pic.png)' &&
+      second.length === 4 && second.includes('# Called so\n\nsecond words') && second.includes('![](a.png)') && second.includes('# Plain\n\nplain words') && p.logs.length === 0,
+      JSON.stringify([took, given.dice - lone.dice, given.blocks - lone.blocks, first, second, p.logs]));
+    await p.key('z', CTRL);
+    await p.key('z', CTRL);
+    await p.tick(3);
+    check('… and each handing over is one step to take back', (await p.probe()).blocks === lone.blocks, `${(await p.probe()).blocks} notes`);
+    // (the view went to each die as it was filled: back from both)
+    for (let i = 0; i < 2; i++) { await p.key('b'); await p.settle(); }
     await p.key('b');
     await p.settle();
 

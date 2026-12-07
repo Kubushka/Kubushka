@@ -2441,6 +2441,18 @@ impl App {
     /// that is free - two to a sheet, and where one die is full, on into the dice
     /// in its wells.
     pub fn import_notes(&mut self, list: &str) {
+        self.take_notes(list, false);
+    }
+
+    /// What another program hands the notebook - words, a link, files, each as a note
+    /// already: they are laid on a die of their own that holds nothing yet, the nearest
+    /// to what is in view. Even a single one: it did not come to the sheet in front, it
+    /// came to the notebook - and is not to lie among what is being written there.
+    pub fn shared(&mut self, list: &str) {
+        self.take_notes(list, true);
+    }
+
+    fn take_notes(&mut self, list: &str, own: bool) {
         let notes: Vec<String> = list.split('\u{1e}').filter_map(|r| r.split_once('\u{1f}')).map(|(name, text)| note_of_file(name, text)).filter(|t| !t.trim().is_empty()).collect();
         if notes.is_empty() || self.store.ro {
             self.toast(&i18n::fill(self.t().imported, "0"));
@@ -2452,7 +2464,7 @@ impl App {
         let here = self.die_in_view();
         let front = Self::facing(&self.frame_of(here).m).0;
         // (a single note needs no die of its own: it is laid on the sheet in front, where there is room)
-        if notes.len() == 1 {
+        if notes.len() == 1 && !own {
             let size = (16.0 / self.frame_of(here).k).clamp(1e-10, 0.05);
             let (a, b) = self.free_spot(here, front, 18.0 * size, 6.0 * size, (0.08, 0.08));
             let w = (18.0 * size).min(0.97 - a).max(6.0 * size);
@@ -2486,15 +2498,19 @@ impl App {
         let Some((d, slot)) = found else { return };
         let mut dice = vec![self.store.ensure_child(d, slot)];
         let mut first = None;
+        // (what is handed over is written as large as what is written by hand in this window, with a sheet filling
+        // it: on a phone that is a note to a sheet, as wide as the sheet)
+        let size = if own { (16.0 / self.w.min(self.h).max(1.0)).clamp(0.0185, 0.05) } else { 0.0185 };
+        let per = if size > 0.03 { 1 } else { 2 };
         for (i, text) in notes.iter().enumerate() {
-            while dice.len() <= i / 12 {
+            while dice.len() <= i / (6 * per) {
                 let n = dice.len();
                 let next = self.store.ensure_child(dice[(n - 1) / SLOTS], (n - 1) % SLOTS);
                 dice.push(next);
             }
-            let k = i % 12;
-            let (x, w) = if k % 2 == 1 { (0.6, 0.35) } else { (0.05, 0.36) };
-            let id = self.store.add_block(dice[i / 12], k / 2, x, 0.08, w, 0.0185, text);
+            let k = i % (6 * per);
+            let (x, w) = if per == 1 { (0.05, 0.9) } else if k % 2 == 1 { (0.6, 0.35) } else { (0.05, 0.36) };
+            let id = self.store.add_block(dice[i / (6 * per)], k / per, x, 0.08, w, size, text);
             first.get_or_insert(id);
         }
         self.store.touch();

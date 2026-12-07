@@ -22,6 +22,7 @@ const WORDS = {
     new_versions: 'new versions', look_hint: 'Once a day the program asks whether there is a later Kubushka. Nothing about you or your notebooks is sent.', look_on: 'look for them', look_off: 'do not look', look_now: 'look now', version_is: 'This is Kubushka {}.', latest: 'There is no later one.',
     first_folder: 'Where shall the notebooks lie?', first_folder_hint: 'Choose a folder on this device. Kubushka reads and writes there, and nowhere else.', choose_folder: 'choose a folder…', in_downloads: '“{}” lies in your downloads',
     open_elsewhere: 'open from elsewhere…', elsewhere: 'elsewhere', in_folder: 'in the folder', forget: 'no longer show here', not_reached: '“{}” cannot be reached right now.',
+    share_into: 'Into which notebook?', share_more: 'and {} more', share_none: 'Nothing of it can be laid into a notebook.', share_big: '“{}” is too large for a notebook.',
   },
   de: {
     name_of: 'Deutsch', rtl: false,
@@ -42,6 +43,7 @@ const WORDS = {
     new_versions: 'neue Versionen', look_hint: 'Einmal am Tag fragt das Programm, ob es ein neueres Kubushka gibt. Nichts über dich oder deine Notizbücher wird gesendet.', look_on: 'nachsehen', look_off: 'nicht nachsehen', look_now: 'jetzt nachsehen', version_is: 'Dies ist Kubushka {}.', latest: 'Ein neueres gibt es nicht.',
     first_folder: 'Wo sollen die Notizbücher liegen?', first_folder_hint: 'Wähle einen Ordner auf diesem Gerät. Kubushka liest und schreibt dort, und nirgends sonst.', choose_folder: 'Ordner wählen …', in_downloads: '„{}“ liegt in deinen Downloads',
     open_elsewhere: 'von anderswo öffnen …', elsewhere: 'anderswo', in_folder: 'im Ordner', forget: 'hier nicht mehr zeigen', not_reached: '„{}“ ist gerade nicht zu erreichen.',
+    share_into: 'In welches Notizbuch?', share_more: 'und {} weitere', share_none: 'Davon lässt sich nichts in ein Notizbuch legen.', share_big: '„{}“ ist zu groß für ein Notizbuch.',
   },
   fr: {
     name_of: 'Français', rtl: false,
@@ -62,6 +64,7 @@ const WORDS = {
     new_versions: 'nouvelles versions', look_hint: 'Une fois par jour, le programme demande s’il existe un Kubushka plus récent. Rien sur vous ni sur vos carnets n’est envoyé.', look_on: 'vérifier', look_off: 'ne pas vérifier', look_now: 'vérifier maintenant', version_is: 'Ceci est Kubushka {}.', latest: 'Il n’y en a pas de plus récent.',
     first_folder: 'Où ranger les carnets ?', first_folder_hint: 'Choisissez un dossier sur cet appareil. Kubushka y lit et y écrit, et nulle part ailleurs.', choose_folder: 'choisir un dossier…', in_downloads: '« {} » se trouve dans vos téléchargements',
     open_elsewhere: 'ouvrir depuis ailleurs…', elsewhere: 'ailleurs', in_folder: 'dans le dossier', forget: 'ne plus montrer ici', not_reached: '« {} » est hors d’atteinte pour l’instant.',
+    share_into: 'Dans quel carnet ?', share_more: 'et {} de plus', share_none: 'Rien de cela ne peut être mis dans un carnet.', share_big: '« {} » est trop volumineux pour un carnet.',
   },
   es: {
     name_of: 'Español', rtl: false,
@@ -82,6 +85,7 @@ const WORDS = {
     new_versions: 'versiones nuevas', look_hint: 'Una vez al día el programa pregunta si hay un Kubushka más reciente. No se envía nada sobre ti ni sobre tus cuadernos.', look_on: 'buscar', look_off: 'no buscar', look_now: 'buscar ahora', version_is: 'Este es Kubushka {}.', latest: 'No hay ninguno más reciente.',
     first_folder: '¿Dónde guardar los cuadernos?', first_folder_hint: 'Elige una carpeta de este dispositivo. Kubushka lee y escribe allí, y en ningún otro lugar.', choose_folder: 'elegir una carpeta…', in_downloads: '«{}» está en tus descargas',
     open_elsewhere: 'abrir desde otro lugar…', elsewhere: 'en otro lugar', in_folder: 'en la carpeta', forget: 'no mostrar más aquí', not_reached: 'Ahora no se puede llegar a «{}».',
+    share_into: '¿En qué cuaderno?', share_more: 'y {} más', share_none: 'Nada de esto puede ponerse en un cuaderno.', share_big: '«{}» es demasiado grande para un cuaderno.',
   },
   pt: {
     name_of: 'Português', rtl: false,
@@ -102,6 +106,7 @@ const WORDS = {
     new_versions: 'novas versões', look_hint: 'Uma vez por dia o programa pergunta se há um Kubushka mais recente. Nada sobre você ou seus cadernos é enviado.', look_on: 'procurar', look_off: 'não procurar', look_now: 'procurar agora', version_is: 'Este é o Kubushka {}.', latest: 'Não há nenhum mais recente.',
     first_folder: 'Onde guardar os cadernos?', first_folder_hint: 'Escolha uma pasta neste dispositivo. O Kubushka lê e escreve ali, e em nenhum outro lugar.', choose_folder: 'escolher uma pasta…', in_downloads: '“{}” está nos seus downloads',
     open_elsewhere: 'abrir de outro lugar…', elsewhere: 'em outro lugar', in_folder: 'na pasta', forget: 'não mostrar mais aqui', not_reached: 'Não é possível chegar a “{}” agora.',
+    share_into: 'Em qual caderno?', share_more: 'e mais {}', share_none: 'Nada disto pode ser posto num caderno.', share_big: '“{}” é grande demais para um caderno.',
   },
   it: {
     name_of: 'Italiano', rtl: false,
@@ -122,6 +127,7 @@ const WORDS = {
     new_versions: 'nuove versioni', look_hint: 'Una volta al giorno il programma chiede se c’è un Kubushka più recente. Non viene inviato nulla su di te o sui tuoi quaderni.', look_on: 'controlla', look_off: 'non controllare', look_now: 'controlla ora', version_is: 'Questo è Kubushka {}.', latest: 'Non ce n’è uno più recente.',
     first_folder: 'Dove tenere i quaderni?', first_folder_hint: 'Scegli una cartella su questo dispositivo. Kubushka legge e scrive lì, e in nessun altro posto.', choose_folder: 'scegli una cartella…', in_downloads: '«{}» è nei tuoi download',
     open_elsewhere: 'apri da un altro posto…', elsewhere: 'altrove', in_folder: 'nella cartella', forget: 'non mostrare più qui', not_reached: '“{}” non è raggiungibile in questo momento.',
+    share_into: 'In quale quaderno?', share_more: 'e altri {}', share_none: 'Niente di questo può essere messo in un quaderno.', share_big: '“{}” è troppo grande per un quaderno.',
   },
   ru: {
     name_of: 'Русский', rtl: false,
@@ -142,6 +148,7 @@ const WORDS = {
     new_versions: 'новые версии', look_hint: 'Раз в день программа спрашивает, нет ли более новой Kubushka. Ничего о вас и ваших блокнотах не отправляется.', look_on: 'проверять', look_off: 'не проверять', look_now: 'проверить сейчас', version_is: 'Это Kubushka {}.', latest: 'Более новой нет.',
     first_folder: 'Где будут лежать блокноты?', first_folder_hint: 'Выберите папку на этом устройстве. Kubushka читает и пишет там — и больше нигде.', choose_folder: 'выбрать папку…', in_downloads: '«{}» лежит в загрузках',
     open_elsewhere: 'открыть из другого места…', elsewhere: 'в другом месте', in_folder: 'в папке', forget: 'больше не показывать здесь', not_reached: '«{}» сейчас недоступен.',
+    share_into: 'В какой блокнот?', share_more: 'и ещё {}', share_none: 'Ничего из этого нельзя положить в блокнот.', share_big: '«{}» слишком велик для блокнота.',
   },
   ar: {
     name_of: 'العربية', rtl: true,
@@ -162,6 +169,7 @@ const WORDS = {
     new_versions: 'الإصدارات الجديدة', look_hint: 'مرة في اليوم يسأل البرنامج إن كان هناك كوبوشكا أحدث. لا يُرسَل شيء عنك أو عن دفاترك.', look_on: 'البحث عنها', look_off: 'عدم البحث', look_now: 'البحث الآن', version_is: 'هذا كوبوشكا {}.', latest: 'لا يوجد إصدار أحدث.',
     first_folder: 'أين تُحفظ الدفاتر؟', first_folder_hint: 'اختر مجلدًا على هذا الجهاز. كوبوشكا يقرأ ويكتب هناك، ولا في أي مكان آخر.', choose_folder: 'اختيار مجلد…', in_downloads: '«{}» موجود في تنزيلاتك',
     open_elsewhere: 'فتح من مكان آخر…', elsewhere: 'في مكان آخر', in_folder: 'في المجلد', forget: 'عدم عرضه هنا بعد الآن', not_reached: 'تعذّر الوصول إلى «{}» الآن.',
+    share_into: 'في أي دفتر؟', share_more: 'و{} أخرى', share_none: 'لا شيء من هذا يمكن وضعه في دفتر.', share_big: '«{}» أكبر من أن يوضع في دفتر.',
   },
   fa: {
     name_of: 'فارسی', rtl: true,
@@ -182,6 +190,7 @@ const WORDS = {
     new_versions: 'نسخه‌های تازه', look_hint: 'برنامه روزی یک بار می‌پرسد که آیا کوبوشکای تازه‌تری هست. چیزی دربارهٔ شما یا دفترهایتان فرستاده نمی‌شود.', look_on: 'بررسی شود', look_off: 'بررسی نشود', look_now: 'اکنون بررسی شود', version_is: 'این کوبوشکا {} است.', latest: 'نسخهٔ تازه‌تری نیست.',
     first_folder: 'دفترها کجا باشند؟', first_folder_hint: 'پوشه‌ای در این دستگاه برگزینید. کوبوشکا همان‌جا می‌خواند و می‌نویسد، و نه در جای دیگر.', choose_folder: 'گزینش پوشه…', in_downloads: '«{}» در بارگیری‌های شماست',
     open_elsewhere: 'باز کردن از جای دیگر…', elsewhere: 'جای دیگر', in_folder: 'در پوشه', forget: 'دیگر اینجا نشان نده', not_reached: 'اکنون به «{}» دسترسی نیست.',
+    share_into: 'در کدام دفتر؟', share_more: 'و {} مورد دیگر', share_none: 'هیچ‌چیز از این را نمی‌توان در دفتری گذاشت.', share_big: '«{}» برای یک دفتر بیش از حد بزرگ است.',
   },
   he: {
     name_of: 'עברית', rtl: true,
@@ -202,6 +211,7 @@ const WORDS = {
     new_versions: 'גרסאות חדשות', look_hint: 'פעם ביום התוכנה שואלת אם יש Kubushka חדש יותר. שום דבר עליך או על המחברות שלך לא נשלח.', look_on: 'לבדוק', look_off: 'לא לבדוק', look_now: 'לבדוק עכשיו', version_is: 'זהו Kubushka {}.', latest: 'אין גרסה חדשה יותר.',
     first_folder: 'איפה יישמרו המחברות?', first_folder_hint: 'בחרו תיקייה במכשיר הזה. Kubushka קורא וכותב שם, ולא בשום מקום אחר.', choose_folder: 'בחירת תיקייה…', in_downloads: '״{}״ נמצא בהורדות שלך',
     open_elsewhere: 'לפתוח ממקום אחר…', elsewhere: 'במקום אחר', in_folder: 'בתיקייה', forget: 'לא להציג כאן עוד', not_reached: 'אי אפשר להגיע אל ”{}“ כרגע.',
+    share_into: 'לאיזו מחברת?', share_more: 'ועוד {}', share_none: 'שום דבר מזה אינו יכול להיכנס למחברת.', share_big: '”{}“ גדול מדי למחברת.',
   },
   hi: {
     name_of: 'हिन्दी', rtl: false,
@@ -222,6 +232,7 @@ const WORDS = {
     new_versions: 'नए संस्करण', look_hint: 'दिन में एक बार प्रोग्राम पूछता है कि कोई नया Kubushka है या नहीं। आपके या आपकी नोटबुकों के बारे में कुछ नहीं भेजा जाता।', look_on: 'देखते रहें', look_off: 'न देखें', look_now: 'अभी देखें', version_is: 'यह Kubushka {} है।', latest: 'इससे नया कोई नहीं है।',
     first_folder: 'नोटबुकें कहाँ रखी जाएँ?', first_folder_hint: 'इस डिवाइस पर एक फ़ोल्डर चुनिए। Kubushka वहीं पढ़ता और लिखता है, और कहीं नहीं।', choose_folder: 'फ़ोल्डर चुनें…', in_downloads: '“{}” आपके डाउनलोड में रखा है',
     open_elsewhere: 'कहीं और से खोलें…', elsewhere: 'कहीं और', in_folder: 'फ़ोल्डर में', forget: 'यहाँ अब न दिखाएँ', not_reached: '“{}” तक अभी पहुँचा नहीं जा सकता।',
+    share_into: 'किस नोटबुक में?', share_more: 'और {} अन्य', share_none: 'इसमें से कुछ भी नोटबुक में नहीं रखा जा सकता।', share_big: '“{}” नोटबुक के लिए बहुत बड़ा है।',
   },
   zh: {
     name_of: '中文', rtl: false,
@@ -242,6 +253,7 @@ const WORDS = {
     new_versions: '新版本', look_hint: '程序每天询问一次是否有更新的 Kubushka。不会发送任何关于你或你的笔记本的信息。', look_on: '检查', look_off: '不检查', look_now: '现在检查', version_is: '这是 Kubushka {}。', latest: '没有更新的版本。',
     first_folder: '笔记本放在哪里？', first_folder_hint: '在这台设备上选一个文件夹。Kubushka 只在那里读写，别处一概不碰。', choose_folder: '选择文件夹…', in_downloads: '“{}”已放在“下载”文件夹里',
     open_elsewhere: '从别处打开…', elsewhere: '别处', in_folder: '在文件夹里', forget: '不再在此显示', not_reached: '现在无法访问“{}”。',
+    share_into: '放进哪个笔记本？', share_more: '另有 {} 个', share_none: '其中没有可以放进笔记本的内容。', share_big: '“{}”太大，放不进笔记本。',
   },
   ja: {
     name_of: '日本語', rtl: false,
@@ -262,6 +274,7 @@ const WORDS = {
     new_versions: '新しいバージョン', look_hint: '一日に一度、より新しい Kubushka があるかを問い合わせます。あなたやノートブックについては何も送りません。', look_on: '確認する', look_off: '確認しない', look_now: '今すぐ確認', version_is: 'これは Kubushka {} です。', latest: 'これより新しいものはありません。',
     first_folder: 'ノートブックをどこに置きますか？', first_folder_hint: 'この端末のフォルダをひとつ選んでください。Kubushka はそこでだけ読み書きし、ほかの場所には触れません。', choose_folder: 'フォルダを選ぶ…', in_downloads: '「{}」はダウンロードフォルダにあります',
     open_elsewhere: 'ほかの場所から開く…', elsewhere: 'ほかの場所', in_folder: 'フォルダーに', forget: 'ここには表示しない', not_reached: '「{}」には今つながりません。',
+    share_into: 'どのノートブックに入れますか？', share_more: 'ほか {} 件', share_none: 'ノートブックに入れられるものがありません。', share_big: '「{}」はノートブックに入れるには大きすぎます。',
   },
   ko: {
     name_of: '한국어', rtl: false,
@@ -282,6 +295,7 @@ const WORDS = {
     new_versions: '새 버전', look_hint: '하루에 한 번, 더 새로운 Kubushka가 있는지 묻습니다. 사용자나 노트북에 관한 것은 아무것도 보내지 않습니다.', look_on: '확인하기', look_off: '확인하지 않기', look_now: '지금 확인', version_is: '이것은 Kubushka {}입니다.', latest: '더 새로운 것은 없습니다.',
     first_folder: '노트북을 어디에 둘까요?', first_folder_hint: '이 기기에서 폴더를 하나 고르세요. Kubushka는 그곳에서만 읽고 쓰며, 다른 곳은 건드리지 않습니다.', choose_folder: '폴더 고르기…', in_downloads: '“{}”은(는) 다운로드 폴더에 있습니다',
     open_elsewhere: '다른 곳에서 열기…', elsewhere: '다른 곳', in_folder: '폴더에', forget: '여기에 더 이상 표시 안 함', not_reached: '지금은 “{}”에 닿을 수 없습니다.',
+    share_into: '어느 노트북에 넣을까요?', share_more: '외 {}개', share_none: '노트북에 넣을 수 있는 것이 없습니다.', share_big: '“{}”은(는) 노트북에 넣기에는 너무 큽니다.',
   },
 };
 const CODES = Object.keys(WORDS);

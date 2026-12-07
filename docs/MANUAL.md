@@ -1180,10 +1180,17 @@ folder.
 Dropbox, Nextcloud and their like - come to a phone in two ways, and the app
 takes both:
 
-- *As a folder.* Where the keeper of a drive lets a program have a folder
-  (Nextcloud does; so does whatever keeps a folder of the phone itself in step
-  with a drive), choose that folder as the folder of the notebooks. Everything
-  is then as above.
+- *As a folder.* Where a folder of the phone itself is kept in step with
+  another device - Syncthing does that, between a phone and a computer, without
+  a drive in between - or where the keeper of a drive lets a program have a
+  folder of it, choose that folder as the folder of the notebooks. Everything
+  is then as above, and it is the way that serves best for writing on two
+  devices: on the computer the launcher is given the same folder, a saving
+  travels to the other device by itself, and a saving there that meets it is
+  merged with it, note by note (see *Saving*). Should the two savings pass each
+  other before either device has heard of the other, Syncthing keeps both
+  files - the second beside the first, with `sync-conflict` in its name - and
+  **⋯ → merge a copy** makes one of them again.
 - *File by file.* Google Drive and OneDrive hand a program single files, not
   folders - the chooser of the phone does not offer them when a folder is asked
   for. So a notebook there is opened by itself: **⋯ → open from elsewhere…**
@@ -1221,6 +1228,23 @@ What a phone makes differ:
   notebooks - a phone has no trash for the files of a program. It can be taken
   back from there with the files app.
 - **show in folder** opens the folder in the files app.
+- **Sharing with Kubushka.** The app is among those the phone offers when
+  something is shared - a page out of a browser, words that are marked, a
+  picture, a recording, any file, or several at once. The overview then asks
+  *into which notebook?*: press one, or make a new one for it (**cancel**, or
+  the way back, and nothing is laid anywhere). The notebook opens, and what was
+  shared lies on a die of its own that held nothing until then - the free one
+  nearest to where the notebook was left - never among what is being written on
+  a sheet. Words become a note; a link that came with a title is written as a
+  link under that title; a file travels inside the notebook, with a note that
+  shows it (a picture, a sound or a film as such, anything else as a file to
+  open); words that come with one file are one note with it; a file of plain
+  words or of Markdown is taken as its words. A notebook that had nothing
+  unsaved is saved with it at once - what was sent to it from elsewhere is not
+  to be lost with the app; one that was being written in is left as it is,
+  unsaved, and saved by whoever writes there. A notebook that carries an earlier
+  Kubushka takes what is shared as it takes a file that is attached: on the
+  sheet in front. A file larger than a notebook takes (64 MB) is not taken.
 - A notebook that lies elsewhere can be opened *with* Kubushka, from the files
   app. If the phone lets the app write the file, it is opened where it lies and
   saved there; if it may only be read - what is opened out of a mail, mostly -

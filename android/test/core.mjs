@@ -48,7 +48,7 @@ const pairs = [['0.1.4', '0.1.3'], ['0.1.3', '0.1.4'], ['1.10.0', '1.9.3'], ['',
 
 // ---- the Java side: built here, asked everything at once
 const out = join(tmp, 'classes');
-const jc = spawnSync('javac', ['-Xlint:-options', '-d', out, join(here, '../src/io/github/kubushka/Core.java'), join(here, 'CoreCheck.java')], { encoding: 'utf8' });
+const jc = spawnSync('javac', ['-Xlint:-options', '-d', out, join(here, '../src/io/github/kubushka/kubushka/Core.java'), join(here, 'CoreCheck.java')], { encoding: 'utf8' });
 if (jc.status !== 0) { console.error(jc.stderr); process.exit(2); }
 const asks = [];
 for (const name of Object.keys(paths)) asks.push(['inspect', paths[name]]);
@@ -57,7 +57,7 @@ for (const extra of process.argv.slice(2)) renews.push(['built.html', extra]);
 renews.forEach(([fresh, old], i) => asks.push(['renew', paths[fresh], paths[old], join(tmp, 'renewed-' + i)]));
 for (const name of names) asks.push(['name', JSON.stringify(name)]);
 for (const [a, b] of pairs) asks.push(['later', a, b]);
-const run = spawnSync('java', ['-cp', out, 'io.github.kubushka.CoreCheck'], { input: asks.map((a) => a.join('\t')).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 28 });
+const run = spawnSync('java', ['-cp', out, 'io.github.kubushka.kubushka.CoreCheck'], { input: asks.map((a) => a.join('\t')).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 28 });
 if (run.status !== 0) { console.error(run.stderr); process.exit(2); }
 const said = run.stdout.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l));
 let at = 0;

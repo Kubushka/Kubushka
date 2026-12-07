@@ -430,6 +430,15 @@ pub unsafe extern "C" fn import_notes(p: *mut u8, n: usize, now: f64) {
     host::frame();
 }
 
+/// What another program hands the notebook, as notes (as for `import_notes`): they
+/// get a die of their own that holds nothing yet.
+#[no_mangle]
+pub unsafe extern "C" fn shared(p: *mut u8, n: usize, now: f64) {
+    let text = take(p, n);
+    with(now, |app| app.shared(&text));
+    host::frame();
+}
+
 /// The words the host asks for a password with, a line each, at `out_ptr()`.
 #[no_mangle]
 pub extern "C" fn lock_words() -> usize {
@@ -512,6 +521,16 @@ pub extern "C" fn touched() -> u32 {
     with(0.0, |app| match &app.looking {
         Some(l) => (l.touched || l.rev != l.saved_rev) as u32,
         None => (app.touched || app.store.rev != app.saved_rev) as u32,
+    })
+}
+
+/// Has anything been written, drawn or taken away since loading or saving? (Not: looked
+/// at from elsewhere - a view that moved is saved with the rest, and no loss without it.)
+#[no_mangle]
+pub extern "C" fn changed() -> u32 {
+    with(0.0, |app| match &app.looking {
+        Some(l) => (l.rev != l.saved_rev) as u32,
+        None => (app.store.rev != app.saved_rev) as u32,
     })
 }
 

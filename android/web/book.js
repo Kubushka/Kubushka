@@ -77,6 +77,47 @@
 
   window.print = () => host.print(key);
 
+  // What was shared with the app, for this notebook: the app says what there is - words as they are, files
+  // by their number - and the files are fetched from the notebook's own address. The notebook lays it all
+  // on a die that holds nothing yet; one of an earlier make, which knows nothing of that, takes it as it
+  // takes files chosen and notes brought in: on the sheet in front. A notebook that had nothing unsaved is
+  // saved with it at once - what was sent to it from elsewhere is not to be lost with the app.
+  const take = async (m) => {
+    let notes = 0;
+    try {
+      let book = null;
+      // (a notebook under a password is there when it has been opened)
+      for (let i = 0; i < 2400 && !book; i++) {
+        const b = window.kubushka || window.alea;
+        if (b && b.ex && (b.takeShared || b.takeFiles)) book = b; else await new Promise((r) => setTimeout(r, 250));
+      }
+      if (!book) throw new Error('no notebook');
+      // (nothing unsaved: nothing written, that is - a view that was moved is nobody's loss)
+      const unsaved = () => !!(book.ex.changed ? book.ex.changed() : book.ex.touched && book.ex.touched());
+      const clean = !unsaved();
+      const things = [];
+      for (const th of m.things) {
+        if (th.file === undefined) { things.push({ text: String(th.text || ''), title: String(th.title || '') }); continue; }
+        try {
+          const r = await plain('/.kubushka/shared/' + m.token + '/' + th.file, { cache: 'no-store' });
+          if (r.ok) things.push(new File([await r.blob()], th.name || 'file', { type: th.type || '' }));
+        } catch (_) { /* then without it */ }
+      }
+      if (typeof book.takeShared === 'function') notes = await book.takeShared(things);
+      else {
+        const files = things.filter((x) => x instanceof Blob), words = things.filter((x) => !(x instanceof Blob) && x.text.trim());
+        if (words.length && book.importFiles) {
+          const said = (w) => { const text = w.text.trim(), title = w.title.replace(/\s+/g, ' ').trim(); return !title || title === text ? text : /^https?:\/\/\S+$/.test(text) ? '[' + title.replace(/[\[\]]/g, ' ') + '](' + text + ')' : '# ' + title + '\n\n' + text; };
+          await book.importFiles(words.map((w, i) => new File([said(w)], 'note-' + (i + 1) + '.md', { type: 'text/markdown' })));
+          notes += words.length;
+        }
+        if (files.length && book.takeFiles) { await book.takeFiles(files, -1, -1); notes += files.length; }
+      }
+      if (notes && clean && m.save && book.save && unsaved()) await book.save();
+    } catch (_) { /* said below: nothing came of it */ }
+    host.shared(key, String(m.token), notes | 0);
+  };
+
   // (the app can ask for a file by its address: one the notebook opened in a window of
   // its own, and that the browser in the app has no way to show)
   // The keyboard of the phone lies over the foot of the notebook. The browser in the app does not say
@@ -94,5 +135,5 @@
   const cover = (px) => { keys = Math.max(0, +px || 0); return tell(); };
   if (window.visualViewport) for (const what of ['resize', 'scroll']) window.visualViewport.addEventListener(what, () => { if (keys) setTimeout(tell, 0); });
 
-  Object.defineProperty(window, '__kubushkaHost', { value: Object.freeze({ out, cover }) });
+  Object.defineProperty(window, '__kubushkaHost', { value: Object.freeze({ out, cover, take }) });
 })();

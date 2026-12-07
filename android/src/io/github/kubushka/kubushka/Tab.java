@@ -1,4 +1,4 @@
-package io.github.kubushka;
+package io.github.kubushka.kubushka;
 
 import android.annotation.SuppressLint;
 import android.graphics.Bitmap;
@@ -73,6 +73,8 @@ final class Tab {
   Boolean covers;
   boolean asking;
   int told;
+  /// What was shared with the app and is to go into this notebook, until the notebook says it has it.
+  volatile Main.Share share;
   long snapped;
   /// A word that only this notebook's own page is told (see web/book.js).
   private final String secret;
@@ -146,7 +148,18 @@ final class Tab {
     } catch (Exception e) { /* gone already */ }
   }
 
+  /// The notebook is handed what was shared with the app: told what there is, it fetches the files from
+  /// its own address and lays everything on a die that holds nothing yet. (Asked again when the page has
+  /// loaded: before that there is nobody to tell.)
+  void give() {
+    final Main.Share s = share;
+    if (s == null || s.told || loading) return;
+    ask("(window.__kubushkaHost && __kubushkaHost.take) ? (__kubushkaHost.take(" + s.forBook(book.writable) + "), true) : false", (v) -> { if ("true".equals(v)) s.told = true; else main.shared(this, s.token, -1); });
+  }
+
   void reload() {
+    final Main.Share s = share;
+    if (s != null) s.told = false;
     loading = true;
     ready = false;
     covers = null;
@@ -205,6 +218,18 @@ final class Tab {
       // (a frame that is led to this address is a page being opened, not the notebook asking for its file)
       String accept = header(q, "Accept");
       if (header(q, "Upgrade-Insecure-Requests") != null || (accept != null && accept.toLowerCase(Locale.ROOT).startsWith("text/html"))) return no(403);
+    }
+    // (what was shared with the app, for the notebook it is to go into - and for nobody else)
+    final String asked = u.getPath() == null ? "" : u.getPath();
+    if (asked.startsWith("/.kubushka/shared/")) {
+      final Main.Share s = share;
+      final String[] part = asked.substring(18).split("/");
+      java.io.File f = null;
+      if (s != null && method.equals("GET") && !q.isForMainFrame() && part.length == 2 && part[0].equals(s.token)) try { f = s.files.get(Integer.parseInt(part[1])); } catch (RuntimeException e) { f = null; }
+      if (f == null) return no(404);
+      Map<String, String> sh = new HashMap<>();
+      sh.put("Cache-Control", "no-store");
+      try { return new WebResourceResponse("application/octet-stream", null, 200, "OK", sh, new java.io.FileInputStream(f)); } catch (IOException e) { return no(404); }
     }
     if (!book.file.equals(u.getPath() == null || u.getPath().isEmpty() ? null : u.getPath().substring(1))) return no(404);
     Map<String, String> h = new HashMap<>();
@@ -348,6 +373,10 @@ final class Tab {
 
     @JavascriptInterface public void fileFailed(String word, String name) {
       if (mine(word)) main.say("not_saved", name == null || name.isEmpty() ? book.name() : name);
+    }
+
+    @JavascriptInterface public void shared(String word, String token, int notes) {
+      if (mine(word)) main.shared(Tab.this, token, notes);
     }
 
     @JavascriptInterface public void print(String word) {

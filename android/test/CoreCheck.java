@@ -1,4 +1,4 @@
-package io.github.kubushka;
+package io.github.kubushka.kubushka;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

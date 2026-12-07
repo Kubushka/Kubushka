@@ -1708,6 +1708,36 @@
     }
   }
 
+  // What another program hands the notebook - on a phone, what is shared with it: words (with what
+  // they are called, if they are called something), a link, files. Each becomes a note - a file one
+  // that shows it, and the file travels inside the notebook; a file of plain words is its words - and
+  // the notes are laid on a die of their own that holds nothing yet. Says how many notes it made.
+  async function takeShared(things) {
+    const words = [], shown = [], whole = [];
+    const clean = (text) => text.replace(/[\u001e\u001f]/g, ' ');
+    for (const th of [].concat(things || [])) {
+      if (th instanceof Blob) {
+        const name = String(th.name || 'file').split(/[\\/]/).pop() || 'file';
+        if (th.size > LIMIT) { ex.attached(...put(name), -1, -1, 0, now()); continue; }
+        let bytes;
+        try { bytes = new Uint8Array(await th.arrayBuffer()); } catch (_) { continue; }
+        if (/\.(md|markdown|txt)$/i.test(name) && bytes.length <= 1 << 20) whole.push(name + '\u001f' + clean(dec.decode(bytes)));
+        else shown.push('![](' + putFile(name, th.type, bytes).replace(/ /g, '%20') + ')');
+      } else if (th && typeof th.text === 'string' && th.text.trim()) {
+        const text = th.text.trim(), title = String(th.title || '').replace(/\s+/g, ' ').trim();
+        // (a link that is called something is written as such a link; other words get what they are called as a heading)
+        if (!title || title === text) words.push(text);
+        else if (/^https?:\/\/\S+$/.test(text)) words.push('[' + title.replace(/[\[\]]/g, ' ') + '](' + text + ')');
+        else words.push('# ' + title + '\n\n' + text);
+      }
+    }
+    // (words that come with one file are what is said about it: one note, the file under the words)
+    const said = words.length === 1 && shown.length === 1 ? [words[0] + '\n\n' + shown[0]] : [...words, ...shown];
+    const notes = [...said.map((text, i) => 'note-' + (i + 1) + '\u001f' + clean(text)), ...whole];
+    if (notes.length) ex.shared(...put(notes.join('\u001e')), now());
+    return notes.length;
+  }
+
   // ---------------------------------------------------------------- Markdown, in and out
 
   // Files of Markdown become notes; the pictures and other files chosen with them
@@ -3396,7 +3426,7 @@
     // (a day as the language spoken writes it - what the program is told when it asks)
     day: (y, m, d) => { const at = ex.out_ptr(); return str(at, env.h_date(y, m, d, at, 96)); },
     numbers: () => { const at = ex.out_ptr(); return str(at, env.h_numbers(at, 96)); },
-    ex, serialize, save, sources, media, attachments, takeFiles, mergeWith, versions, htmlPicture, importFiles, zip, unzip, stamp: () => fileStamp,
+    ex, serialize, save, sources, media, attachments, takeFiles, takeShared, mergeWith, versions, htmlPicture, importFiles, zip, unzip, stamp: () => fileStamp,
     locked: () => !!lock,
     // (a hand with fingers, and a keyboard on the screen: what a phone would say)
     hands: (n) => ex.hands(n, now()), cover: (px) => { toldCover = Math.max(0, +px || 0); covered(); },

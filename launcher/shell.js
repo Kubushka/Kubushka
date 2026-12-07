@@ -156,6 +156,22 @@
     renderStale();
     renderNews();
   }
+  /// On a phone, something was shared with the app: the reader says into which notebook it goes, by pressing one -
+  /// or makes a new one for it.
+  function renderShare() {
+    const n = $('share'), s = st && st.share;
+    document.documentElement.classList.toggle('sharing', !!s);
+    n.hidden = !s;
+    if (!s) return n.replaceChildren();
+    const first = s.words ? '“' + s.words + '”' : '', rest = s.files || [];
+    const what = [first, rest.length ? rest[0] + (rest.length > 1 ? ' ' + t('share_more', fmtNum.format(rest.length - 1)) : '') : ''].filter(Boolean).join(' · ');
+    n.replaceChildren(el('b', { text: t('share_into') }), el('span', { class: 'gap' }), el('button', { class: 'chip', id: 'share-drop', text: t('cancel'), onclick: () => launcher.ask('shareDrop') }), el('i', { dir: 'auto', text: what }));
+  }
+  /// The notebook pressed is handed what was shared.
+  async function shareInto(file) {
+    const r = await launcher.ask('shareInto', file);
+    if (r && r.error) toast(t('not_reached', nameOf(String(file).split('/').pop())));
+  }
   /// Several notebooks carry an earlier Kubushka: one press for all of them.
   function renderStale() {
     const n = stale().length;
@@ -249,6 +265,8 @@
     if (failed(r)) return renderGrid(), document.querySelector('.new input').focus();
     Object.assign(ui, { creating: false, draft: null, bad: '' });
     renderGrid();
+    // (made for what was shared with the app: that is laid into it)
+    if (st && st.share && r && r.file) shareInto(r.file);
   }
   const pips = (now, pick) => el('div', { class: 'pips', role: 'group', 'aria-label': t('colour') },
     [0, 1, 2, 3, 4, 5].map((c) => el('button', { class: `pip c${c}` + (c === now ? ' on' : ''), 'aria-label': t('colour') + ' ' + (c + 1), 'aria-pressed': String(c === now), onclick: (e) => { e.stopPropagation(); pick(c); } })));
@@ -291,7 +309,7 @@
   }
 
   function card(b, n) {
-    const open = () => launcher.ask('open', b.file);
+    const open = () => (st && st.share ? shareInto(b.file) : launcher.ask('open', b.file));
     const info = b.info || {};
     // (nothing to be seen in it: never written in, or all that is in it is how it works, out of sight)
     const bare = info.fresh || (!info.locked && !info.sheets && !info.notes);
@@ -452,6 +470,7 @@
 
   function renderAll() {
     renderTabs();
+    renderShare();
     renderHead();
     renderGrid();
     renderPanel();
@@ -517,7 +536,18 @@
 
   // ---------------------------------------------------------------- what the program around this page says
 
-  launcher.on('state', (s) => { st = s; renderTabs(); });
+  launcher.on('state', (s) => {
+    const was = !!(st && st.share);
+    st = s;
+    renderTabs();
+    renderShare();
+    // (something was shared with the app: whatever was open on the overview makes way for the question)
+    if (!was && s.share) {
+      Object.assign(ui, { menu: null, confirming: null, panel: false, renaming: null });
+      renderAll();
+      $('start').scrollTo({ top: 0 });
+    }
+  });
   launcher.on('books', (list) => {
     if (JSON.stringify(list) === JSON.stringify(books)) return;
     books = list;
@@ -548,7 +578,8 @@
     if (ui.menu || ui.confirming || ui.creating || ui.panel || ui.renaming) {
       Object.assign(ui, { menu: null, confirming: null, creating: false, panel: false, renaming: null });
       renderAll();
-    } else launcher.ask('leave');
+    } else if (st && st.share) launcher.ask('shareDrop');
+    else launcher.ask('leave');
   });
 
   speak();

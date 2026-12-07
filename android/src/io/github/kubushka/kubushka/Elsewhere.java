@@ -1,4 +1,4 @@
-package io.github.kubushka;
+package io.github.kubushka.kubushka;
 
 import android.content.ContentResolver;
 import android.content.Context;

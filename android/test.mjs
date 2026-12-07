@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
 const { inspect, program } = createRequire(import.meta.url)(join(root, 'launcher/library.js'));
 const { WORDS } = createRequire(import.meta.url)(join(root, 'launcher/words.js'));
-const PKG = 'io.github.kubushka', FOLDER = 'KubushkaTest', DIR = '/sdcard/Documents/' + FOLDER, DOWN = '/sdcard/Download';
+const PKG = 'io.github.kubushka.kubushka', FOLDER = 'KubushkaTest', DIR = '/sdcard/Documents/' + FOLDER, DOWN = '/sdcard/Download';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const apk = join(here, 'out/kubushka-debug.apk');
 for (const f of [apk, join(root, 'kubushka.html')]) if (!existsSync(f)) { console.error(`${f} is missing: run ./build.sh and ./android/build.sh first`); process.exit(2); }
@@ -584,7 +584,9 @@ try {
   await ready(diary);
   await writeIn(diary, ' and a draft');
   sh('input keyevent 3');
-  await sleep(1500);
+  // (the draft is written the moment the notebook goes out of sight - and the browser in the app takes up to five
+  // seconds to lay it down for good: an app that is put away sooner than that after it was left has lost it)
+  await sleep(6500);
   sh(`am kill ${PKG}`);
   const killed = await until(() => sh(`pidof ${PKG}`) === '', 8000);
   pid = '';
@@ -695,6 +697,47 @@ try {
     unlisted && notMine.slice(0, 4).every((r) => r && r.error === 'not_a_notebook') && notMine[4] === null && !!turnedAway && (await tabsNow()).length === before2 && onDevice('Loose page.html') === pageText && !files().some((f) => /^Mine|Loose page \d/.test(f)),
     JSON.stringify([unlisted, notMine, turnedAway, await tabsNow(), files()]));
   sh(`rm -f '${DIR}/Loose page.html'`);
+
+  // ---------------------------------------------------------------- what another app shares with this one
+  // (words and a link as any app would send them; a file as only a test can: by a path swInto the app's own keeping,
+  // which the app takes from nobody else)
+  const inBook = (pg) => pg.ev('JSON.stringify(JSON.parse((window.kubushka || window.alea).notes()).dice.map((d) => (d.f || []).flatMap((f) => (f && f.b) || []).map((b) => b[5])))').then(JSON.parse);
+  const asking = () => shell.ev('JSON.stringify([!document.querySelector("#share").hidden, document.querySelector("#share").textContent, document.documentElement.classList.contains("sharing")])').then(JSON.parse);
+  // (nothing written that is not saved - where the view stands is another matter)
+  const unsaved = (pg) => pg.ev('!!kubushka.ex.changed()');
+  await home();
+  sh(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://example.org/shared' --es android.intent.extra.SUBJECT 'A shared page' -n ${PKG}/.Main`);
+  const swAsked = await until(async () => { const q = await asking(); return q[0] && q[2] && q[1].includes('A shared page') ? q : null; }, 10000);
+  await shell.press('.book[data-file="Journal.html"] .cover');
+  let swInto = await book('Journal.html');
+  await ready(swInto);
+  const swLinkNote = '[A shared page](https://example.org/shared)';
+  const swLaid = await until(async () => (await inBook(swInto)).find((d) => d.includes(swLinkNote)), 15000);
+  await until(async () => !(await unsaved(swInto)), 15000);
+  const swLaidSaved = onDevice('Journal.html').includes('[A shared page](https:');
+  const swAnswered = !(await asking())[0];
+  // a picture, with what is said about it - swInto the notebook that is open already
+  push(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), '/data/local/tmp/kubushka-pic.png');
+  sh(`run-as ${PKG} sh -c 'mkdir -p cache/t && cat > cache/t/pic.png' < /data/local/tmp/kubushka-pic.png`);
+  sh(`am start -a android.intent.action.SEND -t image/png --es android.intent.extra.TEXT 'seen on the way' --eu android.intent.extra.STREAM file:///data/user/0/${PKG}/cache/t/pic.png -n ${PKG}/.Main`);
+  const swAsked2 = await until(async () => { const q = await asking(); return q[0] && q[1].includes('seen on the way') && q[1].includes('pic.png') ? q : null; }, 10000);
+  const swOnStart2 = await onStart();
+  await shell.press('.book[data-file="Journal.html"] .cover');
+  const swPictured = await until(async () => (await inBook(swInto)).find((d) => d.includes('seen on the way\n\n![](pic.png)')), 15000);
+  await until(async () => !(await unsaved(swInto)), 15000);
+  const swPicSaved = onDevice('Journal.html').includes('data-file="pic.png"');
+  // not after all: the question goes, and a notebook pressed is just opened
+  sh(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'never mind' -n ${PKG}/.Main`);
+  await until(async () => (await asking())[0], 10000);
+  await shell.press('#share-drop');
+  const swDropped = !!(await until(async () => !(await asking())[0], 8000));
+  await shell.press('.book[data-file="Journal.html"] .cover');
+  await sleep(1500);
+  const swUntouched = !(await inBook(swInto)).some((d) => d.some((t) => t.includes('never mind'))) && !(await unsaved(swInto));
+  await home();
+  check('what another app shares with this one - words, a link, a picture - is laid into the notebook the reader presses on the overview: on a die of its own that held nothing, and saved with it; said "cancel", nothing is laid anywhere',
+    !!swAsked && !!swLaid && swLaid.length === 1 && swLaidSaved && swAnswered && !!swAsked2 && swOnStart2 && !!swPictured && swPictured.length === 1 && swPicSaved && swDropped && swUntouched,
+    JSON.stringify([swAsked, swLaid, swLaidSaved, swAnswered, swAsked2, swOnStart2, swPictured, swPicSaved, swDropped, swUntouched]));
 
   // ---------------------------------------------------------------- notebooks that lie elsewhere, kept where they lie
   // (as a drive would have them that is kept the same on other devices: single files, reached with the chooser of

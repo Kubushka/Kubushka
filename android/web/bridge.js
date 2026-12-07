@@ -3,7 +3,7 @@
 // (On a computer launcher/preload.js is this; the overview itself is the same file.)
 (() => {
   const host = window.KubushkaHost;
-  const ASKS = ['boot', 'ready', 'books', 'open', 'select', 'close', 'answer', 'create', 'rename', 'duplicate', 'trash', 'reveal', 'color', 'template', 'takeIn', 'folder', 'set', 'update', 'upgrade', 'layout', 'leave', 'openElsewhere', 'forget'];
+  const ASKS = ['boot', 'ready', 'books', 'open', 'select', 'close', 'answer', 'create', 'rename', 'duplicate', 'trash', 'reveal', 'color', 'template', 'takeIn', 'folder', 'set', 'update', 'upgrade', 'layout', 'leave', 'openElsewhere', 'forget', 'shareInto', 'shareDrop'];
   const TOLD = ['state', 'books', 'thumb', 'toast', 'new', 'update', 'back', 'folder'];
   const waiting = new Map(), heard = new Map();
   let n = 0;
