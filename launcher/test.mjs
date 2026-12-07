@@ -314,6 +314,13 @@ try {
 
   let list = await cards();
   check('it starts, and its first page shows the notebooks of the folder - and no page that is none', list.length === 1 && list[0][0] === 'Kitchen.html' && /\d{4}/.test(list[0][1]) && await onStart(), JSON.stringify(list));
+
+  // -- a page that is no notebook is nobody's business here: whoever asks, it stays as it lies
+  const pageWas = readFileSync(join(dirs.lib, 'some page.html'), 'utf8');
+  const notMine = JSON.parse(await shell.ev(`(async () => JSON.stringify([await launcher.ask('rename', 'some page.html', 'Mine'), await launcher.ask('duplicate', 'some page.html'), await launcher.ask('trash', 'some page.html'), await launcher.ask('update', 'some page.html'), (await launcher.ask('open', 'some page.html')) || null]))()`));
+  check('a page of the folder that is no notebook is not renamed, copied, thrown away, given the launcher\'s program or opened - whoever asks',
+    notMine.slice(0, 4).every((r) => r && r.error === 'not_a_notebook') && notMine[4] === null && readFileSync(join(dirs.lib, 'some page.html'), 'utf8') === pageWas && readdirSync(dirs.lib).filter((f) => /\.html$/.test(f)).sort().join() === 'Kitchen.html,some page.html' && (await tabsNow()).length === 0,
+    JSON.stringify([notMine, readdirSync(dirs.lib), await tabsNow()]));
   console.log(`       (the overview stood ${said} ms after the program was started, by its own clock; ${up} ms by this test's - on a display without a graphics card)`);
   await shell.shot('start-one.png');
 

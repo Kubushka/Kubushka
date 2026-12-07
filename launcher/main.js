@@ -512,7 +512,7 @@ const handle = (name, f) => ipcMain.handle(name, async (e, ...args) => {
   try {
     return await f(...args);
   } catch (err) {
-    return { error: /^(exists|bad_name|bad_kind)$/.test(err && err.message) ? err.message : err && err.code === 'EEXIST' ? 'exists' : 'failed', detail: String((err && err.message) || err) };
+    return { error: /^(exists|bad_name|bad_kind|not_a_notebook)$/.test(err && err.message) ? err.message : err && err.code === 'EEXIST' ? 'exists' : 'failed', detail: String((err && err.message) || err) };
   }
 });
 

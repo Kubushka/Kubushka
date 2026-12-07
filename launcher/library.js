@@ -341,6 +341,14 @@ class Library {
     return fs.existsSync(this.full(file));
   }
 
+  /// Is this file of the folder a notebook - now, as it lies there? Nothing that is not is renamed, copied,
+  /// thrown away or written by the launcher: a folder may hold other pages, and they are not its business.
+  async mine(file) {
+    let ok = false;
+    try { ok = !!inspect(await fsp.readFile(this.full(file), 'utf8')); } catch (_) { ok = false; }
+    if (!ok) throw new Error('not_a_notebook');
+  }
+
   /// A name nothing in the folder has yet: the one asked for, or that with a number.
   freeName(wish) {
     const base = cleanName(wish);
@@ -390,6 +398,7 @@ class Library {
     if (!n) throw new Error('bad_name');
     const to = n + '.html';
     if (to === file) return file;
+    await this.mine(file);
     // (another notebook of that name - but not this one, written with other capitals)
     if (to.toLowerCase() !== file.toLowerCase() && (await fsp.readdir(this.dir)).some((x) => x.toLowerCase() === to.toLowerCase())) throw new Error('exists');
     await fsp.rename(this.full(file), this.full(to));
@@ -405,6 +414,7 @@ class Library {
     const n = this.freeName(file.replace(/\.html?$/i, ''));
     if (!n) throw new Error('bad_name');
     const to = n + '.html';
+    await this.mine(file);
     await fsp.copyFile(this.full(file), this.full(to), fs.constants.COPYFILE_EXCL);
     const e = this.entry(to);
     e.color = (this.index[file] || {}).color || 0;
@@ -414,6 +424,7 @@ class Library {
 
   async remove(file) {
     const e = this.index[file];
+    await this.mine(file);
     await this.trash(this.full(file));
     if (e && e.id) await fsp.rm(this.thumbOf(e.id), { force: true }).catch(() => {});
     delete this.index[file];
