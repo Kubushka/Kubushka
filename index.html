@@ -257,7 +257,7 @@ footer .motto { margin-inline-end: auto; font-style: italic; }
     <div>
       <h1>Kubushka</h1>
       <p class="tag">A notebook on a die — and a quine.</p>
-      <p class="lead">Every side of the die is a sheet of paper. Click anywhere and write, draw on it, link one note to another. In the middle of every sheet lies a smaller die, with six sheets of its own.</p>
+      <p class="lead">Every side of the die is a sheet of paper. Click anywhere and write, draw on it, link one note to another. Under the middle of every sheet lies a smaller die, with six sheets of its own.</p>
       <p class="lead">All of it — the notes, the program, the program's source — is <b>one HTML file</b> that saves itself.</p>
       <div class="chips">
         <a class="chip big on" href="#try">Open the notebook</a>
@@ -266,7 +266,7 @@ footer .motto { margin-inline-end: auto; font-style: italic; }
       </div>
       <p class="small name"><i>Kub</i>, a cube — that holds cubes the way a <i>matryoshka</i> holds dolls.</p>
     </div>
-    <div class="stage" id="stage" role="img" aria-label="A die whose six sides are sheets of paper; on every sheet lies a smaller die. Drag to turn it.">
+    <div class="stage" id="stage" role="img" aria-label="A die whose six sides are sheets of paper; under every sheet lies a smaller die. Drag to turn it.">
       <div class="tilt"><div class="cube l0" id="die"></div></div>
       <p class="hint">drag to turn the die</p>
     </div>
@@ -288,12 +288,12 @@ footer .motto { margin-inline-end: auto; font-style: italic; }
     <p class="eyebrow"><i><b class="o"></b><b class="o"></b><b class="o"></b><b class="o"></b><b></b><b class="o"></b><b class="o"></b><b class="o"></b><b class="o"></b></i> one</p>
     <h2>Dice within dice</h2>
     <p class="lead">A sheet always fills the window. It never scrolls and is never upside down. When it is full, you do not get a longer page — you go <em>into</em> it.</p>
-    <p>The small die in the middle of a sheet has six sheets of its own, each with a die in its middle. And the die you are on lies on a sheet of a larger one. A project gets a die; its parts get the dice on its sheets.</p>
+    <p>Under the middle of a sheet lies a smaller die with six sheets of its own, and a die under each of those. It is out of sight and out of the way: you write and draw straight across the middle. It shows on the way in, under what is written there. And the die you are on lies under a sheet of a larger one. A project gets a die; its parts get the dice under its sheets.</p>
     <dl class="keys">
       <dt><kbd>Ctrl</kbd> + drag</dt><dd>turn the die, squarely, to the sheet next door</dd>
-      <dt><kbd>Ctrl</kbd> + wheel</dt><dd>into the die in the middle — or out, to the one this die lies on</dd>
+      <dt><kbd>Ctrl</kbd> + wheel</dt><dd>into the die under the middle — or out, to the one this die lies under</dd>
       <dt><kbd>Alt</kbd> + wheel</dt><dd>a magnifying glass for small print</dd>
-      <dt>two fingers</dt><dd>turn; a pinch goes in and out</dd>
+      <dt>two fingers</dt><dd>turn; a pinch magnifies, and a deep one on the middle goes in</dd>
     </dl>
   </div>
   <div class="figure rise">
@@ -378,7 +378,7 @@ weave --unweave kubushka.html dir
 ./build.sh --notes old.html</pre>
   </div>
   <div class="figure file rise">
-    <div class="tab"><span>kubushka.html</span><span style="margin-inline-start:auto">4.2 MB</span></div>
+    <div class="tab"><span>kubushka.html</span><span style="margin-inline-start:auto">4.4 MB</span></div>
     <div class="part"><i>I</i><b>The program</b><em>1.6 MB of WebAssembly</em><span>Rust, compiled. It paints every sheet on one canvas.</span></div>
     <div class="part"><i>II</i><b>Its source</b><em>39 files</em><span>Everything it was built from — tests and manual too.</span></div>
     <div class="part"><i>III</i><b>Your notes</b><em>and their history</em><span>Words, ink, pictures and files, with the earlier versions.</span></div>
@@ -397,7 +397,7 @@ weave --unweave kubushka.html dir
     <div class="strip"><b>kubushka.html</b><span class="small" id="said"></span><a href="kubushka.html" target="_blank" rel="noopener" id="own">in a tab of its own ↗</a><a href="kubushka.html" download="kubushka.html">download</a></div>
     <div class="room" id="room">
       <img class="still" src="assets/notebook.png" alt="" loading="lazy">
-      <div class="ask"><button class="chip big on" id="open">Open the notebook here</button><span class="small">4.2 MB, once — then it needs nothing from the net</span></div>
+      <div class="ask"><button class="chip big on" id="open">Open the notebook here</button><span class="small">4.4 MB, once — then it needs nothing from the net</span></div>
     </div>
   </div>
   <div class="chips langs rise" id="langs" role="group" aria-label="language of the notebook"></div>
