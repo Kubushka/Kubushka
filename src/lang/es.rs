@@ -137,7 +137,7 @@ Cada cara es una hoja de papel. **Haz clic en cualquier parte y escribe.** Markd
 - **Alt + rueda** es una lupa para la letra pequeña; la rueda sola desplaza la vista
 - táctil: un dedo desplaza la vista, dos giran y acercan; un dedo que reposa sobre una nota la agarra; un toque acerca la letra pequeña
 - lo escrito en una ventana más ancha se ve entero en una estrecha, y más pequeño
-- **encuadrar** vuelve a enderezar la hoja",
+- **encuadrar** vuelve a enderezar la hoja; en un móvil muestra la hoja entera",
         wells: "## Un dado por hoja
 En el centro de cada hoja descansa un dado más pequeño con seis hojas propias. Acércate y ya estás en él. Aléjate y resulta que este dado también descansa sobre una hoja. Sigue así en ambas direcciones.",
         where_to: "## Adónde ir

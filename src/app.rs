@@ -739,6 +739,9 @@ pub struct App {
     /// far the view has been raised so that the line being written shows above it.
     pub cover: f64,
     pub raise: f64,
+    /// How large notes are written in this notebook as a rule (see `usual_size`), as it was
+    /// when the sheets last took their shape.
+    pub usual: f64,
     /// Where the caret was painted, in the frame being drawn.
     pub caret_y: Option<f64>,
     /// When the pointer went down.
@@ -880,6 +883,7 @@ impl App {
             rolled: Vec::new(),
             cover: 0.0,
             raise: 0.0,
+            usual: USUAL,
             caret_y: None,
             down_at: 0.0,
             bar_h: 0.0,
@@ -1131,6 +1135,7 @@ impl App {
     /// Give the sheets the room they need. The view keeps what it shows.
     /// (`more_only`: in the middle of work, sheets grow but do not shrink.)
     pub fn make_room(&mut self, more_only: bool) -> bool {
+        self.usual = self.usual_size().unwrap_or(USUAL);
         let mut need = self.shape_needed();
         let was = shape();
         if more_only {
@@ -1141,22 +1146,33 @@ impl App {
         }
         let old = self.min_side();
         self.shape_to(need);
+        self.rescale(old);
+        true
+    }
+
+    /// The sheets have got another size in the window (a whole one was `old` pixels to a
+    /// unit of paper): the view goes along with them. Not where a narrow window shows a
+    /// part of a sheet to be read - there the paper stays as large as it is.
+    pub fn rescale(&mut self, old: f64) {
+        if self.narrow() && self.cam.k > old * 1.0005 {
+            return;
+        }
         let k = self.min_side() / old;
         self.cam.k *= k;
         self.cam.t = self.cam.t * k;
-        true
     }
 
     /// The window has (or has got) a size: sheets take the shape they have in it.
     pub fn reshape(&mut self) {
         let need = self.shape_needed();
         self.shape_to(need);
+        self.usual = self.usual_size().unwrap_or(USUAL);
     }
 
     /// The opening view: the first sheet of the first die, fitting the window.
     pub fn default_cam(&mut self) {
         self.base = self.store.dice.iter().position(|d| d.parent.is_none()).unwrap_or(0);
-        self.cam = self.fit_frame(0, 0);
+        self.cam = self.rest(self.fit_frame(0, 0).m);
     }
 
     // ------------------------------------------------------------ sheets that fit the window
@@ -1164,6 +1180,66 @@ impl App {
     /// How large a die is drawn when one of its sheets fills the window.
     pub fn fit_k(&self) -> f64 {
         self.min_side()
+    }
+
+    /// How large a die is drawn when one of its sheets just covers the window: none of
+    /// the window is left bare. (In a window that is not narrow a sheet has the shape of
+    /// the window, and that is when it is seen whole.)
+    pub fn cover_k(&self) -> f64 {
+        let (a, b) = shape();
+        (self.w.max(50.0) / a).max(self.h.max(50.0) / b)
+    }
+
+    /// How large a die is drawn when it has come to rest to be read. At a desk that is
+    /// the whole sheet. A narrow window would show a sheet from a desk as small print
+    /// that way: there the sheet fills the window, with letters as large as they are
+    /// read at, and the window shows a part of it - the rest is slid to.
+    pub fn rest_k(&self) -> f64 {
+        if !self.narrow() {
+            return self.fit_k();
+        }
+        self.cover_k().max(READ_PX / self.usual.max(1e-6)).min(MAX_K)
+    }
+
+    /// The size a die is nearest to when it is the one we are on: in a narrow window
+    /// between the whole sheet and the sheet as it is read.
+    fn home_k(&self) -> f64 {
+        (self.fit_k() * self.rest_k()).sqrt()
+    }
+
+    /// The view a die comes to rest in to be read, turned as `m` says: the whole sheet -
+    /// or, in a narrow window, the corner of it where reading begins.
+    pub fn rest(&self, m: M3) -> Sim {
+        if !self.narrow() {
+            return Sim { m, k: self.fit_k(), t: v3(0.0, 0.0, 0.0) };
+        }
+        let k = self.rest_k();
+        let (rx, ry, _) = self.slack(k);
+        Sim { m, k, t: v3(if self.rtl() { -rx } else { rx }, -ry, 0.0) }
+    }
+
+    /// Where a die that is seen as `fr` says settles when the sheets have changed their
+    /// shape: on the whole sheet - or, in a narrow window, where it is, if it is closer
+    /// than that already (kept on the sheet, which fills the window); `fresh`, a notebook
+    /// that has just been opened is shown where reading begins.
+    fn settled(&self, fr: &Sim, fresh: bool) -> Sim {
+        let m = square(&fr.m);
+        let whole = Sim { m, k: self.fit_k(), t: v3(0.0, 0.0, 0.0) };
+        if !self.narrow() {
+            return whole;
+        }
+        let turned = Quat::from_m3(&fr.m).angle_to(&Quat::from_m3(&m)) > 1e-4;
+        if !turned && fr.k > whole.k * 1.0005 {
+            let k = fr.k.max(self.cover_k());
+            let (rx, ry, up) = self.slack(k);
+            let t = fr.t * (k / fr.k);
+            return Sim { m, k, t: v3(t.x.clamp(-rx, rx), t.y.clamp(-ry, up), 0.0) };
+        }
+        if fresh || turned {
+            self.rest(m)
+        } else {
+            whole
+        }
     }
 
     /// A die is shown stretched, so that its sheets have their shape: how much wider
@@ -1181,9 +1257,9 @@ impl App {
     }
 
     /// The view in which sheet `f` of die `d` fills the window: the die as it lies
-    /// now, turned by one square turn.
+    /// now, turned by one square turn. (In a narrow window: as it is read, see `rest`.)
     pub fn show(&self, d: usize, f: usize) -> Sim {
-        Sim { m: toward(&self.frame_of(d).m, f), k: self.fit_k(), t: v3(0.0, 0.0, 0.0) }
+        self.rest(toward(&self.frame_of(d).m, f))
     }
 
     /// The sheet of a die that faces us most, how many quarter turns it is from
@@ -1211,7 +1287,7 @@ impl App {
     /// sheets are nearest to the size of the window. A die that nobody has touched
     /// yet comes into being when it is the one.
     pub fn die_in_view(&mut self) -> usize {
-        let fit = self.fit_k();
+        let fit = self.home_k();
         let off = |k: f64| (k / fit).ln().abs();
         let p = self.pick(self.w / 2.0, self.h / 2.0);
         let mut best = (self.base, off(self.cam.k));
@@ -1262,6 +1338,10 @@ impl App {
         let f = Self::facing(&fit.m).0;
         let off = Quat::from_m3(&fr.m).angle_to(&Quat::from_m3(&fit.m));
         let r = fr.k / fit.k;
+        // (a narrow window shows a part of a sheet, as close as it is read: a die that is
+        // closer than its whole sheet stays as close as it is, and only turns square)
+        let narrow = self.narrow();
+        let band = if narrow { (band.0, band.1.min(1.0005)) } else { band };
         if r >= band.0 && r <= band.1 {
             if off > 1e-4 || (r - 1.0).abs() > 1e-4 || (fr.t - fit.t).len() > 0.3 {
                 self.fly(die, fit, v3(0.0, 0.0, 0.0), None);
@@ -1276,7 +1356,11 @@ impl App {
             let l = fr.inv().apply(v3(0.0, 0.0, 0.0));
             let p = l + FN[f] * (0.5 - l.dot(FN[f]));
             let at = fr.apply(p);
-            let to = Sim { m: fit.m, k: fr.k, t: v3(at.x, at.y, 0.0) - fit.m.mul_v(p) * fr.k };
+            let mut to = Sim { m: fit.m, k: fr.k, t: v3(at.x, at.y, 0.0) - fit.m.mul_v(p) * fr.k };
+            if narrow {
+                let (rx, ry, up) = self.slack(to.k);
+                to.t = v3(to.t.x.clamp(-rx, rx), to.t.y.clamp(-ry, up), 0.0);
+            }
             self.fly(die, to, p, None);
         } else {
             // a small die turns in its well, around its middle
@@ -1323,9 +1407,18 @@ impl App {
 
     /// The same without a flight: for a window that has changed its shape.
     pub fn arrive_now(&mut self) {
+        self.arrive_at_once(false);
+    }
+
+    /// ... and for a notebook that has just been opened.
+    pub fn arrive_fresh(&mut self) {
+        self.arrive_at_once(true);
+    }
+
+    fn arrive_at_once(&mut self, fresh: bool) {
         self.anim = None;
         let d = self.die_in_view();
-        let fit = Sim { m: square(&self.frame_of(d).m), k: self.fit_k(), t: v3(0.0, 0.0, 0.0) };
+        let fit = self.settled(&self.frame_of(d), fresh);
         self.fly(d, fit, v3(0.0, 0.0, 0.0), None);
         if let Some(a) = &mut self.anim {
             a.dur = 1.0;
@@ -1370,7 +1463,7 @@ impl App {
                     None => self.default_cam(),
                 }
                 self.normalize();
-                self.arrive_now();
+                self.arrive_fresh();
             }
             None => {
                 self.store = Store::new();
@@ -2253,6 +2346,11 @@ impl App {
     /// somewhere to slide to only under the magnifying glass, and then only as
     /// far as the edge of the sheet.
     pub fn pan(&mut self, dx: f64, dy: f64) {
+        self.pan_by(dx, dy, false);
+    }
+
+    /// ... `loose`: while two fingers hold the sheet (see `keep`).
+    pub fn pan_by(&mut self, dx: f64, dy: f64, loose: bool) {
         // (in a narrow window the foot of a whole sheet may lie under the buttons: it slides out from under them)
         if self.cam.k <= self.fit_k() * 1.0005 && !self.narrow() {
             return;
@@ -2260,33 +2358,63 @@ impl App {
         self.anim = None;
         let (sx, sy) = self.stretch();
         self.cam.t = self.cam.t + v3(dx / sx, -dy / sy, 0.0);
-        self.touched = true;
-        self.keep_on_sheet();
+        // (a narrow window shows a part of a sheet, and to read is to slide: that leaves nothing unsaved)
+        if !self.narrow() {
+            self.touched = true;
+        }
+        self.keep(loose);
         self.normalize();
     }
 
     /// Under the magnifying glass: the window never looks past the edge of the sheet.
     pub fn keep_on_sheet(&mut self) {
+        self.keep(false);
+    }
+
+    /// ... `loose`: while two fingers bring a sheet closer that did not fill the window,
+    /// what lies between them stays between them - the sheet goes no further than that
+    /// takes, and lies as it should when they lift (see `rest_on_sheet`).
+    pub fn keep(&mut self, loose: bool) {
         // (a sheet that is not as wide as the window, or not as tall, stays in the middle that way)
-        let (rx, ry, up) = self.slack(self.cam.k);
+        let (mut rx, mut ry, mut up) = self.slack(self.cam.k);
+        if loose {
+            let far = ((self.cam.k - self.fit_k()) / 2.0).max(0.0);
+            (rx, ry, up) = (rx.max(far), ry.max(far), up.max(far));
+        }
         self.cam.t.x = self.cam.t.x.clamp(-rx, rx);
         self.cam.t.y = self.cam.t.y.clamp(-ry, up);
+    }
+
+    /// The fingers have let go of a sheet they brought closer: where that left a part of
+    /// the window bare that the sheet could fill, the sheet glides there.
+    pub fn rest_on_sheet(&mut self) {
+        let d = self.die_in_view();
+        let fr = self.frame_of(d);
+        if Quat::from_m3(&fr.m).angle_to(&Quat::from_m3(&square(&fr.m))) > 1e-4 {
+            return;
+        }
+        let (rx, ry, up) = self.slack(fr.k);
+        let t = v3(fr.t.x.clamp(-rx, rx), fr.t.y.clamp(-ry, up), 0.0);
+        if (t - fr.t).len() > 0.5 {
+            let touched = self.touched;
+            self.fly(d, Sim { m: fr.m, k: fr.k, t }, v3(0.0, 0.0, 0.0), None);
+            self.touched = touched;
+        }
     }
 
     /// How far a sheet that is seen squarely, `k` pixels to a unit of paper, can slide
     /// from the middle of the window before the window looks past its edge: to either
     /// side, down, and up. (It slides up until its foot is clear of the buttons: what
-    /// stands there could not be reached otherwise.)
+    /// stands there could not be reached otherwise. A sheet that is not as wide as the
+    /// window, or not as tall - in a narrow window, seen whole or nearly - lies in the
+    /// middle that way.)
     pub fn slack(&self, k: f64) -> (f64, f64, f64) {
         let (sx, sy) = self.stretch();
         let (w, h) = (self.w.max(50.0), self.h.max(50.0));
-        // (a sheet that does not fill the window - a narrow one - lies in its middle when it
-        // is seen whole; under the magnifying glass it goes where the fingers take it, and
-        // leaves no more of the window empty than it does when it is seen whole)
-        let fit = self.fit_k();
-        let range = |r: f64, whole: f64| if k > fit * 1.0005 { r.max(-whole) } else { r }.max(0.0);
-        let (rx, ry) = (range((k - w / sx) / 2.0, (fit - w / sx) / 2.0), range((k - h / sy) / 2.0, (fit - h / sy) / 2.0));
-        let up = ry.max((k - (h - 2.0 * (self.bar_h + 14.0)) / sy) / 2.0);
+        let (rx, ry) = (((k - w / sx) / 2.0).max(0.0), ((k - h / sy) / 2.0).max(0.0));
+        // (... or of a keyboard, while one is there: the line being written is raised above it)
+        let under = (self.bar_h + 14.0).max(if self.cover > 0.0 { self.cover + 40.0 } else { 0.0 });
+        let up = ry.max((k - (h - 2.0 * under) / sy) / 2.0);
         (rx, ry, up)
     }
 
@@ -2499,7 +2627,13 @@ impl App {
                 let b = &self.store.dice[die].faces[face].blocks[bi];
                 let unit = b.size / EM;
                 let wv = (lay.w * unit).max(b.size * 6.0);
-                let k = (17.0 / b.size).min(0.84 * self.w / wv).min(MAX_K);
+                let mut k = (17.0 / b.size).min(0.84 * self.w / wv).min(MAX_K);
+                // (a narrow window does not show a wide note whole and small, but as it is read,
+                // from where its lines begin: the rest is slid to)
+                let part = self.narrow() && self.talk.is_none() && k < self.cover_k();
+                if part {
+                    k = self.cover_k().min(MAX_K);
+                }
                 let top = if off > 0 {
                     lay.lines.iter().find(|l| l.s <= off && off <= l.e).map(|l| l.top).unwrap_or(0.0)
                 } else {
@@ -2508,7 +2642,14 @@ impl App {
                 let sn = self.seen(die, face, bi, lay.h);
                 let top = sn.y(top);
                 let hv = ((sn.h - top) * unit).min(0.62 * self.h / k);
-                Some((die, face, b.x + wv / 2.0, b.y + top * unit + hv / 2.0, k))
+                let mid = if !part || wv * k <= 0.84 * self.w {
+                    b.x + wv / 2.0
+                } else if self.rtl() {
+                    b.x + wv - 0.42 * self.w / k
+                } else {
+                    b.x + 0.42 * self.w / k
+                };
+                Some((die, face, mid, b.y + top * unit + hv / 2.0, k))
             }
             Target::Sketch { die, face, g } => {
                 let bb = self.store.sketch_bbox(die, face, g)?;
@@ -2550,7 +2691,8 @@ impl App {
         }
         // a note that can be read with its whole sheet in the window is shown that way;
         // only small print is flown up to
-        if k <= self.fit_k() * 1.5 {
+        // (a narrow window shows no whole sheet to be read: there it is always flown up to)
+        if k <= self.fit_k() * 1.5 && !self.narrow() {
             let to = self.show(d, f);
             self.fly(d, to, v3(0.0, 0.0, 0.0), None);
         } else {
@@ -2582,18 +2724,40 @@ impl App {
         self.fly(d, to, v3(0.0, 0.0, 0.0), None);
     }
 
+    /// Go to a sheet of a die and show all of it, whatever the window: a slide of a talk.
+    pub fn go_whole(&mut self, d: usize, f: usize) {
+        if d >= self.store.dice.len() || f >= 6 {
+            return;
+        }
+        self.history.push((self.base, self.cam, self.store.dice[self.base].rot));
+        let to = Sim { m: toward(&self.frame_of(d).m, f), k: self.fit_k(), t: v3(0.0, 0.0, 0.0) };
+        self.fly(d, to, v3(0.0, 0.0, 0.0), None);
+    }
+
     /// Fly to a point on a sheet, seen square and upright.
     pub fn look_at(&mut self, d: usize, f: usize, a: f64, b: f64, k: f64) {
         let m = toward(&self.frame_of(d).m, f);
         let p = sheet_point(&m, f, a, b);
-        let to = Sim { m, k, t: -(m.mul_v(p) * k) };
+        let mut to = Sim { m, k, t: -(m.mul_v(p) * k) };
+        // (in a narrow window the sheet fills the window, wherever on it one looks)
+        if self.narrow() && self.talk.is_none() {
+            to.k = k.max(self.cover_k()).min(MAX_K);
+            to.t = -(m.mul_v(p) * to.k);
+            let (rx, ry, up) = self.slack(to.k);
+            to.t = v3(to.t.x.clamp(-rx, rx), to.t.y.clamp(-ry, up), 0.0);
+        }
         self.start_anim(d, to, p);
     }
 
     /// Turn the sheet that faces us most to face us fully, upright, and fit it in the window.
     pub fn fit(&mut self) {
         let d = self.die_in_view();
-        let to = Sim { m: square(&self.frame_of(d).m), k: self.fit_k(), t: v3(0.0, 0.0, 0.0) };
+        let fr = self.frame_of(d);
+        let mut to = Sim { m: square(&fr.m), k: self.fit_k(), t: v3(0.0, 0.0, 0.0) };
+        // (in a narrow window the whole sheet is an overview: asked for again, the sheet is as it is read again)
+        if self.narrow() && (fr.k / to.k - 1.0).abs() < 1e-3 && Quat::from_m3(&fr.m).angle_to(&Quat::from_m3(&to.m)) <= 1e-4 {
+            to = self.rest(to.m);
+        }
         self.fly(d, to, v3(0.0, 0.0, 0.0), None);
     }
 

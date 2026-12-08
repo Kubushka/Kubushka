@@ -1024,6 +1024,7 @@ impl App {
                     // closer than the whole sheet, and not turned: that was a magnifying glass, and the view stays as it is
                     let d = self.die_in_view();
                     if g.mode != 2 && self.frame_of(d).k > self.fit_k() * 1.0005 {
+                        self.rest_on_sheet();
                         host::frame();
                         return;
                     }
@@ -1305,10 +1306,15 @@ impl App {
                 if k >= fit * 0.999 && k * f >= fit {
                     // closer than the whole sheet, it is a magnifying glass: what lies
                     // between the fingers stays between them, and goes where they go
+                    // (in a narrow window, where a sheet is read a part at a time, that leaves nothing unsaved)
+                    let touched = self.touched;
                     self.zoom_at(cx, cy, f);
-                    self.keep_on_sheet();
+                    self.keep(true);
                     self.normalize();
-                    self.pan(cx - pcx, cy - pcy);
+                    self.pan_by(cx - pcx, cy - pcy, true);
+                    if self.narrow() {
+                        self.touched = touched;
+                    }
                 } else {
                     // a pinch goes straight in and out, like the wheel
                     self.zoom_at(self.w / 2.0, self.h / 2.0, f);
@@ -1537,13 +1543,14 @@ impl App {
         if p.in_pip || !p.virt.is_empty() || p.real != self.die_in_view() {
             return false;
         }
-        let usual = self.usual_size().unwrap_or(USUAL);
-        if !self.comes_close(p.fr.k, READ_PX / usual) {
+        // (as close as a sheet is read in this window: it fills the window then)
+        let k = self.rest_k();
+        if !self.comes_close(p.fr.k, k) {
             return false;
         }
         self.blur();
         self.sel = Sel::default();
-        self.fly_close(p.real, f, (a, b), (x, y), READ_PX / usual);
+        self.fly_close(p.real, f, (a, b), (x, y), k);
         true
     }
 
@@ -1562,7 +1569,8 @@ impl App {
         let wide = (lay.w * size / EM).max(6.0 * size);
         let (left, top) = (bl.x, bl.y);
         let edge = 12.0;
-        let k = ((self.w - 2.0 * edge) / wide).clamp(READ_LEAST / size, READ_PX / size);
+        // (never so far away that the sheet no longer fills the window)
+        let k = ((self.w - 2.0 * edge) / wide).clamp(READ_LEAST / size, READ_PX / size).max(self.cover_k());
         if !self.comes_close(fr.k, k) {
             return false;
         }
@@ -1593,9 +1601,12 @@ impl App {
         // (a sheet seen whole is as large as the window happens to be, and that is no
         // measure for writing: there a note is as large as the notes around it - what
         // is written at one desk is not larger than what is written at another)
-        if (p.fr.k / self.fit_k() - 1.0).abs() < 0.02 {
-            // (about as large is as good; twice as large or half as large was meant)
-            if let Some(usual) = self.usual_size().filter(|u| (*u >= size * 0.5 && *u <= size * 2.0) && !(*u >= size / 1.3 && *u <= size * 1.3)) {
+        // (and where a narrow window shows a sheet as it is read, the letters of a new note
+        // are those of the notebook)
+        let read = self.narrow() && (p.fr.k / self.rest_k() - 1.0).abs() < 0.02;
+        if read || (p.fr.k / self.fit_k() - 1.0).abs() < 0.02 {
+            // (at a desk about as large is as good; twice as large or half as large was meant)
+            if let Some(usual) = self.usual_size().filter(|u| (*u >= size * 0.5 && *u <= size * 2.0) && (read || !(*u >= size / 1.3 && *u <= size * 1.3))) {
                 size = usual;
             }
         }
@@ -2264,7 +2275,7 @@ impl App {
                     let d = self.die_in_view();
                     let fr = self.frame_of(d);
                     let m = square(&M3::rot(v3(-dy, -dx, 0.0), quarter).mul(&square(&fr.m)));
-                    let fit = Sim { m, k: self.fit_k(), t: v3(0.0, 0.0, 0.0) };
+                    let fit = self.rest(m);
                     self.start_anim(d, fit, v3(0.0, 0.0, 0.0));
                 } else {
                     self.pan(-dx * 70.0, -dy * 70.0);
@@ -3054,7 +3065,7 @@ impl App {
         let kept = self.history.len();
         self.backs = None;
         match slide {
-            Slide::Sheet(d, f) => self.go_face(d, f),
+            Slide::Sheet(d, f) => self.go_whole(d, f),
             Slide::At(t) => {
                 let Some((d, f, mut a, mut b, mut k)) = self.spot(&t) else { return };
                 // a note fills the window - as far as its letters stay letters
@@ -3071,7 +3082,7 @@ impl App {
                     }
                 }
                 if k <= self.fit_k() * 1.05 {
-                    self.go_face(d, f);
+                    self.go_whole(d, f);
                 } else {
                     self.look_at(d, f, a, b, k);
                 }

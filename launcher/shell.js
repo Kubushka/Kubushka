@@ -323,13 +323,14 @@
     if (b.elsewhere) cover.append(el('span', { class: 'badge away', text: b.where || t('elsewhere') }));
     // (it carries an earlier Kubushka than this program's: one press gives it this one)
     if (b.stale && ui.confirming !== b.file) cover.append(el('button', { class: 'chip update' + (ui.updating.has(b.file) ? ' busy' : ''), 'data-act': 'update', title: t('update_hint'), 'aria-label': t('update') + ': ' + b.name, text: t('update'), disabled: ui.updating.has(b.file), onclick: (e) => { e.stopPropagation(); update([b]); }, onkeydown: (e) => e.stopPropagation() }));
-    if (ui.confirming === b.file) {
-      cover.append(el('div', { class: 'confirm', onclick: (e) => e.stopPropagation() },
-        el('p', { text: t('ask_trash', b.name) }),
-        el('div', null,
-          el('button', { class: 'chip red on', text: t('to_trash'), onclick: async () => { ui.confirming = null; const r = await launcher.ask('trash', b.file); if (failed(r)) toast(ui.bad); else toast(t('trashed', b.name)); } }),
-          el('button', { class: 'chip', text: t('keep'), onclick: () => { ui.confirming = null; renderGrid(); focusCard(b.file); } }))));
-    }
+    // (to the trash? Asked upon the cover - or, on a phone, where a cover is too small for a question and two
+    // buttons, below it, in the place of the name)
+    const sure = ui.confirming !== b.file ? null : el('div', { class: 'confirm', onclick: (e) => e.stopPropagation() },
+      el('p', { text: t('ask_trash', b.name) }),
+      el('div', null,
+        el('button', { class: 'chip red on', text: t('to_trash'), onclick: async () => { ui.confirming = null; const r = await launcher.ask('trash', b.file); if (failed(r)) toast(ui.bad); else toast(t('trashed', b.name)); } }),
+        el('button', { class: 'chip', text: t('keep'), onclick: () => { ui.confirming = null; renderGrid(); focusCard(b.file); } })));
+    if (sure && !phone) cover.append(sure);
     const cap = el('div', { class: 'cap' });
     if (ui.renaming === b.file) {
       const done = async (keep) => {
@@ -383,7 +384,7 @@
         else if (ev.key === 'F2') rename(b.file);
         else if (ev.key === 'Delete') { ui.confirming = b.file; ui.menu = null; renderGrid(); const y = document.querySelector('.confirm .chip'); if (y) y.focus(); }
       } },
-      cover, cap, el('p', { class: 'when', text: fmtWhen.format(b.mtime) }), facts.length ? meta : null);
+      cover, sure && phone ? sure : cap, el('p', { class: 'when', text: fmtWhen.format(b.mtime) }), facts.length ? meta : null);
     // (only what is there when the overview is opened comes in softly)
     if (ui.first) { e.classList.add('rise'); e.style.setProperty('--n', Math.min(n, 14)); }
     return e;
@@ -426,6 +427,16 @@
     }
     grid.replaceChildren(...kids);
     ui.first = false;
+    // (a menu hangs from the end of its card, under its button, and can be wider than the card: where it would leave
+    // the window it hangs from the card's start instead - and is moved as far as it still takes to stay inside)
+    const menu = grid.querySelector('.menu');
+    if (menu) {
+      const wide = document.documentElement.clientWidth, edge = 8;
+      const out = () => { const r = menu.getBoundingClientRect(); return r.left < edge ? edge - r.left : r.right > wide - edge ? wide - edge - r.right : 0; };
+      if (out()) menu.classList.add('start');
+      const dx = out();
+      if (dx) menu.style.transform = `translateX(${Math.round(dx)}px)`;
+    }
   }
 
   // ---------------------------------------------------------------- settings

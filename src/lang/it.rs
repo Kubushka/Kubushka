@@ -137,7 +137,7 @@ Ogni faccia è un foglio di carta. **Fai clic dove vuoi e scrivi.** Il Markdown 
 - **Alt + rotellina** è una lente d’ingrandimento per i caratteri piccoli; la rotellina da sola fa scorrere la vista
 - al tocco: un dito fa scorrere la vista, due girano e zoomano; un dito che resta su una nota la afferra; un tocco avvicina i caratteri piccoli
 - ciò che è stato scritto in una finestra più larga si vede intero in una stretta, e più piccolo
-- **centra** rimette il foglio dritto",
+- **centra** rimette il foglio dritto; su un telefono mostra il foglio intero",
         wells: "## Un dado per foglio
 Al centro di ogni foglio sta un dado più piccolo, con sei fogli tutti suoi. Avvicinati con lo zoom e ci sei sopra. Allontanati, e si scopre che anche questo dado sta su un foglio. E così via, in entrambe le direzioni.",
         where_to: "## Dove andare

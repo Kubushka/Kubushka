@@ -137,7 +137,7 @@ Chaque face est une feuille de papier. **Cliquez n’importe où et écrivez.** 
 - **Alt + molette** est une loupe pour les petits caractères ; la molette seule déplace la vue
 - au toucher : un doigt déplace la vue, deux tournent et zooment ; un doigt posé sur une note la saisit ; un appui bref rapproche les petits caractères
 - ce qui a été écrit dans une fenêtre plus large se voit en entier dans une étroite, en plus petit
-- **recadrer** remet la feuille d’aplomb",
+- **recadrer** remet la feuille d’aplomb ; sur un téléphone, il montre la feuille entière",
         wells: "## Un dé par feuille
 Au milieu de chaque feuille est posé un dé plus petit, avec six feuilles à lui. Zoomez et vous êtes dessus. Dézoomez, et ce dé-ci se révèle posé sur une feuille lui aussi. Cela continue dans les deux sens.",
         where_to: "## Où aller

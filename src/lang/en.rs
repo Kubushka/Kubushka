@@ -137,7 +137,7 @@ Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and
 - **Alt + wheel** is a magnifying glass for small print; the wheel alone slides the view
 - touch: one finger slides the view, two turn and zoom; a finger that rests on a note takes hold of it; a tap brings small print close
 - what was written in a wider window is shown whole in a narrow one, and smaller for it
-- **home** sets the sheet straight again",
+- **home** sets the sheet straight again; on a phone it shows the whole sheet",
         wells: "## One die to a sheet
 In the middle of every sheet lies a smaller die, with six sheets of its own. Zoom in and you are on it. Zoom out and this die turns out to lie on a sheet itself. It goes on in both directions.",
         where_to: "## Where to go

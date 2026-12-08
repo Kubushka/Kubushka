@@ -29,7 +29,7 @@ itself included. An untouched copy saves itself byte for byte.
 | **Alt + wheel** | a magnifying glass for small print |
 | A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. On the die in the middle it goes into that die; pinched together on a whole sheet, out to the die this one lies on |
 | One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, or throws a lasso |
-| A tap on a whole sheet, in a narrow window | brings small print close, as close as writing is read at, and does no more; there a tap writes |
+| **home**, in a narrow window | the whole sheet, small — a narrow window shows a sheet as large as it is read, a part at a time. A tap on the whole sheet brings that place close again and does no more; **home** once more goes to where reading begins |
 | Let go of Ctrl / lift the fingers | the die comes to rest: a sheet fills the window |
 | **draw** tool | ink; a pen draws as heavily as you press |
 | Pull at the small corner of a picture, film or page | size it |
@@ -109,18 +109,18 @@ browser says so — the page changes its manners:
 - The buttons are larger and name no keys; two of them, the arrows that turn
   round, are undo and redo. What is done less often (**⋯**) stands in as many
   columns as the window needs.
-- A whole sheet on a narrow screen is small print, and an overview. A tap on
-  a note, on its pen or on free paper brings that place close — as close as
-  writing is read at; a wide note as close as its letters can still be read
-  with all of it in the window, where that can be — and does nothing else.
-  A pinch does the same by hand: the view stays where the fingers leave it.
-  One finger slides it, two fingers moving together turn the die, three slide
-  as well. **home** shows the whole sheet again.
-- Close by, a tap writes, as a click does: into the note it meets, or a new
-  note on free paper, which ends where the window does and has letters as
-  large as those around it. Where a tap would bring nothing much closer —
-  large letters, or a note as wide as the sheet — the first tap writes
-  already. A note is moved by resting a finger on it
+- A sheet fills the screen, with letters as large as they are read, and the
+  screen shows a part of it: the corner where reading begins, when a notebook
+  is opened or a sheet is gone to; the note itself, when a link or the search
+  leads to one. One finger slides to the rest. A pinch brings it closer or
+  takes it further away, and the view stays where the fingers leave it; two
+  fingers moving together turn the die, three slide as well.
+- **home** shows the whole sheet, small: an overview. A tap there — on a
+  note, on its pen or on free paper — brings that place close again and does
+  nothing else; **home** once more goes back to where reading begins.
+- A tap writes, as a click does: into the note it meets, or a new note on
+  free paper, which ends where the screen does and has the letters of the
+  notebook. A note is moved by resting a finger on it
   until it is taken hold of (it is then chosen, with all that can be done to a
   chosen note — also **delete**), or by the grip at its side while it is
   written in.
@@ -167,11 +167,13 @@ written.
 sheet — as tall as the sheet of a wide window, as wide as that of a tall one
 — is paper in every window. A window whose shorter side is under 560 points
 (a phone, upright or on its side) has a sheet of this square and no more,
-made wider or taller only by what is written beyond it; whatever the window
-has left over lies bare around the sheet, and a tap there writes nothing. So
-what a phone writes lies on paper that every desk has: no desk's sheets grow
-for it, and no writing there gets smaller because a phone wrote a note at the
-foot of its tall window.
+made wider or taller only by what is written beyond it. It does not show that
+sheet whole — that would be small print, with the rest of the window bare —
+but as large as it is read, so that it fills the window: the rest of the
+sheet is slid to, and **home** shows all of it (around it the window then has
+room left over, and a tap there writes nothing). So what a phone writes lies
+on paper that every desk has: no desk's sheets grow for it, and no writing
+there gets smaller because a phone wrote a note at the foot of a tall window.
 
 **How large a note is written.** A new note is as large as it looks: with
 letters of seventeen points where it is written, so that closer in it is
@@ -180,7 +182,9 @@ window happens to be, which is no measure for writing. So where the notes of
 a notebook are clearly larger or smaller than that — by more than a third,
 up to twice — a new note on a whole sheet is as large as they usually are
 (the middle one of all their sizes); a notebook carried from one desk to
-another, or to a tablet, goes on in the letters it has. A note that came out
+another, or to a tablet, goes on in the letters it has. On a phone, where a
+sheet is shown as it is read, a new note has the letters of the notebook. A
+note that came out
 larger or smaller than was meant: choose it — the lasso, or a finger resting
 on it — and **bigger** or **smaller** sets it right.
 
@@ -1568,9 +1572,10 @@ are in sight. Undo remembers what was changed, not the whole notebook.
   frame, the frame runs the blocks itself, and a function that never comes
   back can then hold up the page. All of it was tried in Chromium only.
 - A sheet has the shape of the window, and a sheet that has to hold what was
-  written in a wider one is shown whole and therefore small: the notes are
-  not set anew for the narrow window, one under another — a tap brings them
-  close there, and they are slid along. Notes that an upright phone wrote
+  written in a wider one is shown whole and therefore small — at a desk; a
+  phone shows it as large as it is read, a part at a time. The notes are not
+  set anew for the narrow window, one under another: a note wider than the
+  screen is slid along, line by line. Notes that an upright phone wrote
   large, or at the foot of its tall sheet, before narrow windows kept to the
   square, stay as they are until they are made **smaller** or moved. The die in the
   middle of a sheet has the shape of the sheet: that of the window at a desk

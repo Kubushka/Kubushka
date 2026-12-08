@@ -144,6 +144,7 @@ h1 { margin: 0; font: bold 46px/1 var(--serif); letter-spacing: -.01em; }
 
 /* what can be done with a notebook: a stack of buttons, as under the notebooks' own ⋯ */
 .menu { position: absolute; inset-inline-end: 0; top: 36px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.menu.start { inset-inline: 0 auto; align-items: flex-start; }
 .menu .chip { box-shadow: 0 6px 14px -8px rgba(var(--ink), .55); }
 .menu .pips { height: 31px; padding: 0 10px; border: 1px solid rgba(var(--ink), .35); border-radius: 9px; background: var(--sheet); box-shadow: 0 6px 14px -8px rgba(var(--ink), .55); }
 
@@ -242,13 +243,16 @@ h1 { margin: 0; font: bold 46px/1 var(--serif); letter-spacing: -.01em; }
 .phone .cover:has(.update) .face::before { display: none; }
 .phone .cap { min-height: 38px; }
 .phone .cap h3 { font-size: 16.5px; }
-.phone .cap .more { opacity: 1; width: 40px; }
+.phone .cap .more { opacity: 1; width: 40px; padding: 0; }
 .phone .cap input { height: 40px; }
 .phone .menu { top: 43px; gap: 6px; }
 .phone .menu .pips { height: 40px; }
 .phone .new { grid-column: 1 / -1; }
 .phone .new .cover input { height: 44px; }
 .phone .confirm div { flex-wrap: wrap; justify-content: center; }
+/* (a cover is small on a phone: what is asked about a notebook stands below it, not upon it) */
+.phone .book > .confirm { position: static; align-items: flex-start; gap: 9px; padding: 10px 0 2px; text-align: start; background: none; }
+.phone .book > .confirm div { justify-content: flex-start; gap: 8px; }
 /* (the sheet of the settings hangs under the button that opens it: the same button closes it) */
 .phone #panel { top: calc(var(--strip) + 70px); inset-inline-end: 10px; max-height: calc(100vh - var(--strip) - 80px); }
 .phone #panel input { height: 42px; font-size: 16px; }

@@ -137,7 +137,7 @@ Cada face é uma folha de papel. **Clique em qualquer lugar e escreva.** Markdow
 - **Alt + roda** é uma lupa para as letras miúdas; a roda sozinha desloca a vista
 - toque: um dedo desloca a vista, dois giram e aproximam; um dedo pousado numa nota agarra-a; um toque aproxima a letra miúda
 - o que foi escrito numa janela mais larga aparece inteiro numa estreita, e menor
-- **início** volta a endireitar a folha",
+- **início** volta a endireitar a folha; num telemóvel mostra a folha inteira",
         wells: "## Um dado por folha
 No meio de cada folha repousa um dado menor, com seis folhas próprias. Basta aproximar-se para estar nele. Ao afastar-se, vê-se que este dado também repousa sobre uma folha. E assim continua, nos dois sentidos.",
         where_to: "## Para onde ir

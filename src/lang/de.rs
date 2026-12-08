@@ -137,7 +137,7 @@ Jede Seite ist ein Blatt Papier. **Klick irgendwohin und schreib.** Markdown fun
 - **Alt + Mausrad** ist eine Lupe für Kleingedrucktes; das Mausrad allein verschiebt die Ansicht
 - Touch: ein Finger verschiebt die Ansicht, zwei drehen und zoomen; ruht ein Finger auf einer Notiz, greift er sie; ein Tippen holt Kleingedrucktes heran
 - was in einem breiteren Fenster geschrieben wurde, zeigt ein schmales ganz, und dafür kleiner
-- **ausrichten** stellt das Blatt wieder gerade",
+- **ausrichten** stellt das Blatt wieder gerade; auf dem Handy zeigt es das ganze Blatt",
         wells: "## Ein Würfel je Blatt
 In der Mitte jedes Blattes liegt ein kleinerer Würfel mit sechs eigenen Blättern. Zoom hinein, und du bist auf ihm. Zoom hinaus, und dieser Würfel liegt selbst auf einem Blatt. So geht es in beide Richtungen weiter.",
         where_to: "## Wohin

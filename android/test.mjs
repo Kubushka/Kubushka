@@ -173,6 +173,13 @@ async function attach(target) {
       // (what a tap does, it does a moment after the finger is lifted)
       await sleep(380);
     },
+    /// A finger that slides from one place to another.
+    async slide(x0, y0, x1, y1) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 0, radiusX: 6, radiusY: 6, force: 0.5 }] });
+      for (let i = 1; i <= 8; i++) { await sleep(16); await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (x1 - x0) * i / 8, y: y0 + (y1 - y0) * i / 8, id: 0, radiusX: 6, radiusY: 6, force: 0.5 }] }); }
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(380);
+    },
     /// A finger on the middle of the first thing a selector finds (or of the one that says `words`).
     async press(selector, words) {
       const where = () => page.ev(`(() => { const all = [...document.querySelectorAll(${JSON.stringify(selector)})]; const e = ${words === undefined ? 'all[0]' : `all.find((x) => x.textContent.trim() === ${JSON.stringify(words)})`}; if (!e) return null; e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width, r.height]; })()`);
@@ -238,9 +245,15 @@ try {
   /// A finger on the pen of the first note. (Where the note is small print, the first tap only brings
   /// it close: the pen is then tapped again, where it stands now.)
   const penTap = async (pg) => {
-    for (let i = 0; i < 2; i++) {
-      const pens = await until(async () => { const p = (await probe(pg)).pens; return p && p.length ? p : null; });
-      await pg.tap(pens[0][1], pens[0][2]);
+    const [wide, tall] = await pg.ev('[innerWidth, innerHeight]');
+    await until(async () => ((await probe(pg)).pens || []).length > 0);
+    // (a phone shows a part of a sheet: a pen that is in the window, above the buttons - and where none is, the
+    // finger slides the sheet along until one is)
+    const inside = async () => { const p = await probe(pg); return (p.pens || []).find((q) => q[1] > 16 && q[1] < wide - 16 && q[2] > 16 && q[2] < tall - (p.bar_h || 0) - 16) || null; };
+    for (let i = 0; i < 10; i++) {
+      const pen = await until(inside, 1200);
+      if (!pen) { await pg.slide(wide * 0.8, tall * 0.4, wide * 0.35, tall * 0.4); continue; }
+      await pg.tap(pen[1], pen[2]);
       if (await until(async () => !!(await probe(pg)).edit, 1500)) return;
       await until(async () => !(await probe(pg)).flying, 3000);
     }
@@ -459,12 +472,27 @@ try {
   await menu('Größe 2 Ωmega.html', WORDS.en.duplicate);
   const copied = await until(async () => files().includes('Größe 2 Ωmega 2.html'));
   await until(() => card('Größe 2 Ωmega 2.html'));
+  // the three dots stand in the middle of their button, and the menu they open stays in the window - whichever card it hangs from
+  const dots = await shell.ev(`(() => { const b = document.querySelector('.cap .more'), r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return (t.left + t.right) / 2 - (o.left + o.right) / 2; })()`);
+  const hangs = [];
+  for (const f of await shell.ev(`[...document.querySelectorAll('.book[data-file]')].map((b) => b.dataset.file)`)) {
+    await menu(f);
+    hangs.push(await shell.ev(`(() => { const r = document.querySelector('.menu').getBoundingClientRect(); return [Math.round(r.left), Math.round(innerWidth - r.right)]; })()`));
+    if (hangs.length === 1) screen('menu.png');
+    await shell.ev('document.body.click()');
+    await sleep(200);
+  }
+  check('in the overview the three dots stand in the middle of their button, and the menu of a card stays in the window', Math.abs(dots) < 2.5 && hangs.length >= 2 && hangs.every((h) => h[0] >= 0 && h[1] >= 0), JSON.stringify([dots, hangs]));
   await menu('Größe 2 Ωmega 2.html');
   await shell.press('.menu .pip.c4');
   const coloured = await until(async () => (await card('Größe 2 Ωmega 2.html'))[4]);
   await shell.ev('document.body.click()');
   await menu('Größe 2 Ωmega 2.html', WORDS.en.del);
   const asksTrash = await until(() => shell.ev('(document.querySelector(".confirm p") || {}).textContent'));
+  // (a cover is small on a phone: the question stands below it, with its buttons, and in the window)
+  const below = await shell.ev(`(() => { const c = document.querySelector('.confirm'), r = c.getBoundingClientRect(), cover = c.closest('.book').querySelector('.cover').getBoundingClientRect(); return [!c.closest('.cover'), r.top >= cover.bottom - 1, [...c.querySelectorAll('.chip')].every((b) => { const q = b.getBoundingClientRect(); return q.left >= 0 && q.right <= innerWidth; })]; })()`);
+  screen('trash.png');
+  check('whether a notebook is to go to the trash is asked below its cover, not upon it', below.every(Boolean), JSON.stringify(below));
   await shell.press('.confirm .chip.red');
   const thrown = await until(async () => !files().includes('Größe 2 Ωmega 2.html'));
   const bin = files(`${DIR}/.trash`);

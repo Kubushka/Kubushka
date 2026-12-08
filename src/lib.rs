@@ -103,9 +103,7 @@ pub extern "C" fn resize(w: f64, h: f64) {
         app.h = h;
         // (what is written needs as much room as ever: in a narrower window, more of the sheet)
         app.reshape();
-        let k = app.min_side() / old;
-        app.cam.k *= k;
-        app.cam.t = app.cam.t * k;
+        app.rescale(old);
         app.normalize();
         // the sheet in front takes the new shape of the window
         app.arrive_now();
