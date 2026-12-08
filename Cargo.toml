@@ -1,6 +1,6 @@
 [package]
 name = "kubushka"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 description = "A notebook on a die: wiki links, backlinks, transclusion, ink. And a quine."
 license = "MIT"
