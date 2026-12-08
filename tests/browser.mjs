@@ -1752,6 +1752,32 @@ try {
     await p.close();
   }
 
+  // a note is cut short by a note below it only where its lines would run into that note's writing
+  {
+    // (a tall note of short lines, and lower down, far to its right, another. The paper a note may be
+    // written on is much wider than these lines: the two overlap there, and nowhere that shows)
+    const tall = '# Tall\n' + ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'].join('\n');
+    const notes = [[1, 0.08, 0.55, 0.595, 0.0178, tall], [2, 0.6, 0.42, 0.3, 0.0178, '# Aside\na few words\nfar to the right']];
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 6, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [{ b: notes }, {}, {}, {}, {}, {}] }] };
+    pages.set('/beside.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/beside.html');
+    await p.settle();
+    const cut = async () => (await p.probe()).long.length;
+    const pull = async (dx, dy) => { const at = await p.loc('Tall'); const [x, y] = [at[0] + 20, at[1] + 6]; await p.drag([[x, y], [x + dx / 3, y + dy / 3], [x + 2 * dx / 3, y + 2 * dy / 3], [x + dx, y + dy]]); await p.tick(3); };
+    const before = await cut();
+    // up the sheet, until the other note begins lower than it does
+    await pull(48, -300);
+    const beside = [await cut(), ...(await p.loc('Tall')).slice(0, 4), ...(await p.loc('Aside')).slice(0, 2)];
+    check('a note dragged to where another begins lower down, far beside its lines, shows whole: bare paper is in the way of nothing',
+      before === 0 && beside[0] === 0 && beside[2] < beside[6] - 100 && beside[2] + beside[4] > beside[6] + 40 && beside[1] + beside[3] < beside[5] - 100, JSON.stringify([before, beside]));
+    // ... and on, until its lines would be written over the other note's
+    const gap = beside[5] - beside[1];
+    await pull(gap + 22, 0);
+    const over = [await cut(), ...(await p.probe()).long.map((l) => l[3]), (await p.loc('Aside'))[1]];
+    check('… and where its lines would run into the other note it ends above that one, with a bar to wind it by', over[0] === 1 && over[1] < over[2] && over[1] > over[2] - 40 && p.logs.length === 0, JSON.stringify(over) + p.logs.join(' | '));
+    await p.close();
+  }
+
   // what was written in a wide window has room in a narrow one
   {
     // (1280 x 800 shows paper from -0.3 to 1.3: these two notes lie at its edges)

@@ -248,11 +248,11 @@ impl App {
         if let Some(e) = self.edit.clone().filter(|e| e.die == d && e.face == f) {
             if let Some(bi) = self.store.block_at(d, f, e.id) {
                 let lay = self.layout_for(d, f, bi, true);
+                let sn = self.seen(d, f, bi, lay.h);
                 let bl = &self.store.dice[d].faces[f].blocks[bi];
                 let unit = bl.size / EM;
                 // (a finger is broader than a pointer)
                 let tol = (if self.fingers { 18.0 } else { 7.0 } / k).max(6.0 * unit);
-                let sn = self.seen(d, f, bi, lay.h);
                 let (fl, fr, _) = self.bar_sides(bl.w / unit, sn.long);
                 if b >= bl.y - 4.0 * unit && b <= bl.y + (sn.h + 4.0) * unit {
                     if (a - (bl.x + (fl - 5.5) * unit)).abs() < tol {
@@ -3620,7 +3620,8 @@ impl App {
                     (b.x, b.y, b.w, b.size)
                 };
                 let w = bw.min(24.0 * size);
-                let (x, y) = self.free_spot(d, f, w, 6.0 * size, (bx, by + self.seen(d, f, bi, lay.h).h * size / EM + 1.6 * size));
+                let shown = self.seen(d, f, bi, lay.h).h;
+                let (x, y) = self.free_spot(d, f, w, 6.0 * size, (bx, by + shown * size / EM + 1.6 * size));
                 (d, f, x, y, w, size)
             }
             None => {
@@ -4051,7 +4052,8 @@ impl App {
         };
         let w = bw.min(24.0 * size);
         let lines = body.lines().count() as f64 + 2.0;
-        let (x, y) = self.free_spot(d, f, w, lines * 1.5 * size, (bx, by + self.seen(d, f, bi, lay.h).h * size / EM + 1.6 * size));
+        let shown = self.seen(d, f, bi, lay.h).h;
+        let (x, y) = self.free_spot(d, f, w, lines * 1.5 * size, (bx, by + shown * size / EM + 1.6 * size));
         let mut t = text.clone();
         t.replace_range(s..e, &stub);
         self.store.set_text(d, f, id, &t);

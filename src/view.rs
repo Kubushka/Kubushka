@@ -1308,9 +1308,9 @@ impl App {
             Origin::Block { id, s, e } => {
                 let bi = self.store.block_at(l.die, l.face, id)?;
                 let lay = self.layout_for(l.die, l.face, bi, self.is_editing(id));
+                let sn = self.seen(l.die, l.face, bi, lay.h);
                 let b = &self.store.dice[l.die].faces[l.face].blocks[bi];
                 let unit = b.size / EM;
-                let sn = self.seen(l.die, l.face, bi, lay.h);
                 if let Some(it) = lay.items.iter().find(|it| it.depth == 0 && it.s >= s && it.e <= e) {
                     return Some((l.die, l.face, b.x + (it.x + it.w * 0.5) * unit, b.y + sn.y(it.y + it.px * 0.2) * unit));
                 }
@@ -1851,9 +1851,9 @@ impl App {
                 let bi = self.store.block_at(die, face, id)?;
                 let editing = self.is_editing(id);
                 let lay = self.layout_for(die, face, bi, editing);
+                let sn = self.seen(die, face, bi, lay.h);
                 let b = &self.store.dice[die].faces[face].blocks[bi];
                 let unit = b.size / EM;
-                let sn = self.seen(die, face, bi, lay.h);
                 let (fl, fr, _) = self.bar_sides(if editing { b.w / unit } else { (b.w / unit).max(lay.w) }, sn.long);
                 if editing {
                     (die, face, (b.x + (fl - 9.0) * unit, b.y - 4.0 * unit, b.x + (fr + 9.0) * unit, b.y + (sn.h + 4.0) * unit))
@@ -1901,11 +1901,11 @@ impl App {
         let (die, face, bb) = if let Some(e) = self.edit.clone().filter(|e| e.s != e.e) {
             let bi = self.store.block_at(e.die, e.face, e.id)?;
             let lay = self.layout_for(e.die, e.face, bi, true);
+            let sn = self.seen(e.die, e.face, bi, lay.h);
             let b = &self.store.dice[e.die].faces[e.face].blocks[bi];
             let unit = b.size / EM;
             let (l0, l1) = (mark::line_of(&lay, e.s as u32), mark::line_of(&lay, e.e as u32));
             let (a, z) = (lay.lines.get(l0)?, lay.lines.get(l1)?);
-            let sn = self.seen(e.die, e.face, bi, lay.h);
             (e.die, e.face, (b.x, b.y + sn.y(a.top) * unit, b.x + lay.w.max(EM) * unit, b.y + sn.y(z.top + z.h) * unit))
         } else {
             (self.sel.die, self.sel.face, self.sel_bbox()?)
@@ -1942,9 +1942,9 @@ impl App {
         for &id in s.blocks.iter().chain(s.ranges.iter().map(|r| &r.0)) {
             let Some(bi) = self.store.block_at(s.die, s.face, id) else { continue };
             let lay = self.layout_for(s.die, s.face, bi, self.is_editing(id));
+            let sn = self.seen(s.die, s.face, bi, lay.h);
             let b = &self.store.dice[s.die].faces[s.face].blocks[bi];
             let unit = b.size / EM;
-            let sn = self.seen(s.die, s.face, bi, lay.h);
             if s.blocks.contains(&id) {
                 add((b.x, b.y, b.x + lay.w.max(EM) * unit, b.y + sn.h * unit));
             }

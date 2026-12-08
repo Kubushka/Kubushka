@@ -436,6 +436,36 @@ impl Layout {
         self.w *= k;
         self.h *= k;
     }
+
+    /// Between which sides something is written from `from` down - words, pictures,
+    /// rules, the ground of a piece of code: left and right, in the note's own measure.
+    /// None where nothing is.
+    pub fn sides_below(&self, from: f64) -> Option<(f64, f64)> {
+        let (mut l, mut r) = (f64::INFINITY, f64::NEG_INFINITY);
+        let mut take = |x: f64, w: f64| {
+            l = l.min(x);
+            r = r.max(x + w.max(0.0));
+        };
+        for ln in &self.lines {
+            if ln.top + ln.h > from {
+                for it in self.items.get(ln.i0 as usize..ln.i1 as usize).unwrap_or(&[]) {
+                    take(it.x, it.w);
+                }
+            }
+        }
+        // (and what stands on no line of its own)
+        for it in &self.items {
+            if it.y >= from {
+                take(it.x, it.w);
+            }
+        }
+        for d in &self.decos {
+            if d.y + d.h > from {
+                take(d.x, d.w);
+            }
+        }
+        (l <= r).then_some((l, r))
+    }
 }
 
 /// What a transclusion resolves to.

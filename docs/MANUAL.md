@@ -44,7 +44,10 @@ itself included. An untouched copy saves itself byte for byte.
 A sheet always fills the window, is never upside down and does not scroll. A
 note too long for its sheet — a list easily is — shows in a thin frame that
 ends above the buttons, with a bar at its side: turn the wheel over it, or pull
-the bar's handle. While you write in it, it follows the caret.
+the bar's handle. While you write in it, it follows the caret. A note whose
+lines would run into the writing of a note further down ends above that one in
+the same way. Only writing does that: the bare paper beside a note's lines is
+in the way of nothing.
 
 **The pen beside a note.** A click into a note does not always write: on a link
 it follows the link, on a box it ticks the box, on a film it plays. So every

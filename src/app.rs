@@ -1803,22 +1803,51 @@ impl App {
     }
 
     /// What shows of a note whose layout is `whole` high.
-    pub fn seen(&self, d: usize, f: usize, bi: usize, whole: f64) -> Seen {
-        let b = &self.store.dice[d].faces[f].blocks[bi];
-        let unit = b.size / EM;
+    pub fn seen(&mut self, d: usize, f: usize, bi: usize, whole: f64) -> Seen {
+        let (id, bx, by, bw, size) = {
+            let b = &self.store.dice[d].faces[f].blocks[bi];
+            (b.id, b.x, b.y, b.w, b.size)
+        };
+        let unit = size / EM;
         // down to the foot of the sheet - or to the next note below it, if that comes first
         let mut end = sheet().3 - self.foot();
-        for o in &self.store.dice[d].faces[f].blocks {
-            if o.id != b.id && o.y > b.y + 3.0 * b.size && o.y < end && o.x < b.x + b.w && o.x + o.w > b.x {
-                end = end.min(o.y - 1.4 * b.size);
+        // (the next note below it: one whose writing its own would run into. The paper
+        // a note may yet be written on is wider than what is written on it, and that
+        // empty paper is in the way of nothing - so it is the lines that would pass the
+        // other note's head that count, and the other note as far as it is written.)
+        if whole * unit > 3.0 * size {
+            let mut below: Vec<(usize, f64)> = self.store.dice[d].faces[f].blocks.iter().enumerate()
+                .filter(|(_, o)| o.id != id && o.y > by + 3.0 * size && o.y < end && o.x < bx + bw && o.x + o.w > bx)
+                .map(|(oi, o)| (oi, o.y))
+                .collect();
+            if !below.is_empty() {
+                below.sort_by(|a, b| a.1.total_cmp(&b.1));
+                let mine = self.layout_for(d, f, bi, self.is_editing(id));
+                // (a little air between two notes that stand side by side)
+                let air = 0.5 * size;
+                for (oi, oy) in below {
+                    let cut = oy - 1.4 * size;
+                    let Some((l, r)) = mine.sides_below((cut - by) / unit) else { break };
+                    let (oid, ox, ounit) = {
+                        let o = &self.store.dice[d].faces[f].blocks[oi];
+                        (o.id, o.x, o.size / EM)
+                    };
+                    let theirs = self.layout_for(d, f, oi, self.is_editing(oid));
+                    // (a note with nothing in it yet is the place of its caret)
+                    let (ol, or) = theirs.sides_below(f64::NEG_INFINITY).unwrap_or((0.0, EM));
+                    if bx + l * unit < ox + or * ounit + air && bx + r * unit + air > ox + ol * ounit {
+                        end = cut;
+                        break;
+                    }
+                }
             }
         }
         // (a note that begins at the very foot still shows a few lines)
-        let room = ((end - b.y) / unit).max(4.5 * EM);
+        let room = ((end - by) / unit).max(4.5 * EM);
         if whole <= room + 0.5 {
             return Seen { at: 0.0, h: whole, long: false };
         }
-        let at = self.scrolls.get(&(d, f, b.id)).copied().unwrap_or(0.0).clamp(0.0, whole - room);
+        let at = self.scrolls.get(&(d, f, id)).copied().unwrap_or(0.0).clamp(0.0, whole - room);
         Seen { at, h: room, long: true }
     }
 
@@ -2672,6 +2701,7 @@ impl App {
             Target::Block { die, face, id, off } => {
                 let bi = self.store.block_at(die, face, id)?;
                 let lay = self.layout_for(die, face, bi, self.is_editing(id));
+                let sn = self.seen(die, face, bi, lay.h);
                 let b = &self.store.dice[die].faces[face].blocks[bi];
                 let unit = b.size / EM;
                 let wv = (lay.w * unit).max(b.size * 6.0);
@@ -2687,7 +2717,6 @@ impl App {
                 } else {
                     0.0
                 };
-                let sn = self.seen(die, face, bi, lay.h);
                 let top = sn.y(top);
                 let hv = ((sn.h - top) * unit).min(0.62 * self.h / k);
                 let mid = if !part || wv * k <= 0.84 * self.w {
