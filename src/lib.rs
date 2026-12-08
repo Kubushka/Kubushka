@@ -67,7 +67,7 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {
 pub extern "C" fn init(w: f64, h: f64) {
     std::panic::set_hook(Box::new(|info| host::log(&format!("kubushka: {info}"))));
     APP.with(|a| {
-        let app = App::new(w, h);
+        let mut app = App::new(w, h);
         app.reshape();
         *a.borrow_mut() = Some(app);
     });
@@ -102,12 +102,10 @@ pub extern "C" fn resize(w: f64, h: f64) {
         app.w = w;
         app.h = h;
         // (what is written needs as much room as ever: in a narrower window, more of the sheet)
-        let need = app.room_needed();
-        geom::set_room(need);
+        app.reshape();
         let k = app.min_side() / old;
         app.cam.k *= k;
         app.cam.t = app.cam.t * k;
-        app.reshape();
         app.normalize();
         // the sheet in front takes the new shape of the window
         app.arrive_now();

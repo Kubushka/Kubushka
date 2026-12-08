@@ -611,7 +611,7 @@ impl App {
             }
         }
         if self.tool == Tool::Draw {
-            if p.in_pip {
+            if p.in_pip || self.beside_the_sheet(&p) {
                 return;
             }
             let die = self.realize(&p);
@@ -1076,16 +1076,22 @@ impl App {
             }
             Drag::Rub { .. } => {}
             Drag::Lasso { pts } => self.finish_lasso(pts, x, y),
-            Drag::Paper { pick, .. } => self.click_paper(pick),
+            Drag::Paper { pick, .. } => {
+                if !self.close_to_paper(&pick, x, y) {
+                    self.click_paper(pick);
+                }
+            }
             // the pen beside a note: the caret goes to the end of what is written there
             Drag::Pen { die, face, id, .. } => {
-                if let Some(n) = self.store.block(die, face, id).map(|b| b.text.len()) {
+                if self.close_to_note(die, face, id, x, y) {
+                } else if let Some(n) = self.store.block(die, face, id).map(|b| b.text.len()) {
                     self.focus_block(die, face, id, n, n);
                     host::frame();
                 }
             }
             Drag::Text { die, face, id, anchor, moved, link, check, media, .. } => {
-                if !moved {
+                if !moved && self.close_to_note(die, face, id, x, y) {
+                } else if !moved {
                     if let Some(m) = media {
                         host::media_cmd(m.id, m.cmd, m.v);
                         host::frame();
@@ -1482,6 +1488,93 @@ impl App {
         n
     }
 
+    /// How large notes are written in this notebook as a rule, in paper units: the
+    /// middle one of the sizes of all its notes. Small print and headlines as large as
+    /// posters do not count. (None: nothing is written yet that could be a measure.)
+    pub fn usual_size(&self) -> Option<f64> {
+        let mut v: Vec<f64> = self.store.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter().map(|b| b.size)).filter(|s| (0.006..=0.05).contains(s)).collect();
+        v.sort_by(f64::total_cmp);
+        (!v.is_empty()).then(|| v[(v.len() - 1) / 2])
+    }
+
+    /// In a narrow window a whole sheet is an overview, and a tap on small print brings
+    /// it close instead of doing what a tap does. Is that so here, for something that
+    /// would be read `to` pixels to a unit of paper and is seen `k` to one now? Only
+    /// if it comes a good deal closer by it: a note as wide as the sheet is not read
+    /// much better for a tap.
+    fn comes_close(&self, k: f64, to: f64) -> bool {
+        self.narrow() && self.talk.is_none() && self.space.is_none() && to >= k * CLOSER
+    }
+
+    /// Fly close to a sheet of a die that is seen squarely: the point (a, b) of its
+    /// paper comes to lie at (x, y) of the window, `k` pixels to a unit of paper - or
+    /// as near to there as the edge of the sheet allows.
+    fn fly_close(&mut self, d: usize, f: usize, (a, b): (f64, f64), (x, y): (f64, f64), k: f64) {
+        let k = k.min(MAX_K);
+        let m = toward(&self.frame_of(d).m, f);
+        let p = sheet_point(&m, f, a, b);
+        let at = self.view(x, y);
+        let mut t = -(m.mul_v(p) * k);
+        t.x += at.x;
+        t.y += at.y;
+        let (rx, ry, up) = self.slack(k);
+        t.x = t.x.clamp(-rx, rx);
+        t.y = t.y.clamp(-ry, up);
+        self.start_anim(d, Sim { m, k, t }, p);
+        host::frame();
+    }
+
+    /// In a narrow window, seen whole: is this a place beside the sheet in view - on
+    /// the paper of another die?
+    fn beside_the_sheet(&mut self, p: &Pick) -> bool {
+        self.narrow() && (!p.virt.is_empty() || p.real != self.die_in_view())
+    }
+
+    /// A tap on paper where writing would be small print (see `comes_close`): the
+    /// view comes close to where the finger is, as close as notes are read at. Was it?
+    fn close_to_paper(&mut self, p: &Pick, x: f64, y: f64) -> bool {
+        let Some((f, a, b)) = p.face else { return false };
+        if p.in_pip || !p.virt.is_empty() || p.real != self.die_in_view() {
+            return false;
+        }
+        let usual = self.usual_size().unwrap_or(USUAL);
+        if !self.comes_close(p.fr.k, READ_PX / usual) {
+            return false;
+        }
+        self.blur();
+        self.sel = Sel::default();
+        self.fly_close(p.real, f, (a, b), (x, y), READ_PX / usual);
+        true
+    }
+
+    /// A tap on a note that is small print in this window: the view comes close to
+    /// it. The note is then as wide as the window, if its letters can be read that way
+    /// - or begins at the edge of the window, and is slid along. Was it?
+    fn close_to_note(&mut self, d: usize, f: usize, id: u32, x: f64, y: f64) -> bool {
+        let Some(bi) = self.store.block_at(d, f, id) else { return false };
+        let size = self.store.dice[d].faces[f].blocks[bi].size;
+        if !self.narrow() || d != self.die_in_view() {
+            return false;
+        }
+        let fr = self.frame_of(d);
+        let lay = self.layout_for(d, f, bi, self.is_editing(id));
+        let bl = &self.store.dice[d].faces[f].blocks[bi];
+        let wide = (lay.w * size / EM).max(6.0 * size);
+        let (left, top) = (bl.x, bl.y);
+        let edge = 12.0;
+        let k = ((self.w - 2.0 * edge) / wide).clamp(READ_LEAST / size, READ_PX / size);
+        if !self.comes_close(fr.k, k) {
+            return false;
+        }
+        // (the line under the finger stays under it; the note begins where reading begins)
+        let b = self.pick(x, y).face.filter(|h| h.0 == f).map(|h| h.2).unwrap_or(top);
+        let free = (self.w - wide * k).max(2.0 * edge) / 2.0;
+        let (a, to_x) = if self.rtl() { (left + wide, self.w - free) } else { (left, free) };
+        self.blur();
+        self.fly_close(d, f, (a, b), (to_x, y), k);
+        true
+    }
+
     fn click_paper(&mut self, p: Pick) {
         self.blur();
         self.sel = Sel::default();
@@ -1489,14 +1582,37 @@ impl App {
         if p.in_pip || self.tool != Tool::Write || self.store.ro {
             return;
         }
+        // (in a narrow window the sheet does not fill the window, and the paper around
+        // it is that of the die it lies on: a slip of the finger does not write there)
+        if self.beside_the_sheet(&p) {
+            return;
+        }
         let die = self.realize(&p);
         // as large as it looks right now: zoom in to write small
-        let size = (17.0 / p.fr.k).clamp(1e-10, 0.09);
+        let mut size = (17.0 / p.fr.k).clamp(1e-10, 0.09);
+        // (a sheet seen whole is as large as the window happens to be, and that is no
+        // measure for writing: there a note is as large as the notes around it - what
+        // is written at one desk is not larger than what is written at another)
+        if (p.fr.k / self.fit_k() - 1.0).abs() < 0.02 {
+            // (about as large is as good; twice as large or half as large was meant)
+            if let Some(usual) = self.usual_size().filter(|u| (*u >= size * 0.5 && *u <= size * 2.0) && !(*u >= size / 1.3 && *u <= size * 1.3)) {
+                size = usual;
+            }
+        }
         let rtl = self.rtl();
         // anywhere on the sheet, as wide as it is in this window: the note begins
         // where the click was, and is as wide as the paper beyond it allows
         let (s0, _, s2, _) = sheet();
-        let (lo, hi) = (s0 + 0.02, s2 - 0.02);
+        let (mut lo, mut hi) = (s0 + 0.02, s2 - 0.02);
+        // (a narrow window shows a part of the sheet: the note ends where the window does)
+        if self.narrow() && p.fr.k > self.fit_k() * 1.0005 {
+            let aff = self.face_aff(&p.fr, f);
+            let inv = aff.inv();
+            let (l, r) = (inv.apply(10.0, self.h / 2.0).0, inv.apply(self.w - 10.0, self.h / 2.0).0);
+            if l.is_finite() && r.is_finite() && (r - l).abs() > 4.0 * size {
+                (lo, hi) = (lo.max(l.min(r)), hi.min(l.max(r)));
+            }
+        }
         let mut w = (28.0 * size).min(if rtl { a - lo } else { hi - a });
         let mut x = if rtl { a - w } else { a };
         if w < 9.0 * size {

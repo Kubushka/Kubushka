@@ -143,6 +143,14 @@ async function launch(url, { width = 1280, height = 800, phone = false, scheme =
       await p.tick(2);
     },
     tap: (x, y) => p.swipe([[x, y]]),
+    // (in a narrow window a tap on small print brings it close and does no more: what was meant
+    // is then tapped again, where it is now)
+    async reach(where, how = 'tap') {
+      const k = (await p.probe()).k;
+      await p[how](...(await where()));
+      await p.settle();
+      if (Math.abs((await p.probe()).k / k - 1) > 1e-6) { await p[how](...(await where())); await p.tick(2); }
+    },
     // two fingers, each from one place to another
     async pinch(a, b) {
       await fingers('touchStart', [a[0], b[0]]);
@@ -1722,13 +1730,14 @@ try {
       JSON.stringify([home, narrow, wide]) + p.logs.join(' | '));
     await p.close();
     p = await launch(origin + '/wide.html', { width: 412, height: 915, phone: true });
-    const held = [(await p.probe()).room, ...(await ends())];
+    // (a narrow window adds no paper of its own: its sheet is as wide as what is written, and as tall as a desk's)
+    const held = [(await p.probe()).sheet[0], ...(await ends()), (await p.probe()).sheet[1]];
     // a pinch on the note at the right edge brings it close enough to read, and it stays
     const at = await p.loc('Far right');
     await p.pinch([[at[0] + 20, at[1] + 20], [at[0] - 60, at[1] - 60]], [[at[0] + 50, at[1] + 30], [at[0] + 90, at[1] + 120]]);
     await settle();
     const close = await p.loc('Far right');
-    check('… and so does a phone, where a pinch brings a note close enough to read', held[0] > 1.4 && held[1] >= 0 && held[2] <= 412 && close[3] > held[3] * 2 && (await p.probe()).room === held[0] && p.logs.length === 0, JSON.stringify([held, close]) + p.logs.join(' | '));
+    check('… and so does a phone, where a pinch brings a note close enough to read', held[0] > 1.4 && held[4] === 1 && held[1] >= 0 && held[2] <= 412 && close[3] > held[3] * 2 && (await p.probe()).sheet[0] === held[0] && p.logs.length === 0, JSON.stringify([held, close]) + p.logs.join(' | '));
     // a phone has no file to write over, but other apps to hand the notebook to
     let pr = await p.probe();
     await p.tap(...pr.more_btn);
@@ -2086,13 +2095,20 @@ try {
     // while a note is written in: a second click at the same place takes the word there, a third
     // all that the note says; and a click after a while is a first one again
     const spot = await p.eval(`(() => { const r = document.querySelector('#mirror mark').getBoundingClientRect(); return [r.x + 22, r.y + r.height / 2]; })()`);
-    await p.click(...spot);
-    await sleep(600);
-    await p.click(...spot);
-    await p.click(...spot);
-    const twice = (await p.probe()).edit;
-    await p.click(...spot);
-    const thrice = (await p.probe()).edit;
+    let twice = null, thrice = null;
+    for (let i = 0; i < 3; i++) {
+      await p.click(...spot);
+      await sleep(600);
+      await p.click(...spot);
+      const t = Date.now();
+      await p.click(...spot);
+      twice = (await p.probe()).edit;
+      await p.click(...spot);
+      thrice = (await p.probe()).edit;
+      // (a page that is busy keeping its draft just then lets more time pass than a click that counts on may take: once more)
+      if (Date.now() - t < 400) break;
+      await sleep(600);
+    }
     await sleep(600);
     await p.click(...spot);
     const once = (await p.probe()).edit;
@@ -2283,6 +2299,99 @@ try {
     await settle();
     const writing = (await p.probe()).edit;
     check('on a phone the words are there too, the turning arrows have names, and a tap still reaches the paper', st.notes > 0 && ar[0] === 'rtl' && ar[1] === 'ar' && ar[2].includes('تراجع') && ar[2].includes('إعادة') && !before && !!writing && p.logs.length === 0, JSON.stringify([st, ar, before, writing, p.logs]));
+    await p.close();
+  }
+  // one notebook at a desk and on a phone: what is written on the one is as large on the other,
+  // and neither makes the sheets of the other smaller
+  {
+    const settle = async () => { for (let i = 0; i < 60; i++) { await sleep(50); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(2); };
+    const blocks = async () => JSON.parse(await p.eval('kubushka.notes()')).dice[0].f[0].b;
+    const page = (path, notes) => {
+      const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 9, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [{ b: notes }, {}, {}, {}, {}, {}] }] };
+      pages.set(path, Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    };
+    // (written at a desk, 1280 by 800: letters of 0.02 of a sheet, and one note on the paper a wide window has beside the square)
+    page('/desk.html', [[1, -0.2, 0.1, 0.4, 0.02, '# Desk\nWritten at a desk, in a wide window.'], [2, 0.3, 0.5, 0.56, 0.02, '# Middle\nAnother one, further down the sheet.']]);
+    p = await launch(origin + '/desk.html', { width: 412, height: 915, phone: true });
+    await settle();
+    let pr = await p.probe();
+    const whole = [pr.sheet, pr.fit, pr.k];
+    // (free paper in the lower half of the sheet - and a place below the sheet, where there is none)
+    const free = [206, 457.5 + 0.25 * pr.fit], beside = [206, 457.5 + 0.5 * pr.fit + 60];
+    await p.tap(...beside);
+    await settle();
+    await p.type('Nowhere');
+    await p.key('Escape');
+    await settle();
+    const lost = [(await blocks()).length, (await p.probe()).k];
+    // a tap on small print brings it close, and writes nothing; there a tap writes - in letters as large as the desk's
+    await p.tap(...free);
+    await settle();
+    pr = await p.probe();
+    const close = [pr.k, (await blocks()).length, !!pr.edit];
+    await p.tap(...free);
+    await settle();
+    await p.type('From the phone');
+    await p.key('Escape');
+    await settle();
+    const mine = (await blocks()).find((b) => b[5] === 'From the phone');
+    const seen = await p.loc('Middle');
+    const html = await p.eval('kubushka.serialize().html');
+    await p.close();
+    check('a phone adds no paper to a notebook: its sheet is as tall as a desk\'s and as wide as what is written, and beside it nothing is written',
+      whole[0][0] > 1.3 && whole[0][1] === 1 && near(whole[1], 412 / whole[0][0], 0.01) && near(whole[2], whole[1], 0.01) && lost[0] === 2 && near(lost[1], whole[2], 0.01), JSON.stringify([whole, lost]));
+    check('there a tap on small print brings it close and writes nothing; the next one writes, in letters as large as those around it',
+      near(close[0], 850, 0.5) && close[1] === 2 && !close[2] && !!mine && near(mine[4], 0.02, 1e-9) && mine[1] + mine[3] <= 1 && mine[2] > 0.5 && mine[2] < 1 && !!seen && p.logs.length === 0, JSON.stringify([close, mine, seen]));
+    pages.set('/desk2.html', Buffer.from(html));
+    p = await launch(origin + '/desk2.html');
+    await settle();
+    pr = await p.probe();
+    const back = await p.loc('Desk');
+    // at the desk a note is as large as it looks there (17 of 800) - near enough to the others to be left so
+    await p.click(900, 200);
+    await p.type('At the desk');
+    await p.key('Escape');
+    await settle();
+    const own = (await blocks()).find((b) => b[5] === 'At the desk');
+    check('… and at the desk nothing is smaller for it: the sheet has the shape of the window, and what the phone wrote lies on it',
+      pr.room === 1 && near(pr.sheet[0], 1.6, 1e-9) && pr.sheet[1] === 1 && near(pr.k, 800, 1e-6) && !!back && back[0] > 0 && !!own && near(own[4], 17 / 800, 1e-9) && p.logs.length === 0, JSON.stringify([pr.room, pr.sheet, pr.k, back, own]));
+    await p.close();
+    // where the notes of a notebook are clearly larger or smaller than a new one would look in this
+    // window - written on a tablet, say - a new note on a whole sheet is as large as they are
+    page('/tablet.html', [[1, 0.1, 0.1, 0.5, 0.03, '# Large\nWritten in a small window.'], [2, 0.1, 0.5, 0.5, 0.03, 'And so is this.']]);
+    p = await launch(origin + '/tablet.html');
+    await settle();
+    await p.click(900, 200);
+    await p.type('Like the others');
+    await p.key('Escape');
+    await settle();
+    const like = (await blocks()).find((b) => b[5] === 'Like the others');
+    check('a new note on a whole sheet is as large as the notes around it, where they are clearly larger than it would look', !!like && near(like[4], 0.03, 1e-9) && p.logs.length === 0, JSON.stringify(like));
+    await p.close();
+    // a note at the foot of a sheet reaches under the buttons: its pen stands where it can be pressed
+    page('/foot.html', [[1, 0.2, 0.9, 0.4, 0.02, 'one\ntwo\nthree\nfour\nfive\nsix']]);
+    p = await launch(origin + '/foot.html');
+    await settle();
+    pr = await p.probe();
+    const pen = pr.pens[0];
+    await p.click(pen[1], pen[2]);
+    await settle();
+    const taken = !!(await p.probe()).edit;
+    await p.key('Escape');
+    check('the pen of a note that reaches under the buttons stands clear of them, and can be pressed', !!pen && pen[2] < 800 - pr.bar_h - 8 && taken && p.logs.length === 0, JSON.stringify([pen, pr.bar_h, taken]));
+    // and under the magnifying glass the sheet slides up until its foot is clear of them
+    page('/foot2.html', [[1, 0.2, 0.86, 0.4, 0.02, '# Low\ntwo\nthree\nfour']]);
+    await p.close();
+    p = await launch(origin + '/foot2.html');
+    await settle();
+    const under = await p.loc('Low');
+    for (let i = 0; i < 3; i++) await p.wheel(640, 700, -40, 1);
+    // (beside the note: over it, the wheel is the note's)
+    for (let i = 0; i < 12; i++) await p.wheel(1200, 300, 200);
+    await settle();
+    const up = await p.loc('Low');
+    pr = await p.probe();
+    check('under the magnifying glass a sheet slides up until its foot is clear of the buttons', under[1] + under[3] > 800 - pr.bar_h && pr.k > 800 * 1.05 && up[1] + up[3] < 800 - pr.bar_h - 8 && p.logs.length === 0, JSON.stringify([under, up, pr.k, pr.bar_h]));
     await p.close();
   }
   // blocks that are drawn, leave block by block, a module carried over; the die rolled; versions as a film; a board
@@ -2755,8 +2864,8 @@ try {
     // widgets that were drawn anew when the sheets came back are then where the page takes them to be)
     await p.send('Page.captureScreenshot', { format: 'png' });
     await settle();
-    c = await widget('eaters');
-    await p.tap(c.at[2] - 6, (c.at[1] + c.at[3]) / 2);
+    // (the first tap brings the small note close; the counter is where the next frame of the browser puts it)
+    await p.reach(async () => { await p.send('Page.captureScreenshot', { format: 'png' }); await settle(); c = await widget('eaters'); return [c.at[2] - 6, (c.at[1] + c.at[3]) / 2]; });
     await until(async () => (await noteWith('#eaters')).includes(`{{eaters: ${n0 + 1}}}`));
     const n1 = +(/\{\{eaters: (\d+)/.exec(await noteWith('#eaters')) || [0, 0])[1];
     check('on a phone the kitchen is worked by touch: how it works goes out of sight and comes back, and the counter counts', tapped && then.plain !== was.plain && last.plain === was.plain && Math.abs(then.aside - was.aside) === 4 && n1 === n0 + 1 && p.logs.length === 0,
@@ -2778,7 +2887,7 @@ try {
     // (what stands between two of the words of the note of lists)
     const between = async (a, b) => { const w = await painted(); const i = w.indexOf(a), j = w.indexOf(b, i + 1); return i < 0 ? '?' : w.slice(i + a.length, j < 0 ? undefined : j).trim(); };
     const known = async () => JSON.parse(await p.eval('kubushka.notes()')).dice[0].f.map((f) => (f && f.m) || null);
-    const write = async (x, y, t, tap) => { await (tap ? p.tap : p.click)(x, y); await settle(); await p.type(t); await p.key('Escape'); await settle(); };
+    const write = async (x, y, t, tap) => { if (tap) await p.reach(() => [x, y]); else await p.click(x, y); await settle(); await p.type(t); await p.key('Escape'); await settle(); };
     const saveIt = async () => { await p.eval('kubushka.save()'); for (let i = 0; i < 80; i++) { await sleep(100); if (!(await p.eval('kubushka.ex.touched()'))) break; } await p.tick(2); };
     const sheetSaid = () => p.eval(`(kubushka.mirror(), (document.querySelector('#mirror [aria-label]') || { getAttribute: () => '' }).getAttribute('aria-label'))`);
     const DAY = 86400, now = Math.floor(Date.now() / 1000), near = (t) => Math.abs(t - Date.now() / 1000) < 120;
@@ -2869,7 +2978,8 @@ try {
     // -- on a phone: the pips are tapped, the name typed, and what a finger writes is that reader's
     p = await launch(origin + '/dav/meta.html?lang=en', { width: 412, height: 915, phone: true });
     await p.settle();
-    await p.tap(...(await p.probe()).mark);
+    // (on a sheet as small as a phone's the note in the corner reaches the pips: their free corner is tapped)
+    { const m = (await p.probe()).mark; await p.tap(m[0] - 7, m[1] - 7); }
     await settle();
     pr = await p.probe();
     const small = await painted();
@@ -3013,6 +3123,8 @@ try {
     const pen = (await p.probe()).pens.find((q) => q[0] === 5);
     await p.click(pen[1], pen[2]);
     await settle();
+    // (the page hears where the caret is a moment after the key - a longer one while it keeps its draft)
+    const caretAt = async (at) => { for (let i = 0; i < 20 && (await p.probe()).edit.s !== at; i++) await sleep(60); return (await p.probe()).edit.s; };
     for (let i = 0; i < 8; i++) await p.key('ArrowLeft');
     const inLabel = [(await p.probe()).edit.s, await offered()];
     for (let i = 0; i < 4; i++) await p.key('ArrowLeft');
@@ -3021,7 +3133,7 @@ try {
     await p.key('Enter');
     const kept = await written();
     for (let i = 0; i < 25; i++) await p.key('ArrowLeft');
-    const passing = [(await p.probe()).edit.s, await offered()];
+    const passing = [await caretAt('see [[Sh'.length), await offered()];
     await p.type('e');
     const typed = await offered();
     await p.key('Enter');
@@ -3039,7 +3151,7 @@ try {
     // by touch: a tap on a name
     p = await launch(origin + '/suggest.html?lang=en', { width: 412, height: 915, phone: true });
     await settle();
-    await p.tap(300, 700);
+    await p.reach(() => [300, 600]);
     await settle();
     await p.type('[[sh');
     const small = await offered();

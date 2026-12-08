@@ -235,10 +235,19 @@ try {
   const texts = (pg) => pg.ev('(window.kubushka || window.alea).notes()');
   const touched = (pg) => pg.ev('!!(window.kubushka || window.alea).ex.touched()');
   const ready = (pg) => until(async () => (await probe(pg)).blocks > 0, 25000);
+  /// A finger on the pen of the first note. (Where the note is small print, the first tap only brings
+  /// it close: the pen is then tapped again, where it stands now.)
+  const penTap = async (pg) => {
+    for (let i = 0; i < 2; i++) {
+      const pens = await until(async () => { const p = (await probe(pg)).pens; return p && p.length ? p : null; });
+      await pg.tap(pens[0][1], pens[0][2]);
+      if (await until(async () => !!(await probe(pg)).edit, 1500)) return;
+      await until(async () => !(await probe(pg)).flying, 3000);
+    }
+  };
   /// A finger on a note's pen, and words from the keyboard.
   const writeIn = async (pg, words) => {
-    const pens = await until(async () => { const p = (await probe(pg)).pens; return p && p.length ? p : null; });
-    await pg.tap(pens[0][1], pens[0][2]);
+    await penTap(pg);
     await until(async () => !!(await probe(pg)).edit);
     await pg.type(words);
     await pg.key('Escape');
@@ -323,8 +332,7 @@ try {
 
   // ---------------------------------------------------------------- the keyboard of the phone
   const tall = await diary.ev('innerHeight');
-  const nib = (await probe(diary)).pens[0];
-  await diary.tap(nib[1], nib[2]);
+  await penTap(diary);
   const keysUp = await until(async () => { const p = await probe(diary); return p.edit && p.cover > 100 && p.bar_h === 0 && !p.save_btn ? p.cover : null; }, 10000);
   const sameShape = (await diary.ev('innerHeight')) === tall;
   screen('keyboard.png');

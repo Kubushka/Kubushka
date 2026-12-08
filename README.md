@@ -82,7 +82,7 @@ sheets make a die; the pips in the corner say which one you are on.
 | **Ctrl + drag**, or two fingers | turn the die, squarely, to a neighbouring sheet |
 | **Ctrl + arrow keys** | the same, by keys |
 | **Ctrl + wheel**, or a pinch on the small die | into the die in the middle of the sheet — or out, to the die this one lies on |
-| **Alt + wheel**, or a pinch | a magnifying glass for small print |
+| **Alt + wheel**, or a pinch | a magnifying glass for small print; on a phone a tap on a whole sheet brings it close as well |
 | **overview** (`M`) | every die that carries something; click to go there |
 | **3D**, in the corner of the overview | the whole notebook in space: drag to turn it, wheel to come closer, click a sheet or a thread to fly there |
 

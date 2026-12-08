@@ -135,7 +135,7 @@ Chaque face est une feuille de papier. **Cliquez n’importe où et écrivez.** 
 - **Ctrl + flèches** passent à la face voisine
 - **Ctrl + molette**, ou un pincement, entre dans le dé posé sur la feuille — et en ressort
 - **Alt + molette** est une loupe pour les petits caractères ; la molette seule déplace la vue
-- au toucher : un doigt déplace la vue, deux tournent et zooment ; un doigt posé sur une note la saisit
+- au toucher : un doigt déplace la vue, deux tournent et zooment ; un doigt posé sur une note la saisit ; un appui bref rapproche les petits caractères
 - ce qui a été écrit dans une fenêtre plus large se voit en entier dans une étroite, en plus petit
 - **recadrer** remet la feuille d’aplomb",
         wells: "## Un dé par feuille

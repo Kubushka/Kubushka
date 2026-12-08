@@ -135,7 +135,7 @@ Cada face é uma folha de papel. **Clique em qualquer lugar e escreva.** Markdow
 - **Ctrl + setas** viram para a face vizinha
 - **Ctrl + roda**, ou o gesto de pinça, entra no dado que repousa sobre a folha — e volta a sair
 - **Alt + roda** é uma lupa para as letras miúdas; a roda sozinha desloca a vista
-- toque: um dedo desloca a vista, dois giram e aproximam; um dedo pousado numa nota agarra-a
+- toque: um dedo desloca a vista, dois giram e aproximam; um dedo pousado numa nota agarra-a; um toque aproxima a letra miúda
 - o que foi escrito numa janela mais larga aparece inteiro numa estreita, e menor
 - **início** volta a endireitar a folha",
         wells: "## Um dado por folha

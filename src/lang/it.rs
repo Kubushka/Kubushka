@@ -135,7 +135,7 @@ Ogni faccia è un foglio di carta. **Fai clic dove vuoi e scrivi.** Il Markdown 
 - **Ctrl + frecce** passa alla faccia accanto
 - **Ctrl + rotellina**, o un pizzico con le dita, entra nel dado che sta sul foglio — e ne esce
 - **Alt + rotellina** è una lente d’ingrandimento per i caratteri piccoli; la rotellina da sola fa scorrere la vista
-- al tocco: un dito fa scorrere la vista, due girano e zoomano; un dito che resta su una nota la afferra
+- al tocco: un dito fa scorrere la vista, due girano e zoomano; un dito che resta su una nota la afferra; un tocco avvicina i caratteri piccoli
 - ciò che è stato scritto in una finestra più larga si vede intero in una stretta, e più piccolo
 - **centra** rimette il foglio dritto",
         wells: "## Un dado per foglio

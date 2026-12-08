@@ -135,7 +135,7 @@ Jede Seite ist ein Blatt Papier. **Klick irgendwohin und schreib.** Markdown fun
 - **Strg + Pfeiltasten** drehen zur Nachbarseite
 - **Strg + Mausrad** oder eine Spreizgeste führt in den Würfel, der auf dem Blatt liegt — und wieder hinaus
 - **Alt + Mausrad** ist eine Lupe für Kleingedrucktes; das Mausrad allein verschiebt die Ansicht
-- Touch: ein Finger verschiebt die Ansicht, zwei drehen und zoomen; ruht ein Finger auf einer Notiz, greift er sie
+- Touch: ein Finger verschiebt die Ansicht, zwei drehen und zoomen; ruht ein Finger auf einer Notiz, greift er sie; ein Tippen holt Kleingedrucktes heran
 - was in einem breiteren Fenster geschrieben wurde, zeigt ein schmales ganz, und dafür kleiner
 - **ausrichten** stellt das Blatt wieder gerade",
         wells: "## Ein Würfel je Blatt

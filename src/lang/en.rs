@@ -135,7 +135,7 @@ Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and
 - **Ctrl + arrows** turn to the side next door
 - **Ctrl + wheel**, or a pinch, goes into the die that lies on the sheet — and back out
 - **Alt + wheel** is a magnifying glass for small print; the wheel alone slides the view
-- touch: one finger slides the view, two turn and zoom; a finger that rests on a note takes hold of it
+- touch: one finger slides the view, two turn and zoom; a finger that rests on a note takes hold of it; a tap brings small print close
 - what was written in a wider window is shown whole in a narrow one, and smaller for it
 - **home** sets the sheet straight again",
         wells: "## One die to a sheet

@@ -20,6 +20,18 @@ pub const MAX_K: f64 = 2.0e7;
 pub const SNAP_MS: f64 = 480.0;
 /// How long a finger rests on a note before it has taken hold of it.
 pub const REST_MS: f64 = 380.0;
+/// A window whose shorter side is less than this many pixels is a narrow one: a phone
+/// (see `App::narrow`).
+pub const NARROW: f64 = 560.0;
+/// On a narrow window a tap brings small print close (see `App::comes_close`), if it
+/// comes at least so many times closer by it ...
+pub const CLOSER: f64 = 1.6;
+/// ... as close as type is read at - or at least this large, where a note is to fit the window.
+pub const READ_PX: f64 = 17.0;
+pub const READ_LEAST: f64 = 11.0;
+/// How large a note is written where nothing is written yet that could be a measure:
+/// in paper units.
+pub const USUAL: f64 = 0.017;
 
 // ---------------------------------------------------------------- measuring text
 
@@ -1049,15 +1061,20 @@ impl App {
     /// One unit of paper, in pixels, when a sheet fills the window: the shorter side of
     /// the window - or less, where the sheet has to be larger to hold what is written.
     pub fn min_side(&self) -> f64 {
-        self.w.min(self.h).max(50.0) / room()
+        let (a, b) = shape();
+        (self.w.max(50.0) / a).min(self.h.max(50.0) / b)
     }
 
-    /// How many times larger than the window's own a sheet must be, so that everything
-    /// written lies on it: every note from where it begins to where its writing ends
-    /// (and a line of it at least), every line of ink. A notebook written in this
-    /// window, or one of its shape, needs none (1).
-    pub fn room_needed(&mut self) -> f64 {
-        // (how far from the middle of the sheet, to the side and up or down)
+    /// A narrow window: a phone, upright or on its side - or a window made as small.
+    /// A whole sheet is small print there, and is read through the magnifying glass.
+    pub fn narrow(&self) -> bool {
+        self.w.min(self.h) < NARROW
+    }
+
+    /// How far from the middle of a sheet anything is written, to the side and up or
+    /// down: every note from where it begins to where its writing ends (and a line of
+    /// it at least), every line of ink.
+    fn reach(&mut self) -> (f64, f64) {
         let (mut ax, mut by) = (0.0f64, 0.0f64);
         let rtl = self.rtl();
         for d in 0..self.store.dice.len() {
@@ -1077,32 +1094,63 @@ impl App {
                 }
             }
         }
+        (ax, by)
+    }
+
+    /// The shape sheets have in this window, in paper units: how wide and how tall.
+    ///
+    /// A sheet has the shape of the window, its shorter side one unit - and is as many
+    /// times larger as it takes for everything written to lie on it (a notebook written
+    /// in this window, or one of its shape, needs no more).
+    ///
+    /// A narrow window is no measure for a sheet: the paper it would add - above and
+    /// below, on a phone held upright - would be paper that a desk has not got, and
+    /// what was written on it would make everything smaller there. Its sheet is the
+    /// unit square, and beyond it only as far as something is written.
+    pub fn shape_needed(&mut self) -> (f64, f64) {
+        let (ax, by) = self.reach();
+        // (a hair over the edge is no reason to make everything smaller)
+        let more = |n: f64| if n.is_finite() && n > 1.03 { n.min(12.0) } else { 1.0 };
+        let (nx, ny) = (2.0 * ax + 0.012, 2.0 * by + 0.012);
+        if self.narrow() {
+            return (more(nx), more(ny));
+        }
         let (w, h) = (self.w.max(50.0), self.h.max(50.0));
         let m = w.min(h);
-        let need = ((2.0 * ax + 0.012) * m / w).max((2.0 * by + 0.012) * m / h);
-        // (a hair over the edge is no reason to make everything smaller)
-        if need.is_finite() && need > 1.03 {
-            need.min(12.0)
-        } else {
-            1.0
-        }
+        let room = more((nx * m / w).max(ny * m / h));
+        (w / m * room, h / m * room)
+    }
+
+    /// Sheets get the shape `to`. (The die in the middle of a sheet stays as large on
+    /// the paper as it was: see `geom::child_k`.)
+    fn shape_to(&self, to: (f64, f64)) {
+        set_shape(to.0, to.1);
+        set_room(to.0.min(to.1));
     }
 
     /// Give the sheets the room they need. The view keeps what it shows.
     /// (`more_only`: in the middle of work, sheets grow but do not shrink.)
     pub fn make_room(&mut self, more_only: bool) -> bool {
-        let need = self.room_needed();
-        let was = room();
-        if (need - was).abs() < 1e-6 || (more_only && need < was) {
+        let mut need = self.shape_needed();
+        let was = shape();
+        if more_only {
+            need = (need.0.max(was.0), need.1.max(was.1));
+        }
+        if (need.0 - was.0).abs() < 1e-6 && (need.1 - was.1).abs() < 1e-6 {
             return false;
         }
         let old = self.min_side();
-        set_room(need);
+        self.shape_to(need);
         let k = self.min_side() / old;
         self.cam.k *= k;
         self.cam.t = self.cam.t * k;
-        self.reshape();
         true
+    }
+
+    /// The window has (or has got) a size: sheets take the shape they have in it.
+    pub fn reshape(&mut self) {
+        let need = self.shape_needed();
+        self.shape_to(need);
     }
 
     /// The opening view: the first sheet of the first die, fitting the window.
@@ -1118,17 +1166,11 @@ impl App {
         self.min_side()
     }
 
-    /// A die is shown stretched, so that its sheets have the shape of the window:
-    /// how much wider and how much taller than the cube it is.
+    /// A die is shown stretched, so that its sheets have their shape: how much wider
+    /// and how much taller than the cube it is. (In a window that is not narrow that
+    /// is the shape of the window, and a sheet seen whole fills it.)
     pub fn stretch(&self) -> (f64, f64) {
-        let m = self.min_side();
-        (self.w.max(50.0) / m, self.h.max(50.0) / m)
-    }
-
-    /// The window has (or has got) a size: sheets take its shape.
-    pub fn reshape(&self) {
-        let (a, b) = self.stretch();
-        set_shape(a, b);
+        shape()
     }
 
     /// The view in which sheet `f` of a die fills the window, upright. (`turns`
@@ -1482,7 +1524,10 @@ impl App {
 
     /// The foot of a sheet, where the buttons are when the sheet fills the window: in paper units.
     pub fn foot(&self) -> f64 {
-        (self.bar_h + 14.0).max(60.0) / self.fit_k().max(1.0)
+        // (a sheet that is not as tall as the window ends above the buttons, or reaches less far under them)
+        let (_, sy) = self.stretch();
+        let below = ((self.h.max(50.0) - self.fit_k() * sy) / 2.0).max(0.0);
+        ((self.bar_h + 14.0).max(60.0) - below).max(0.0) / self.fit_k().max(1.0)
     }
 
     /// A keyboard has come up on the screen, or gone: `px` of the foot of the window lie under it.
@@ -1630,16 +1675,32 @@ impl App {
         let (far, near) = if self.rtl() { (x0 - gap - s, x1 + gap) } else { (x1 + gap, x0 - gap - s) };
         let (low, high) = ((y + h - s - 0.1 * size).max(y), y + 0.14 * size);
         let (sh, la) = (sheet(), lair());
+        // (nor under the buttons at the foot of the window: a pen there could not be pressed)
+        let clear = self.clear_of_buttons(d, f);
         let free = |px: f64, py: f64| {
             let m = 0.12 * size;
             let (l, t, r, b) = (px - m, py - m, px + s + m, py + s + m);
-            l >= sh.0 && r <= sh.2 && t >= sh.1 && b <= sh.3
+            l >= sh.0 && r <= sh.2 && t >= sh.1 && b <= sh.3 && b <= clear
                 && !(l < la.2 && r > la.0 && t < la.3 && b > la.1)
                 && !boxes.iter().enumerate().any(|(j, o)| j != bi && l < o.0 + o.2 && r > o.0 && t < o.1 + o.3 && b > o.1)
         };
         let spots = [(far, low), (near, low), (far, high), (near, high)];
         let (px, py) = spots.iter().copied().find(|p| free(p.0, p.1)).unwrap_or(spots[0]);
         Some((px, py, s))
+    }
+
+    /// How far down a sheet that is seen squarely and upright is clear of the buttons
+    /// at the foot of the window, as the view is now: on the paper. (Seen any other
+    /// way, all of it.)
+    pub fn clear_of_buttons(&self, d: usize, f: usize) -> f64 {
+        if self.bar_h <= 0.0 || d >= self.store.dice.len() {
+            return f64::INFINITY;
+        }
+        let aff = self.face_aff(&self.frame_of(d), f);
+        if !(aff.d > 1e-9 && aff.a.abs() > 1e-9 && aff.b.abs() < 1e-6 * aff.d && aff.c.abs() < 1e-6 * aff.d) {
+            return f64::INFINITY;
+        }
+        aff.inv().apply(self.w / 2.0, self.h - self.bar_h - 8.0).1
     }
 
     /// How large the letters of a note must be on the screen for the note to have its
@@ -2130,7 +2191,13 @@ impl App {
                 continue;
             }
             let inv = self.face_aff(&self.cam, f).inv();
-            if self.corners().iter().all(|&(x, y)| {
+            // (where a sheet does not fill the window - a narrow one - the part of it that a sheet can fill)
+            let (sx, sy) = self.stretch();
+            let (hw, hh) = (self.fit_k() * sx / 2.0, self.fit_k() * sy / 2.0);
+            let (cx, cy) = (self.w / 2.0, self.h / 2.0);
+            let inner = [(cx - hw, cy - hh), (cx + hw, cy - hh), (cx + hw, cy + hh), (cx - hw, cy + hh)];
+            let corners = if self.narrow() { inner.to_vec() } else { self.corners().to_vec() };
+            if corners.iter().all(|&(x, y)| {
                 let (a, b) = inv.apply(x, y);
                 a >= x0 - e && a <= x1 + e && b >= y0 - e && b <= y1 + e
             }) {
@@ -2186,7 +2253,8 @@ impl App {
     /// somewhere to slide to only under the magnifying glass, and then only as
     /// far as the edge of the sheet.
     pub fn pan(&mut self, dx: f64, dy: f64) {
-        if self.cam.k <= self.fit_k() * 1.0005 {
+        // (in a narrow window the foot of a whole sheet may lie under the buttons: it slides out from under them)
+        if self.cam.k <= self.fit_k() * 1.0005 && !self.narrow() {
             return;
         }
         self.anim = None;
@@ -2199,9 +2267,27 @@ impl App {
 
     /// Under the magnifying glass: the window never looks past the edge of the sheet.
     pub fn keep_on_sheet(&mut self) {
-        let room = ((self.cam.k - self.fit_k()) / 2.0).max(0.0);
-        self.cam.t.x = self.cam.t.x.clamp(-room, room);
-        self.cam.t.y = self.cam.t.y.clamp(-room, room);
+        // (a sheet that is not as wide as the window, or not as tall, stays in the middle that way)
+        let (rx, ry, up) = self.slack(self.cam.k);
+        self.cam.t.x = self.cam.t.x.clamp(-rx, rx);
+        self.cam.t.y = self.cam.t.y.clamp(-ry, up);
+    }
+
+    /// How far a sheet that is seen squarely, `k` pixels to a unit of paper, can slide
+    /// from the middle of the window before the window looks past its edge: to either
+    /// side, down, and up. (It slides up until its foot is clear of the buttons: what
+    /// stands there could not be reached otherwise.)
+    pub fn slack(&self, k: f64) -> (f64, f64, f64) {
+        let (sx, sy) = self.stretch();
+        let (w, h) = (self.w.max(50.0), self.h.max(50.0));
+        // (a sheet that does not fill the window - a narrow one - lies in its middle when it
+        // is seen whole; under the magnifying glass it goes where the fingers take it, and
+        // leaves no more of the window empty than it does when it is seen whole)
+        let fit = self.fit_k();
+        let range = |r: f64, whole: f64| if k > fit * 1.0005 { r.max(-whole) } else { r }.max(0.0);
+        let (rx, ry) = (range((k - w / sx) / 2.0, (fit - w / sx) / 2.0), range((k - h / sy) / 2.0, (fit - h / sy) / 2.0));
+        let up = ry.max((k - (h - 2.0 * (self.bar_h + 14.0)) / sy) / 2.0);
+        (rx, ry, up)
     }
 
     /// Turn die `d` by `dr` (a rotation in view space) around `pivot` (a point in view
@@ -2720,7 +2806,7 @@ impl App {
         at("find_btn", BtnId::Find);
         at("lasso_btn", BtnId::Tool(Tool::Lasso));
         at("delete_btn", BtnId::Op(Op::Delete));
-        o.push_str(&format!(",\"fingers\":{},\"cover\":{},\"raise\":{},\"bar_h\":{},\"night\":{},\"room\":{}", self.fingers, self.cover, self.raise, self.bar_h, crate::view::night(), room()));
+        o.push_str(&format!(",\"fingers\":{},\"cover\":{},\"raise\":{},\"bar_h\":{},\"night\":{},\"room\":{},\"sheet\":[{},{}],\"fit\":{}", self.fingers, self.cover, self.raise, self.bar_h, crate::view::night(), room(), shape().0, shape().1, self.fit_k()));
         if let Some(b) = self.back_at {
             o.push_str(&format!(",\"back_at\":[{}]", b.iter().map(|v| format!("{v:.1}")).collect::<Vec<_>>().join(",")));
         }
@@ -2897,7 +2983,13 @@ impl App {
         }
         o.push_str("],\"notes\":[");
         if !self.map && !self.bare && self.review.is_none() {
-            let (d, fr) = self.top_die();
+            // (in a narrow window a sheet does not fill the window: the die it lies on shows around it, and is not the one meant)
+            let (d, fr) = if self.narrow() {
+                let d = self.die_in_view();
+                (d, self.frame_of(d))
+            } else {
+                self.top_die()
+            };
             let f = App::facing(&fr.m).0;
             let aff = self.face_aff(&fr, f);
             o.insert_str(1, &format!("\"die\":{d},\"face\":{f},\"sheet\":{},", {
