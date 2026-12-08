@@ -375,12 +375,17 @@ pub fn room() -> f64 {
 pub fn child_k() -> f64 {
     CHILD_K / room()
 }
+/// From 0 at `a` to 1 at `b`, softly at both ends.
+pub fn smooth(x: f64, a: f64, b: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
 /// The paper of a sheet: left, top, right, bottom.
 pub fn sheet() -> (f64, f64, f64, f64) {
     let (a, b) = shape();
     (0.5 - a / 2.0, 0.5 - b / 2.0, 0.5 + a / 2.0, 0.5 + b / 2.0)
 }
-/// The part of a sheet that the die lying in its middle covers: left, top, right, bottom.
+/// The part of a sheet under which the die in its middle lies: left, top, right, bottom.
 pub fn lair() -> (f64, f64, f64, f64) {
     let (a, b) = shape();
     let k = child_k();
@@ -605,75 +610,6 @@ pub fn face_at(p: V3) -> (usize, f64, f64) {
 }
 
 /// The part of a line that lies inside a rectangle (Liang-Barsky).
-/// The nearest place outside a rectangle (on its edge) for a point inside it;
-/// a point that is outside already stays where it is.
-pub fn out_of(p: (f64, f64), r: (f64, f64, f64, f64)) -> (f64, f64) {
-    if p.0 <= r.0 || p.0 >= r.2 || p.1 <= r.1 || p.1 >= r.3 {
-        return p;
-    }
-    let d = [p.0 - r.0, r.2 - p.0, p.1 - r.1, r.3 - p.1];
-    let least = d.iter().cloned().fold(f64::INFINITY, f64::min);
-    if d[0] == least {
-        (r.0, p.1)
-    } else if d[1] == least {
-        (r.2, p.1)
-    } else if d[2] == least {
-        (p.0, r.1)
-    } else {
-        (p.0, r.3)
-    }
-}
-
-/// Does the line from `a` to `b` pass through the inside of a rectangle?
-pub fn crosses(a: (f64, f64), b: (f64, f64), r: (f64, f64, f64, f64)) -> bool {
-    let e = 1e-9;
-    match clip_seg(a, b, r.0 + e, r.1 + e, r.2 - e, r.3 - e) {
-        Some((p, q)) => (p.0 - q.0).hypot(p.1 - q.1) > 1e-12 || (a.0 - b.0).hypot(a.1 - b.1) < 1e-12,
-        None => false,
-    }
-}
-
-/// A line drawn from `a` (outside a rectangle) on to `b` that keeps off the
-/// rectangle: the points to add after `a`. If `b` lies inside, the line ends
-/// on the edge nearest to it; if the rectangle is in the way, the line goes
-/// round its corners, the shorter way.
-pub fn around(a: (f64, f64), b: (f64, f64), r: (f64, f64, f64, f64)) -> Vec<(f64, f64)> {
-    let b = out_of(b, r);
-    if !crosses(a, b, r) {
-        return vec![b];
-    }
-    let (w, h) = (r.2 - r.0, r.3 - r.1);
-    let round = 2.0 * (w + h);
-    // how far along the edge (clockwise from the top left corner) the place nearest to a point is
-    let along = |p: (f64, f64)| -> f64 {
-        let q = out_of((p.0.clamp(r.0, r.2), p.1.clamp(r.1, r.3)), r);
-        if (q.1 - r.1).abs() < 1e-12 {
-            q.0 - r.0
-        } else if (q.0 - r.2).abs() < 1e-12 {
-            w + q.1 - r.1
-        } else if (q.1 - r.3).abs() < 1e-12 {
-            w + h + r.2 - q.0
-        } else {
-            2.0 * w + h + r.3 - q.1
-        }
-    };
-    let (ta, tb) = (along(a), along(b));
-    let forth = (tb - ta).rem_euclid(round);
-    let corners = [(0.0, (r.0, r.1)), (w, (r.2, r.1)), (w + h, (r.2, r.3)), (2.0 * w + h, (r.0, r.3))];
-    let mut way: Vec<(f64, (f64, f64))> = Vec::new();
-    for (t, c) in corners {
-        let d = if forth <= round / 2.0 { (t - ta).rem_euclid(round) } else { (ta - t).rem_euclid(round) };
-        let reach = if forth <= round / 2.0 { forth } else { round - forth };
-        if d > 1e-12 && d < reach - 1e-12 {
-            way.push((d, c));
-        }
-    }
-    way.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap_or(std::cmp::Ordering::Equal));
-    let mut out: Vec<(f64, f64)> = way.into_iter().map(|x| x.1).collect();
-    out.push(b);
-    out
-}
-
 pub fn clip_seg(a: (f64, f64), b: (f64, f64), x0: f64, y0: f64, x1: f64, y1: f64) -> Option<((f64, f64), (f64, f64))> {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let (mut t0, mut t1) = (0.0f64, 1.0f64);
@@ -789,29 +725,6 @@ mod tests {
         let askew = M3::rot(v3(0.3, 1.0, 0.2).unit(), 0.3);
         let sq = square(&askew);
         assert!(close(sq.a, v3(1.0, 0.0, 0.0)) && close(sq.c, v3(0.0, 0.0, 1.0)));
-    }
-
-    #[test]
-    fn lines_go_round_a_rectangle() {
-        let r = (0.4, 0.45, 0.6, 0.55);
-        // a clear way is taken as it is
-        assert_eq!(around((0.1, 0.1), (0.9, 0.1), r), vec![(0.9, 0.1)]);
-        // a point inside ends on the nearest edge
-        assert_eq!(around((0.1, 0.5), (0.41, 0.5), r), vec![(0.4, 0.5)]);
-        assert_eq!(out_of((0.5, 0.46), r), (0.5, 0.45));
-        // straight through: round the nearer corners, and no part of the way goes inside
-        for (a, b) in [((0.3, 0.47), (0.7, 0.47)), ((0.5, 0.2), (0.52, 0.9)), ((0.3, 0.3), (0.7, 0.7)), ((0.7, 0.54), (0.3, 0.46)), ((0.39, 0.5), (0.5, 0.56))] {
-            let way = around(a, b, r);
-            assert!(way.len() >= 2 && way.len() <= 3, "{way:?}");
-            let mut at = a;
-            for p in &way {
-                assert!(!crosses(at, *p, r), "{at:?} to {p:?}");
-                at = *p;
-            }
-            assert_eq!(at, b);
-        }
-        assert_eq!(around((0.3, 0.47), (0.7, 0.47), r), vec![(0.4, 0.45), (0.6, 0.45), (0.7, 0.47)]);
-        assert!(crosses((0.3, 0.5), (0.7, 0.5), r) && !crosses((0.3, 0.45), (0.7, 0.45), r));
     }
 
     #[test]

@@ -7,7 +7,7 @@
 // What is checked: the page starts; it is a quine (it writes itself out byte for
 // byte); notes, links and backlinks; saving and opening again; the die turns
 // squarely and its sheets fill the window and never scroll; zooming goes into the
-// die on the sheet and out again; nothing comes to rest while Ctrl is held; notes
+// die under the sheet and out again, and that die is in the way of nothing; nothing comes to rest while Ctrl is held; notes
 // are styled by the notebook's own CSS; notes
 // can be dragged about; a pen draws with pressure; pictures are embedded; every
 // language starts, the ones that read from the right mirrored.
@@ -237,7 +237,7 @@ try {
   const moved = await p.loc('Test note');
   check('dragging a note moves it', near(moved[0], note[0], 3) && near(moved[1], note[1] + 120, 3), `${JSON.stringify(note)} → ${JSON.stringify(moved)}`);
 
-  // ... but not under the die in the middle of the sheet: it slides along the frame
+  // ... the middle of the sheet included: the die that lies under it is not in the way of anything
   const lair = [W / 2 - 0.0425 * W, H / 2 - 0.0425 * H, W / 2 + 0.0425 * W, H / 2 + 0.0425 * H];
   const grab = [moved[0] + 30, moved[1] + 12];
   const path = [];
@@ -245,22 +245,28 @@ try {
   await p.drag(path);
   await p.tick(2);
   const kept = await p.loc('Test note');
-  const clear = kept[0] >= lair[2] || kept[0] + kept[2] <= lair[0] || kept[1] >= lair[3] || kept[1] + kept[3] <= lair[1];
-  check('a dragged note stays clear of the die in the middle', clear && (kept[0] !== moved[0] || kept[1] !== moved[1]), `${JSON.stringify(kept)} against ${JSON.stringify(lair)}`);
+  const across = kept[0] < lair[2] && kept[0] + kept[2] > lair[0] && kept[1] < lair[3] && kept[1] + kept[3] > lair[1];
+  check('a note is dragged across the middle of the sheet and lies where it is let go', across && near(kept[0], moved[0] + W / 2 + 20 - grab[0], 3) && near(kept[1], moved[1] + H / 2 + 5 - grab[1], 3), `${JSON.stringify(kept)} against ${JSON.stringify(lair)}`);
   await p.drag([[kept[0] + 30, kept[1] + 12], [kept[0] + 60, kept[1] + 40], [moved[0] + 30, moved[1] + 12]]);
   await p.tick(2);
 
-  // a note that grows towards the die as it is written moves aside
-  await p.click(600, 300);
-  await p.type('one\ntwo\nthree\nfour\nfive\nsix\nseven');
+  // a note written into the middle of the sheet is a note of the sheet: it is not written on
+  // the die under it, it stays where it was begun as it grows, and nothing makes way
+  const atRest = await p.probe();
+  await p.click(W / 2 - 40, H / 2 - 100);
+  await p.type('# Midway\none\ntwo\nthree\nfour');
   await p.tick(2);
   const typing = await p.probe();
-  check('a note that grows while it is written keeps off the die', typing.on_die === 0 && typing.blocks === s2.blocks + 1, `${typing.on_die} on the die`);
+  const begunAt = await p.loc('Midway');
   await p.key('Escape');
   await p.tick(2);
-  check('… and when it is left', (await p.probe()).on_die === 0);
+  const leftAt = await p.loc('Midway');
+  check('the middle of a sheet is paper like the rest of it: a click there writes on the sheet, and the note stays where it was begun',
+    atRest.dive === 0 && atRest.here === 0 && !atRest.diving && typing.edit && typing.edit.die === 0 && typing.blocks === s2.blocks + 1 && typing.dice === atRest.dice
+    && near(begunAt[0], W / 2 - 40, 12) && begunAt[1] < H / 2 && begunAt[1] + begunAt[3] > H / 2 && near(leftAt[0], begunAt[0], 0.5) && near(leftAt[1], begunAt[1], 0.5),
+    JSON.stringify([atRest.dive, atRest.here, typing.edit && typing.edit.die, typing.blocks - s2.blocks, begunAt, leftAt]));
 
-  // ink drawn straight at the die goes round it
+  // ink drawn across the middle goes straight across it
   await p.key('d');
   await p.eval(`(() => {
     const c = document.getElementById('paper');
@@ -275,7 +281,9 @@ try {
   await p.key('w');
   await p.tick(2);
   const inked = await p.probe();
-  check('ink drawn across the die goes round it', inked.on_die === 0 && inked.strokes === s2.strokes + 2, `${inked.on_die} on the die, ${inked.strokes} strokes`);
+  // (how tall the first of the two lines is, on the paper: it was drawn level)
+  const lineTall = await p.eval(`(() => { const all = JSON.parse(kubushka.notes()).dice[0].f[0].s, l = all[all.length - 2], ys = l[6].filter((_, i) => i % 3 === 1); return (Math.max(...ys) - Math.min(...ys)) * l[4]; })()`);
+  check('ink drawn across the middle of a sheet goes straight across it', inked.strokes === s2.strokes + 2 && inked.dice === atRest.dice && lineTall < 0.01, `${inked.strokes - s2.strokes} strokes, ${lineTall} tall`);
 
   // a picture kept in the notebook
   await p.click(1100, 150);
@@ -333,15 +341,34 @@ try {
   const rest = await p.loc('Kubushka');
   check('letting go of Ctrl squares the die up again', rest[6] > 0.99 && near(rest[0], home[0], 1), JSON.stringify(rest));
 
-  // zooming goes into the die on the sheet, and out again
-  for (let i = 0; i < 9; i++) await p.wheel(640, 400, -40, CTRL);
+  // the die under the middle of a sheet does not show while the view rests; on the way into it -
+  // Ctrl and the wheel - it comes into sight, and the view goes into it, and out again
+  const dieShut = await p.probe();
+  await p.ctrl(true);
+  for (let i = 0; i < 2; i++) await p.wheel(640, 400, -40, CTRL);
+  for (let i = 0; i < 12; i++) { await p.tick(); await sleep(40); }
+  const dieOpen = await p.probe();
+  for (let i = 0; i < 7; i++) await p.wheel(640, 400, -40, CTRL);
+  await p.ctrl(false);
   await p.settle();
+  for (let i = 0; i < 12; i++) { await p.tick(); await sleep(40); }
   const inner = await p.probe();
-  check('Ctrl + wheel goes into the die on the sheet', inner.base !== 0 && near(inner.k, H), `die ${inner.base}, k = ${inner.k}`);
+  check('the die under the middle of a sheet shows on the way into it, with Ctrl and the wheel - and not while the view rests',
+    dieShut.dive === 0 && !dieShut.diving && dieShut.here === 0 && dieOpen.diving && dieOpen.dive === 1 && dieOpen.here === 0 && inner.dive === 0 && !inner.diving, JSON.stringify([dieShut.dive, dieOpen.diving, dieOpen.dive, inner.dive, inner.diving]));
+  check('Ctrl + wheel goes into the die on the sheet', inner.base !== 0 && inner.here === inner.base && near(inner.k, H), `die ${inner.base}, k = ${inner.k}`);
   for (let i = 0; i < 9; i++) await p.wheel(640, 400, 40, CTRL);
   await p.settle();
+  for (let i = 0; i < 12; i++) { await p.tick(); await sleep(40); }
   const outer = await p.probe();
-  check('… and out again', outer.base === 0 && near(outer.k, H), `die ${outer.base}, k = ${outer.k}`);
+  check('… and out again', outer.base === 0 && outer.here === 0 && outer.dive === 0 && near(outer.k, H), `die ${outer.base}, k = ${outer.k}`);
+  // the magnifying glass looks at the sheet, however close - at its middle too: it never ends up on the die there
+  for (let i = 0; i < 12; i++) await p.wheel(640, 400, -40, 1);
+  for (let i = 0; i < 6; i++) { await p.tick(); await sleep(40); }
+  const glass = await p.probe();
+  await p.key('h');
+  await p.settle();
+  const afterGlass = await p.probe();
+  check('the magnifying glass stays on the sheet, however close it looks at its middle', glass.k > 100 * H && glass.base === 0 && glass.here === 0 && glass.dive === 0 && glass.dice === outer.dice && afterGlass.base === 0 && near(afterGlass.k, H), JSON.stringify([glass.k, glass.base, glass.here, glass.dive, afterGlass.k]));
 
   // a style sheet written in a note styles the notes it selects
   await p.key('/');
@@ -1004,7 +1031,7 @@ try {
     p = await launch(`${origin}/kubushka.html?lang=${lang}`);
     const st = await p.probe();
     const dir = await p.eval('document.documentElement.dir');
-    check(`starts in ${lang}${rtl ? ', from the right' : ''}`, st.blocks > 20 && st.dangling === TAGS && st.on_die === 0 && dir === (rtl ? 'rtl' : 'ltr') && p.logs.length === 0, `${dir}, ${st.dangling} dangling, ${st.on_die} on the die ${p.logs.join(' | ')}`);
+    check(`starts in ${lang}${rtl ? ', from the right' : ''}`, st.blocks > 20 && st.dangling === TAGS && dir === (rtl ? 'rtl' : 'ltr') && p.logs.length === 0, `${dir}, ${st.dangling} dangling ${p.logs.join(' | ')}`);
     await p.close();
   }
 
@@ -2347,6 +2374,43 @@ try {
     };
     // (written at a desk, 1280 by 800: letters of 0.02 of a sheet, and one note on the paper a wide window has beside the square)
     page('/desk.html', [[1, -0.2, 0.1, 0.4, 0.02, '# Desk\nWritten at a desk, in a wide window.'], [2, 0.3, 0.5, 0.56, 0.02, '# Middle\nAnother one, further down the sheet.']]);
+    // on a phone, the way into the die under the middle of a sheet is two fingers: a pinch is a magnifying
+    // glass, and stays on the sheet - until it has brought the middle so close that the die there, which
+    // comes into sight under the fingers, nearly fills the window: then they go into it. And out again.
+    p = await launch(origin + '/kubushka.html?lang=en', { width: 412, height: 915, phone: true });
+    await settle();
+    {
+      const touch = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 6, radiusY: 6, force: 0.5 })) });
+      const frames = async (n) => { for (let i = 0; i < n; i++) { await p.tick(); await sleep(40); } };
+      const pinch = async (from, to, held) => {
+        await touch('touchStart', [[206 - from, 457], [206 + from, 457]]);
+        for (let i = 1; i <= 12; i++) { const d = from + (to - from) * i / 12; await touch('touchMove', [[206 - d, 457], [206 + d, 457]]); await sleep(12); }
+        const seen = held ? (await frames(10), await p.probe()) : null;
+        await touch('touchEnd', []);
+        await sleep(80);
+        await settle();
+        await frames(10);
+        return seen;
+      };
+      // (the middle of the sheet to the middle of the window)
+      for (let i = 0; i < 3; i++) await p.swipe([[330, 300], [280, 300], [245, 300]]);
+      await settle();
+      const rest = await p.probe();
+      await pinch(30, 60);
+      const glass = await p.probe();
+      const under = await pinch(30, 75, true);
+      const inside = await p.probe();
+      await p.key('h');
+      await settle();
+      await pinch(120, 40);
+      const out = await p.probe();
+      check('on a phone two fingers are a magnifying glass that stays on the sheet - and when they bring its middle very close, the die there comes into sight under them and they go into it; a pinch that closes comes out again',
+        rest.here === 0 && rest.dive === 0 && glass.k > rest.k * 1.6 && glass.here === 0 && glass.base === 0 && glass.dive === 0
+        && under.here === 0 && under.dive === 1 && !under.diving && inside.here !== 0 && inside.here === inside.base && inside.dive === 0 && near(inside.k, rest.k, 1)
+        && out.here === 0 && out.base === 0 && out.dive === 0 && near(out.k, rest.k, 1) && p.logs.length === 0,
+        JSON.stringify([rest.k, [glass.k, glass.here, glass.dive], [under.k, under.here, under.dive], [inside.k, inside.here, inside.base], [out.k, out.here, out.base]]) + p.logs.join(' | '));
+    }
+    await p.close();
     p = await launch(origin + '/desk.html', { width: 412, height: 915, phone: true });
     await settle();
     let pr = await p.probe();
@@ -2863,10 +2927,11 @@ try {
     await press('Erklärungen ausblenden');
     await p.settle();
     const outW = await p.probe();
-    // (its well is closed now: no way in, and a click on its lid writes nothing - while the well of another sheet takes a die as ever)
+    // (its well is closed now: no way in, and what is written over it is written on the sheet - while the well of another sheet takes a die as ever)
     const shut = await into();
     await p.click(700, 450);
     await p.type('not here');
+    const onLid = (await p.probe()).edit;
     await p.key('Escape');
     await p.settle();
     const lid = await p.probe();
@@ -2878,10 +2943,10 @@ try {
     await p.settle();
     await turnTo(5);
     const open = await into();
-    check('the dice that hold nothing but how a notebook works go out of sight with it: whoever stands in one is brought out to the sheet it lies in, and its well is closed - no way in, nothing written on its lid - while other wells take a die as ever; shown again, it is there as before',
-      sixth[0] === 0 && sixth[1] === 5 && shelf.base !== 0 && outW.plain && outW.base === 0 && outW.front[0] === 0 && outW.front[1] === 5 && shut.base === 0 && lid.blocks === 0 && !lid.edit &&
+    check('the dice that hold nothing but how a notebook works go out of sight with it: whoever stands in one is brought out to the sheet it lies in, and its well is closed - no way in, and what is written over it lies on the sheet - while other wells take a die as ever; shown again, it is there as before',
+      sixth[0] === 0 && sixth[1] === 5 && shelf.base !== 0 && outW.plain && outW.base === 0 && outW.front[0] === 0 && outW.front[1] === 5 && shut.base === 0 && lid.blocks === 1 && !lid.edit && onLid && onLid.die === 0 && onLid.face === 5 &&
       second[0] === 0 && second[1] === 1 && other.base !== 0 && other.base !== shelf.base && otherOut.base === 0 && !open.plain && open.base === shelf.base && p.logs.length === 0,
-      JSON.stringify([sixth, shelf.base, [outW.plain, outW.base, outW.front], shut.base, [lid.blocks, !!lid.edit], second, other.base, otherOut.base, [open.plain, open.base], p.logs]));
+      JSON.stringify([sixth, shelf.base, [outW.plain, outW.base, outW.front], shut.base, [lid.blocks, !!lid.edit, onLid && [onLid.die, onLid.face]], second, other.base, otherOut.base, [open.plain, open.base], p.logs]));
     await p.close();
 
     // -- on a phone: the counter, and out of sight and back, by touch alone

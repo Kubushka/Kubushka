@@ -5,9 +5,9 @@ program itself are made. The short version is the [README](../README.md).
 
 A notebook is one self-contained HTML file. Open `kubushka.html` in a browser and
 you are looking at a sheet of paper: one of the six sides of a die. Write anywhere
-on it, draw on it, link notes to each other. In the middle of every sheet lies a
-smaller die with six sheets of its own, and the die you are on lies in the middle
-of a sheet of a larger one: it goes on in both directions without end.
+on it, draw on it, link notes to each other. Under the middle of every sheet lies
+a smaller die with six sheets of its own, and the die you are on lies under the
+middle of a sheet of a larger one: it goes on in both directions without end.
 
 The file contains the program (Rust, compiled to WebAssembly), the complete
 source of that program, and your notes. **Save** writes the file out again,
@@ -25,9 +25,9 @@ itself included. An untouched copy saves itself byte for byte.
 | Drag on empty paper, or the **lasso** tool | throw a lasso around notes and ink |
 | **Ctrl + drag**, or two fingers moving together | turn the die: always squarely, about one axis |
 | **Ctrl + arrow keys** | turn to the neighbouring sheet |
-| **Ctrl + wheel** | zoom straight into the die on the sheet, or out to the one it lies on |
-| **Alt + wheel** | a magnifying glass for small print |
-| A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. On the die in the middle it goes into that die; pinched together on a whole sheet, out to the die this one lies on |
+| **Ctrl + wheel** | zoom straight into the die under the middle of the sheet, or out to the one this die lies under. On the way the die shows, under what is written over it |
+| **Alt + wheel** | a magnifying glass for small print: it looks at the sheet, however close, and never ends up on the die under it |
+| A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. When it has brought the middle of the sheet so close that the die there — it comes into sight under the fingers — nearly fills the window, it goes into that die; pinched together on a whole sheet, out to the die this one lies under |
 | One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, or throws a lasso |
 | **home**, in a narrow window | the whole sheet, small — a narrow window shows a sheet as large as it is read, a part at a time. A tap on the whole sheet brings that place close again and does no more; **home** once more goes to where reading begins |
 | Let go of Ctrl / lift the fingers | the die comes to rest: a sheet fills the window |
@@ -50,7 +50,7 @@ the bar's handle. While you write in it, it follows the caret.
 it follows the link, on a box it ticks the box, on a film it plays. So every
 note has a small pen, faint until the pointer is on it, at a corner that is
 free: below, where the last line ends (in languages written from the right: on
-the left) — or, if another note, the die in the middle, the edge of the sheet
+the left) — or, if another note, the edge of the sheet
 or the buttons at the foot of the window are in the way there, at the next
 corner that is not taken. A click or a tap on
 it puts the caret at the end of the note. The pens are there while a click
@@ -159,9 +159,21 @@ sheet would not — a note, from where it begins to where its writing ends, or
 a line of ink — every sheet is as much larger as it takes, and is shown
 whole. The writing is smaller for it, by as much as the window is too narrow
 (a pinch, or **Alt + wheel**, brings it close, and one finger or the wheel
-slides it); the die in the middle of a sheet stays as large on the paper as
-it was. Turn a phone on its side and a notebook from a desk is as it was
+slides it). Turn a phone on its side and a notebook from a desk is as it was
 written.
+
+**The die under the middle of a sheet.** Every sheet has one, and it is not in
+the way of anything: it does not show while the view rests on a sheet, notes
+and ink lie across the middle as they lie anywhere, a click there writes on
+the sheet, and the magnifying glass — **Alt + wheel**, or two fingers — looks
+at the sheet however close it comes. The die shows on the way into it and out
+of it: with **Ctrl + wheel**, under two fingers that bring the middle very
+close, and in a flight from one die to another (a link, the map, the way
+back). It lies *under* the sheet then: what is written across the middle
+stays on top of it, and gives way only as the die comes to fill the window.
+Once the view has come to rest on a die, the dice under its sheets are out
+of sight again, and of the die around it there is only its paper. The map
+(**M**) is where every die that carries something is seen at once.
 
 **A narrow window adds no paper of its own.** The square in the middle of a
 sheet — as tall as the sheet of a wide window, as wide as that of a tall one
@@ -317,10 +329,11 @@ The button **⋯** holds what is done less often.
   and of styles goes on working. A die that holds nothing else - the dice of
   the source, a die whose sheets are all tagged `workings`, and every die
   within such a one - goes out of sight with it: its well is closed. Nothing
-  is drawn in it, there is no way in, a click on it writes nothing, and what is
+  is drawn in it, there is no way in, and what is
   taken in from elsewhere is not laid there; whoever stands in such a die when
-  it goes is brought out to the sheet it lies in. So nothing can be written
-  where what is hidden will come back to. (A die you have written on yourself
+  it goes is brought out to the sheet it lies in. The paper over it is paper
+  like the rest of the sheet: what is written there lies on the sheet, and
+  stays on it when the die under it comes back. (A die you have written on yourself
   is yours, and stays open with whatever holds it. The sheets of the first die
   stay as well: they are the notebook.) **show how it works** brings it back; so does
   **?** when what it would lead to is out of sight; and either is a change that
@@ -1577,12 +1590,11 @@ are in sight. Undo remembers what was changed, not the whole notebook.
   set anew for the narrow window, one under another: a note wider than the
   screen is slid along, line by line. Notes that an upright phone wrote
   large, or at the foot of its tall sheet, before narrow windows kept to the
-  square, stay as they are until they are made **smaller** or moved. The die in the
-  middle of a sheet has the shape of the sheet: that of the window at a desk
-  — and a note written close above or below it in a wide window moves aside
-  in a tall one, as notes do that come to lie on the die — and in a narrow
-  window that of the square, or of what is written, where no note has to
-  make way for it.
+  square, stay as they are until they are made **smaller** or moved.
+- The die under the middle of a sheet shows only on the way into it, so
+  nothing on a sheet says whether the die under it carries anything: the map
+  does. Notes that an earlier version moved aside from the middle stay where
+  that left them.
 - A note pushed over the edge of its sheet makes every sheet a little larger
   the next time the notebook is opened, so that it lies on the paper again;
   less than a thirtieth over the edge is let be.

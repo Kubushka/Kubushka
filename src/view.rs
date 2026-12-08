@@ -300,7 +300,6 @@ impl App {
         if self.store.plain {
             self.leave_closed();
         }
-        self.keep_off_die();
         self.sync_index();
         self.hold_arrows();
         self.sync_css();
@@ -385,6 +384,12 @@ impl App {
         let (w, h) = (self.w, self.h);
         let (x0, y0, x1, y1) = sheet();
         let mut shown: Vec<(usize, Aff)> = Vec::new();
+        // a die the view lies in is paper around the one it rests on: what is written
+        // on it shows on the way out to it, and no longer once the view has come to rest
+        let written = match real {
+            Some(d) if d != self.here && self.leads_here(d) => self.dive,
+            _ => 1.0,
+        };
         for f in 0..6 {
             let n = fr.m.mul_v(FN[f]);
             if n.z <= 0.004 {
@@ -403,9 +408,25 @@ impl App {
             let col = paper(shade);
             host::fill(col);
             host::stroke(col, 1.0);
-            if fr.k > 20.0 {
+            if fr.k > 20.0 && written < 0.997 {
+                // (its grain, at least - and over that, what is written, as much as shows of it)
                 host::save();
                 host::clip();
+                let inv = aff.inv();
+                let mut vb = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+                for &(x, y) in &poly {
+                    let (a, b) = inv.apply(x, y);
+                    vb = (vb.0.min(a), vb.1.min(b), vb.2.max(a), vb.3.max(b));
+                }
+                self.draw_fibres(seed.wrapping_mul(7).wrapping_add(f as u32), &aff, vb);
+                host::restore();
+            }
+            if fr.k > 20.0 && written > 0.003 {
+                host::save();
+                host::clip();
+                if written < 0.997 {
+                    host::alpha(written);
+                }
                 // as a picture that is kept, where that can be - or stroke by stroke
                 let kept = match real {
                     Some(d) => self.sheet_layer(d, f, seed, &aff, fr.k, false),
@@ -441,11 +462,20 @@ impl App {
                 }
             }
         }
-        // let into every sheet, in its middle, is a smaller die
+        // under every sheet, in its middle, lies a smaller die. It shows on the way into
+        // it and out of it - and the dice the view lies in show always, or there would
+        // be no seeing out of them: under what is written over them on their sheet, which
+        // gives way as they come close
         let lair = lair();
         for (f, aff) in shown {
             let size = child_k() * fr.k;
             if size < 3.0 {
+                continue;
+            }
+            let slot = slot_of(f, 0);
+            let kid = real.and_then(|d| self.store.kid(d, slot));
+            let shows = if kid.is_some_and(|c| self.leads_here(c)) { 1.0 } else { self.dive };
+            if shows <= 0.003 {
                 continue;
             }
             let q = [aff.apply(lair.0, lair.1), aff.apply(lair.2, lair.1), aff.apply(lair.2, lair.3), aff.apply(lair.0, lair.3)];
@@ -453,8 +483,10 @@ impl App {
             if hole.len() < 3 {
                 continue;
             }
-            let slot = slot_of(f, 0);
-            let kid = real.and_then(|d| self.store.kid(d, slot));
+            host::save();
+            if shows < 0.997 {
+                host::alpha(shows);
+            }
             // (a die that is out of sight with how the notebook works: its well is closed - paper, and a faint line around it)
             if kid.is_some_and(|c| self.store.closed(c)) {
                 for i in 0..4 {
@@ -466,6 +498,7 @@ impl App {
                         host::stroke(ink(0.16), 1.0);
                     }
                 }
+                host::restore();
                 continue;
             }
             if size >= 9.0 {
@@ -488,7 +521,53 @@ impl App {
                     host::stroke(ink(0.55), 1.0);
                 }
             }
+            host::restore();
+            // what is written and drawn over it lies on top of it: all of it while the die
+            // is small, and less and less as it comes to fill the window
+            let over = written * (1.0 - smooth(size / self.fit_k().max(1e-9), 0.3, 0.75));
+            if let (Some(d), true) = (real, over > 0.003 && fr.k > 20.0) {
+                if self.writing_over(d, f, lair) {
+                    let inv = aff.inv();
+                    let mut vb = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+                    for &(x, y) in &hole {
+                        let (a, b) = inv.apply(x, y);
+                        vb = (vb.0.min(a), vb.1.min(b), vb.2.max(a), vb.3.max(b));
+                    }
+                    host::save();
+                    host::xf_id();
+                    poly_path(&hole);
+                    host::clip();
+                    if over < 0.997 {
+                        host::alpha(over);
+                    }
+                    // (in the ink of its sheet, where the notebook's own style gives it one)
+                    let style = self.sheet_style(d, f);
+                    if style != 0 {
+                        let c = host::style_color(style);
+                        SHEET_INK.store(c, Ordering::Relaxed);
+                        INK.store(c, Ordering::Relaxed);
+                        host::style_on(style);
+                    }
+                    self.draw_content(d, f, &aff, vb);
+                    Self::sheet_off(style);
+                    host::restore();
+                }
+            }
         }
+    }
+
+    /// Is anything written or drawn on a sheet where the die in its middle lies?
+    fn writing_over(&mut self, d: usize, f: usize, r: (f64, f64, f64, f64)) -> bool {
+        if self.store.dice[d].faces[f].strokes.iter().any(|s| {
+            let b = s.bbox();
+            b.0 < r.2 && b.2 > r.0 && b.1 < r.3 && b.3 > r.1
+        }) {
+            return true;
+        }
+        (0..self.store.dice[d].faces[f].blocks.len()).any(|bi| {
+            let (x, y, w, h) = self.block_box(d, f, bi);
+            x < r.2 && x + w > r.0 && y < r.3 && y + h > r.1
+        })
     }
 
     /// Everything that is on a sheet: its ground, its grain, its mark and what is written and drawn on it.

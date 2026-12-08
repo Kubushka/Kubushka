@@ -133,13 +133,13 @@ Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and
         turning: "## Turning and zooming
 - **Ctrl + drag** turns the die; let go and the next side settles, upright, filling the window
 - **Ctrl + arrows** turn to the side next door
-- **Ctrl + wheel**, or a pinch, goes into the die that lies on the sheet — and back out
+- **Ctrl + wheel**, or a pinch, goes into the die under the sheet — and back out
 - **Alt + wheel** is a magnifying glass for small print; the wheel alone slides the view
 - touch: one finger slides the view, two turn and zoom; a finger that rests on a note takes hold of it; a tap brings small print close
 - what was written in a wider window is shown whole in a narrow one, and smaller for it
 - **home** sets the sheet straight again; on a phone it shows the whole sheet",
         wells: "## One die to a sheet
-In the middle of every sheet lies a smaller die, with six sheets of its own. Zoom in and you are on it. Zoom out and this die turns out to lie on a sheet itself. It goes on in both directions.",
+Under the middle of every sheet lies a smaller die, with six sheets of its own. It shows only on the way in: **Ctrl + wheel**, and you are on it. Zoom out and this die turns out to lie under a sheet itself. It goes on in both directions.",
         where_to: "## Where to go
 The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once — and, with **3D**, in space: drag to turn, click a sheet or a thread to fly there.
 
@@ -160,7 +160,7 @@ Drag across words to select them. A second click takes the word, a third the who
 A row of tools appears. **B** *I* ~~S~~ ==H== `code` do what they say, **[[ ]]** makes the words a link, **connect** asks you to click what they should point to, **extract** moves them into a note of their own.
 
 Drag a note, a picture or a drawing and it moves. In the note you are writing in, dragging selects words; the two handles at its sides move it and set its width. **Ctrl + Z** takes it back.",
-        media_hint: "Pictures, sound and film can be put on paper too — see [[Pictures, sound, film]], on the die that lies on this sheet.",
+        media_hint: "Pictures, sound and film can be put on paper too — see [[Pictures, sound, film]], on the die under this sheet.",
         styles: "## Styles
 A block fenced with three backticks and `css` is a style sheet for the whole notebook. It reaches notes by their tags (`data-tag`), their headings (`data-title`), or all of them (`.note`):
 
@@ -352,18 +352,18 @@ Pick **draw**: the pointer is a pen. With a mouse, slow strokes are broad and qu
 ![[spiral]]",
         inklink: "Drawings link too: select one, **connect**, click a note. The spiral leads to the [[Motto]].",
         dice: "# Dice within dice
-Every sheet carries a die, in its middle.",
+Every sheet has a die under its middle. It shows on the way into it.",
         zoom_in: "Zoom in — **Ctrl + wheel**, or a pinch — and you go straight into it. It carries a note: [[Inside]].",
-        spin: "**Ctrl + drag** turns whichever die is under the pointer: the one you are on, or the little one in the middle. Its sides always come to rest upright.",
-        zoom_out: "Zoom *out*, and this die lies on a sheet too.",
+        spin: "**Ctrl + drag** turns whichever die is under the pointer: the one you are on, or the little one in the middle while it shows. Its sides always come to rest upright.",
+        zoom_out: "Zoom *out*, and this die lies under a sheet too.",
         inside: "# Inside
-You are on a die that lies on a sheet of the die you came from. Its own six sheets carry dice too.
+You are on a die that lies under a sheet of the die you came from. Under its own six sheets lie dice too.
 
 [[Dice within dice|Back out]] — or keep going.",
         colophon: "# Colophon
 Kubushka is a **quine**. The file you opened holds a Rust program compiled to WebAssembly, the whole source of that program, and your notes. **save** writes all three out again; a copy nobody touched saves as itself, byte for byte.
 
-The source is not hidden away. It is written in small print on the dice that lie on this sheet: six dice on one, one file to a sheet. **Alt + wheel** is the magnifying glass. Zoom in, or follow:
+The source is not hidden away. It is written in small print on the dice under this sheet: six dice under one, one file to a sheet. **Ctrl + wheel** goes in, **Alt + wheel** is the magnifying glass. Or follow:
 ",
         made: "## How it is made
 `./build.sh` compiles the crate to wasm and runs **weave**, a small Rust program that binds wasm, source and notes into one page. No crates, no frameworks: `std`, a canvas, and ink.",

@@ -566,10 +566,10 @@ impl Seen {
     }
 }
 
-/// `kept_epoch`: take the notebook as it is, without moving anything.
-pub const ADOPT: u32 = u32::MAX - 1;
-/// How near to the die in the middle of a sheet notes and ink may come.
-pub const DIE_GAP: f64 = 0.004;
+/// Two fingers that bring the die in the middle of a sheet this close (1: it fills the window) go into it.
+pub const INTO: f64 = 0.6;
+/// How long the dice in the middle of the sheets take to come into sight, and to go: milliseconds.
+pub const DIVE_MS: f64 = 170.0;
 
 pub struct Gesture {
     pub die: usize,
@@ -672,7 +672,9 @@ pub struct App {
     pub ptrs: Vec<(i32, f64, f64)>,
     pub gesture: Option<Gesture>,
     pub anim: Option<Anim>,
-    pub history: Vec<(usize, Sim, Quat)>,
+    pub history: Vec<(usize, Sim, Quat, usize)>,
+    /// The die a flight is to land on, where that is not the one that flies (see `back`).
+    pub goal: Option<usize>,
     pub undo: Vec<Snap>,
     pub redo: Vec<Snap>,
     cp_key: u64,
@@ -710,9 +712,22 @@ pub struct App {
     /// The style sheet written in the notebook's own notes (their fenced `css`
     /// blocks), the state of the notebook it was read from, and what it makes of
     /// each note: a handle of the host's, 0 for a note it leaves alone.
-    /// The state of the notebook in which the notes on view were last seen to
-    /// keep off the die in the middle of their sheet (`ADOPT`: take it as it is).
-    pub kept_epoch: u32,
+    /// The die the view rests on. The die that lies in the middle of each of its
+    /// sheets is shut while the view rests: it is not drawn, a click there meets the
+    /// sheet, and looking closer - however close - stays on the sheet. What is
+    /// written and drawn there is the sheet's own.
+    pub here: usize,
+    /// On the way from one die to another - with Ctrl and the wheel, with two fingers,
+    /// in a flight: the dice in the middle of the sheets are open, they show under what
+    /// is written over them, and which die the view is on is a matter of size again
+    /// (see `die_in_view`). It ends when the view has come to rest (see `dive_check`).
+    pub diving: bool,
+    /// ... on a die that a flight has landed on: `here` is that one already.
+    pub landed: bool,
+    /// How much of the dice in the middle shows, 0 to 1 - they come and go softly -
+    /// and when that was last reckoned.
+    pub dive: f64,
+    pub dive_at: f64,
     pub css: String,
     pub css_epoch: u32,
     pub styles: std::collections::HashMap<(usize, usize, u32), u32>,
@@ -833,6 +848,7 @@ impl App {
             gesture: None,
             anim: None,
             history: Vec::new(),
+            goal: None,
             undo: Vec::new(),
             scans: Scans::new(),
             facts: RefCell::new(Default::default()),
@@ -857,7 +873,11 @@ impl App {
             lang: 0,
             lang_menu: false,
             frames_ok: false,
-            kept_epoch: ADOPT,
+            here: 0,
+            diving: false,
+            landed: false,
+            dive: 0.0,
+            dive_at: 0.0,
             css: String::new(),
             css_epoch: u32::MAX,
             styles: std::collections::HashMap::new(),
@@ -1173,6 +1193,7 @@ impl App {
     pub fn default_cam(&mut self) {
         self.base = self.store.dice.iter().position(|d| d.parent.is_none()).unwrap_or(0);
         self.cam = self.rest(self.fit_frame(0, 0).m);
+        (self.here, self.diving, self.landed) = (self.base, false, false);
     }
 
     // ------------------------------------------------------------ sheets that fit the window
@@ -1286,7 +1307,17 @@ impl App {
     /// The die we are on: of the dice under the middle of the window, the one whose
     /// sheets are nearest to the size of the window. A die that nobody has touched
     /// yet comes into being when it is the one.
+    ///
+    /// That is how it is told on the way from one die to another. A view that rests
+    /// is on the die it came to rest on (`here`), however close it looks at a sheet.
     pub fn die_in_view(&mut self) -> usize {
+        if !self.diving && self.here < self.store.dice.len() {
+            return self.here;
+        }
+        self.die_by_size()
+    }
+
+    fn die_by_size(&mut self) -> usize {
         let fit = self.home_k();
         let off = |k: f64| (k / fit).ln().abs();
         let p = self.pick(self.w / 2.0, self.h / 2.0);
@@ -1324,6 +1355,96 @@ impl App {
         best.0
     }
 
+    /// Is `c` the die the view rests on, or one that it lies in?
+    pub fn leads_here(&self, c: usize) -> bool {
+        let mut d = self.here;
+        for _ in 0..=64 {
+            if d == c {
+                return true;
+            }
+            match self.store.dice.get(d).and_then(|x| x.parent) {
+                Some((p, _)) => d = p,
+                None => return false,
+            }
+        }
+        false
+    }
+
+    /// Is there a way into the die in the middle of a sheet just now - into `kid`, or
+    /// (None) into one that nobody has touched yet? There is on the way from one die to
+    /// another, and into the dice the view lies in.
+    pub fn way_in(&self, kid: Option<usize>) -> bool {
+        self.diving || kid.is_some_and(|c| self.leads_here(c))
+    }
+
+    /// The way from one die to another begins: the dice in the middle of the sheets open.
+    pub fn dive_on(&mut self) {
+        self.diving = true;
+        self.landed = false;
+        host::frame();
+    }
+
+    /// Which die the view is on, told by its size: for a view that was set, not flown to.
+    pub fn find_here(&mut self) {
+        self.diving = true;
+        self.normalize();
+        self.here = self.die_by_size();
+        (self.diving, self.landed) = (false, false);
+    }
+
+    /// The view has come to rest - the hand has let go, nothing flies: the die it is on
+    /// is the one it stays on, and the dice in the middle of its sheets shut.
+    pub fn dive_check(&mut self) {
+        if !self.diving || self.anim.is_some() || self.gesture.is_some() || self.ctrl_held || self.settle != 0.0 || !matches!(self.drag, Drag::None) {
+            return;
+        }
+        if !self.landed {
+            self.here = self.die_by_size();
+        }
+        (self.diving, self.landed) = (false, false);
+        host::frame();
+    }
+
+    /// How large the die is that lies in the middle of the sheet in front, on the die
+    /// the view rests on: 1 when it would fill the window. 0 while the middle of the
+    /// window is not on it, or it is one that is kept out of sight.
+    pub fn child_size(&mut self) -> f64 {
+        let d = self.die_in_view();
+        let fr = self.frame_of(d);
+        let f = Self::facing(&fr.m).0;
+        if self.store.kid(d, slot_of(f, 0)).is_some_and(|c| self.store.closed(c)) {
+            return 0.0;
+        }
+        let (a, b) = self.face_aff(&fr, f).inv().apply(self.w / 2.0, self.h / 2.0);
+        let l = lair();
+        if a < l.0 || a > l.2 || b < l.1 || b > l.3 {
+            return 0.0;
+        }
+        child_k() * fr.k / self.fit_k().max(1e-9)
+    }
+
+    /// The dice in the middle of the sheets come into sight and go out of it softly:
+    /// how much of them shows now. On the way from one die to another, all of them;
+    /// under two fingers that bring the middle of a sheet very close, the one there -
+    /// it can be gone into (see `up`); and nothing of them while the view rests.
+    pub fn dive_step(&mut self) {
+        let want = if self.diving {
+            1.0
+        } else if self.gesture.as_ref().is_some_and(|g| g.mode == 1) {
+            smooth(self.child_size(), 0.3, 0.55)
+        } else {
+            0.0
+        };
+        let dt = (self.now - self.dive_at).clamp(0.0, 34.0);
+        self.dive_at = self.now;
+        if (want - self.dive).abs() <= dt / DIVE_MS {
+            self.dive = want;
+        } else {
+            self.dive += (want - self.dive).signum() * dt / DIVE_MS;
+            host::frame();
+        }
+    }
+
     /// Let a die settle: the sheet that faces us most turns square to the window.
     /// If the die is about as large as the window (within `band`, as factors of
     /// the fitting size), the sheet also moves to fit the window exactly. Deeper
@@ -1341,6 +1462,13 @@ impl App {
         // (a narrow window shows a part of a sheet, as close as it is read: a die that is
         // closer than its whole sheet stays as close as it is, and only turns square)
         let narrow = self.narrow();
+        // (... and when it arrives on another die - gone into, or come out to - it shows
+        // that one's sheet as it is read, whatever size the way there left it at)
+        if narrow && die != self.here && band.1.is_infinite() {
+            let to = self.rest(fit.m);
+            self.fly(die, to, v3(0.0, 0.0, 0.0), None);
+            return;
+        }
         let band = if narrow { (band.0, band.1.min(1.0005)) } else { band };
         if r >= band.0 && r <= band.1 {
             if off > 1e-4 || (r - 1.0).abs() > 1e-4 || (fr.t - fit.t).len() > 0.3 {
@@ -1459,6 +1587,14 @@ impl App {
                         let m = self.min_side();
                         self.base = c.base;
                         self.cam = Sim { m: c.q.m3(), k: c.k * m, t: v3(c.tx * m, c.ty * m, 0.0) };
+                        // (which die that is: the one it was saved on, while that is seen close -
+                        // a magnifying glass on the middle of a sheet is not a way into the die
+                        // there - and else the one its size tells)
+                        if c.base < self.store.dice.len() && self.cam.k >= self.home_k() * 0.999 {
+                            (self.here, self.diving, self.landed) = (self.base, false, false);
+                        } else {
+                            self.find_here();
+                        }
                     }
                     None => self.default_cam(),
                 }
@@ -1493,7 +1629,6 @@ impl App {
         self.history.clear();
         self.anim = None;
         self.store.epoch = fresh();
-        self.kept_epoch = ADOPT;
         self.sync_index();
         self.normalize();
     }
@@ -1714,14 +1849,6 @@ impl App {
         }
     }
 
-    /// Does a note lie on (or under) the die in the middle of its sheet?
-    pub fn block_over_die(&mut self, d: usize, f: usize, id: u32) -> bool {
-        let Some(bi) = self.store.block_at(d, f, id) else { return false };
-        let (x, y, w, h) = self.block_box(d, f, bi);
-        let (l0, l1, l2, l3) = lair();
-        x < l2 + DIE_GAP && x + w > l0 - DIE_GAP && y < l3 + DIE_GAP && y + h > l1 - DIE_GAP
-    }
-
     /// Where a note's writing is on its sheet: left, top, width, height.
     /// Is there a pen beside the notes just now? There is while a click would write:
     /// not in a copy for readers, not with the drawing pen or the lasso in hand, not in
@@ -1738,7 +1865,7 @@ impl App {
     /// The pen beside a note: a click on it puts the caret into the note - wherever in
     /// the note itself a click would follow a link, tick a box or start a film. It stands
     /// at a corner that is free: below, on the far side, where the last line ends; if
-    /// another note, the die in the middle or the edge of the sheet is in the way there,
+    /// another note or the edge of the sheet is in the way there,
     /// at the next corner that is not taken. `boxes` are the notes of the sheet
     /// (`note_boxes`), `k` the pixels of the screen to a unit of the paper. Left, top and
     /// size, on the paper; none for the note that is being written in, and none where
@@ -1767,14 +1894,13 @@ impl App {
         let (s, gap) = (Self::pen_size(size).max(Self::PEN_LEAST / k), 0.42 * size);
         let (far, near) = if self.rtl() { (x0 - gap - s, x1 + gap) } else { (x1 + gap, x0 - gap - s) };
         let (low, high) = ((y + h - s - 0.1 * size).max(y), y + 0.14 * size);
-        let (sh, la) = (sheet(), lair());
+        let sh = sheet();
         // (nor under the buttons at the foot of the window: a pen there could not be pressed)
         let clear = self.clear_of_buttons(d, f);
         let free = |px: f64, py: f64| {
             let m = 0.12 * size;
             let (l, t, r, b) = (px - m, py - m, px + s + m, py + s + m);
             l >= sh.0 && r <= sh.2 && t >= sh.1 && b <= sh.3 && b <= clear
-                && !(l < la.2 && r > la.0 && t < la.3 && b > la.1)
                 && !boxes.iter().enumerate().any(|(j, o)| j != bi && l < o.0 + o.2 && r > o.0 && t < o.1 + o.3 && b > o.1)
         };
         let spots = [(far, low), (near, low), (far, high), (near, high)];
@@ -1841,86 +1967,6 @@ impl App {
         let bl = &self.store.dice[d].faces[f].blocks[bi];
         let unit = bl.size / crate::mark::EM;
         (bl.x, bl.y, lay.w.max(crate::mark::EM) * unit, self.seen(d, f, bi, lay.h).h * unit)
-    }
-
-    /// Does ink lie on the die in the middle of its sheet?
-    pub fn stroke_over_die(st: &Stroke) -> bool {
-        let r = lair();
-        let bb = st.bbox();
-        if bb.0 > r.2 || bb.2 < r.0 || bb.1 > r.3 || bb.3 < r.1 {
-            return false;
-        }
-        let inside = |p: (f64, f64)| p.0 > r.0 && p.0 < r.2 && p.1 > r.1 && p.1 < r.3;
-        (0..st.pts.len()).any(|i| inside(st.pt(i)) || (i > 0 && crosses(st.pt(i - 1), st.pt(i), r)))
-    }
-
-    /// Notes keep off the die in the middle of their sheet, whatever makes them
-    /// grow: typing, a picture that arrives, a note shown inside them. One that
-    /// has come to lie on the die moves aside by the shortest way that keeps it
-    /// on the sheet; one too large for that is written smaller until it fits.
-    pub fn keep_off_die(&mut self) {
-        if self.kept_epoch == ADOPT {
-            self.kept_epoch = self.store.epoch;
-        }
-        if self.kept_epoch == self.store.epoch {
-            return;
-        }
-        // the sheets on view (as last painted), and the one being written on
-        let mut sheets: Vec<(usize, usize)> = Vec::new();
-        for (d, fr) in &self.frames {
-            if fr.k >= 110.0 && *d < self.store.dice.len() {
-                sheets.extend((0..6).filter(|&f| fr.m.mul_v(FN[f]).z > 0.5).map(|f| (*d, f)));
-            }
-        }
-        if let Some(e) = &self.edit {
-            if !sheets.contains(&(e.die, e.face)) {
-                sheets.push((e.die, e.face));
-            }
-        }
-        let (l0, l1, l2, l3) = lair();
-        let (s0, s1, s2, s3) = sheet();
-        let (edge, gap) = (0.004, DIE_GAP * 1.01);
-        let mut moved = false;
-        for (d, f) in sheets {
-            for bi in 0..self.store.dice[d].faces[f].blocks.len() {
-                for _ in 0..60 {
-                    let (x, y, w, h) = self.block_box(d, f, bi);
-                    if !(x < l2 + DIE_GAP && x + w > l0 - DIE_GAP && y < l3 + DIE_GAP && y + h > l1 - DIE_GAP) {
-                        break;
-                    }
-                    // aside: to the left, to the right, up, down - whichever is nearest and stays on the sheet
-                    let ways = [
-                        (l0 - gap - w - x, 0.0, l0 - gap - w >= s0 + edge),
-                        (l2 + gap - x, 0.0, l2 + gap + w <= s2 - edge),
-                        (0.0, l1 - gap - h - y, l1 - gap - h >= s1 + edge),
-                        (0.0, l3 + gap - y, l3 + gap + h <= s3 - edge),
-                    ];
-                    let best = ways.iter().filter(|w| w.2).copied().min_by(|a, b| (a.0.abs() + a.1.abs()).partial_cmp(&(b.0.abs() + b.1.abs())).unwrap_or(std::cmp::Ordering::Equal));
-                    let bl = &mut self.store.dice[d].faces[f].blocks[bi];
-                    match best {
-                        Some((dx, dy, _)) => {
-                            bl.x += dx;
-                            bl.y += dy;
-                        }
-                        None => {
-                            // no room anywhere: the same note in smaller writing
-                            bl.size *= 0.92;
-                            bl.w *= 0.92;
-                        }
-                    }
-                    moved = true;
-                    if best.is_none() {
-                        self.cache.clear();
-                    }
-                }
-            }
-        }
-        if moved {
-            self.store.touch();
-            self.touched = true;
-            host::frame();
-        }
-        self.kept_epoch = self.store.epoch;
     }
 
     /// Read the notebook's style sheet again if the notebook has changed.
@@ -2106,9 +2152,6 @@ impl App {
         self.modules_waiting = waiting;
         // (what the lists find, and what stands for the double braces, may be another thing now)
         self.forget_layouts();
-        if self.kept_epoch != ADOPT {
-            self.kept_epoch = self.kept_epoch.wrapping_sub(1);
-        }
         host::frame();
     }
 
@@ -2315,6 +2358,10 @@ impl App {
                 if self.store.kid(self.base, slot).is_some_and(|c| self.store.closed(c)) {
                     break;
                 }
+                // (nor into one that is shut: a view that rests on a sheet looks at the sheet, however close)
+                if !self.way_in(self.store.kid(self.base, slot)) {
+                    break;
+                }
                 let c = self.store.ensure_child(self.base, slot);
                 self.cam = self.cam.mul(&self.store.up(c));
                 self.base = c;
@@ -2457,10 +2504,11 @@ impl App {
             if !inside {
                 continue;
             }
-            // the die let into this sheet
-            if a >= lair.0 && a <= lair.2 && b >= lair.1 && b <= lair.3 {
-                let slot = slot_of(f, 0);
-                let kid = if virt.is_empty() { self.store.kid(real, slot) } else { None };
+            // the die let into this sheet - where there is a way into it: under a view that
+            // rests, the middle of a sheet is paper like the rest of it
+            let slot = slot_of(f, 0);
+            let kid = if virt.is_empty() { self.store.kid(real, slot) } else { None };
+            if a >= lair.0 && a <= lair.2 && b >= lair.1 && b <= lair.3 && self.way_in(kid) {
                 if child_k() * fr.k < 14.0 {
                     return Some(Pick { real, virt: virt.clone(), fr: *fr, face: Some((f, a, b)), in_pip: true });
                 }
@@ -2685,7 +2733,7 @@ impl App {
             self.store.recent.insert(0, id);
             self.store.recent.truncate(12);
         }
-        self.history.push((self.base, self.cam, self.store.dice[self.base].rot));
+        self.history.push((self.base, self.cam, self.store.dice[self.base].rot, self.here));
         if self.history.len() > 60 {
             self.history.remove(0);
         }
@@ -2719,7 +2767,7 @@ impl App {
         if d >= self.store.dice.len() || f >= 6 {
             return;
         }
-        self.history.push((self.base, self.cam, self.store.dice[self.base].rot));
+        self.history.push((self.base, self.cam, self.store.dice[self.base].rot, self.here));
         let to = self.show(d, f);
         self.fly(d, to, v3(0.0, 0.0, 0.0), None);
     }
@@ -2729,7 +2777,7 @@ impl App {
         if d >= self.store.dice.len() || f >= 6 {
             return;
         }
-        self.history.push((self.base, self.cam, self.store.dice[self.base].rot));
+        self.history.push((self.base, self.cam, self.store.dice[self.base].rot, self.here));
         let to = Sim { m: toward(&self.frame_of(d).m, f), k: self.fit_k(), t: v3(0.0, 0.0, 0.0) };
         self.fly(d, to, v3(0.0, 0.0, 0.0), None);
     }
@@ -2770,6 +2818,11 @@ impl App {
     fn fly(&mut self, die: usize, to: Sim, pivot: V3, rot: Option<Quat>) {
         // (a flight says anew where the view is: what was raised for a keyboard is forgotten)
         self.raise = 0.0;
+        // (to another die: the dice in the middle of the sheets open for the way there)
+        if die != self.here && !self.diving {
+            self.dive_on();
+        }
+        (self.landed, self.goal) = (false, None);
         let from = self.frame_of(die);
         let (q0, q1) = (Quat::from_m3(&from.m), Quat::from_m3(&to.m));
         let (x0, x1) = (from.apply(pivot), to.apply(pivot));
@@ -2836,13 +2889,20 @@ impl App {
         self.normalize();
         if u >= 1.0 {
             self.anim = None;
+            // landed: on this die the view rests now - unless it is a small one that
+            // was only turned where it lies
+            let goal = self.goal.take().filter(|g| *g < self.store.dice.len());
+            if goal.is_some() || self.frame_of(die).k >= 0.29 * self.fit_k() {
+                (self.here, self.landed) = (goal.unwrap_or(die), true);
+            }
+            self.dive_check();
             return false;
         }
         true
     }
 
     pub fn back(&mut self) {
-        let Some((base, cam, rot)) = self.history.pop() else {
+        let Some((base, cam, rot, here)) = self.history.pop() else {
             self.toast(self.t().nowhere_back);
             return;
         };
@@ -2851,6 +2911,13 @@ impl App {
         }
         let p = cam.inv().apply(v3(0.0, 0.0, 0.0));
         self.fly(base, cam, p, Some(rot));
+        // (the die the view rested on then is the one it rests on again)
+        if here < self.store.dice.len() {
+            if here != self.here && !self.diving {
+                self.dive_on();
+            }
+            self.goal = Some(here);
+        }
     }
 
     // ------------------------------------------------------------ for scripts and tests
@@ -3024,17 +3091,8 @@ impl App {
             o.push_str(",\"toast\":");
             crate::json::esc(&t.0, &mut o);
         }
-        // notes and ink that lie on the die in the middle of a sheet, on the dice on view
-        let mut on_die = 0;
-        let seen: Vec<usize> = self.frames.iter().filter(|f| f.1.k >= 110.0 && f.0 < self.store.dice.len()).map(|f| f.0).collect();
-        for d in seen {
-            for f in 0..6 {
-                let ids: Vec<u32> = self.store.dice[d].faces[f].blocks.iter().map(|b| b.id).collect();
-                on_die += ids.into_iter().filter(|&id| self.block_over_die(d, f, id)).count();
-                on_die += self.store.dice[d].faces[f].strokes.iter().filter(|s| Self::stroke_over_die(s)).count();
-            }
-        }
-        o.push_str(&format!(",\"on_die\":{on_die}"));
+        // the die the view rests on, and how much of the dice in the middle of the sheets shows
+        o.push_str(&format!(",\"here\":{},\"diving\":{},\"dive\":{}", self.here, self.diving, self.dive));
         // the sheet in front: its tags, where its corner mark is, what the search panel
         // has marked on it, and the corners of what is set into its notes
         let d = self.die_in_view();

@@ -133,13 +133,13 @@ Cada cara es una hoja de papel. **Haz clic en cualquier parte y escribe.** Markd
         turning: "## Girar y acercar
 - **Ctrl + arrastrar** gira el dado; al soltar, la cara siguiente se asienta, derecha, en toda la ventana
 - **Ctrl + flechas** pasan a la cara vecina
-- **Ctrl + rueda**, o un pellizco, entra en el dado que descansa sobre la hoja — y vuelve a salir
+- **Ctrl + rueda**, o un pellizco, entra en el dado que descansa bajo la hoja — y vuelve a salir
 - **Alt + rueda** es una lupa para la letra pequeña; la rueda sola desplaza la vista
 - táctil: un dedo desplaza la vista, dos giran y acercan; un dedo que reposa sobre una nota la agarra; un toque acerca la letra pequeña
 - lo escrito en una ventana más ancha se ve entero en una estrecha, y más pequeño
 - **encuadrar** vuelve a enderezar la hoja; en un móvil muestra la hoja entera",
         wells: "## Un dado por hoja
-En el centro de cada hoja descansa un dado más pequeño con seis hojas propias. Acércate y ya estás en él. Aléjate y resulta que este dado también descansa sobre una hoja. Sigue así en ambas direcciones.",
+Bajo el centro de cada hoja descansa un dado más pequeño con seis hojas propias. Solo se ve al entrar: **Ctrl + rueda**, y ya estás en él. Aléjate y resulta que este dado también descansa bajo una hoja. Sigue así en ambas direcciones.",
         where_to: "## Adónde ir
 Los puntos de la esquina cuentan las hojas. [[Escribir]] está en la dos, [[Enlaces]] en la tres, [[Dibujar]] en la cuatro, [[Dados dentro de dados]] en la cinco, y el [[Colofón]] — con el código fuente del programa — en la seis. Haz clic en un nombre, o en el hilo que sale de él; el **mapa** muestra todos los dados a la vez — y, con **3D**, en el espacio: arrastra para girar, haz clic en una hoja o en un hilo para volar hasta allí.
 
@@ -160,7 +160,7 @@ Arrastra sobre las palabras para seleccionarlas. Un doble clic toma la palabra, 
 Aparece una fila de herramientas. **N** *K* ~~T~~ ==R== `código` hacen lo que dicen, **[[ ]]** convierte las palabras en un enlace, **conectar** pregunta a qué deben apuntar, **extraer** las lleva a una nota propia.
 
 Arrastra una nota, una imagen o un dibujo y se mueve. En la nota en la que escribes, arrastrar selecciona palabras; los dos tiradores de sus lados la mueven y ajustan su anchura. **Ctrl + Z** lo deshace.",
-        media_hint: "También se pueden poner en el papel imágenes, sonido y vídeo — mira [[Imágenes, sonido, cine]], en el dado que descansa sobre esta hoja.",
+        media_hint: "También se pueden poner en el papel imágenes, sonido y vídeo — mira [[Imágenes, sonido, cine]], en el dado que descansa bajo esta hoja.",
         styles: "## Estilos
 Un bloque entre tres acentos graves con `css` es una hoja de estilo para todo el cuaderno. Alcanza las notas por sus etiquetas (`data-tag`), sus títulos (`data-title`) o todas a la vez (`.note`):
 
@@ -352,18 +352,18 @@ Elige **dibujar**: el puntero es una pluma. Con el ratón, los trazos lentos sal
 ![[espiral]]",
         inklink: "Los dibujos también enlazan: selecciona uno, **conectar**, haz clic en una nota. La espiral lleva al [[Lema]].",
         dice: "# Dados dentro de dados
-Cada hoja lleva un dado en su centro.",
+Cada hoja tiene un dado bajo su centro. Se deja ver al entrar en él.",
         zoom_in: "Acércate — **Ctrl + rueda**, o un pellizco — y entras directamente en él. Lleva una nota: [[Dentro]].",
-        spin: "**Ctrl + arrastrar** gira el dado que esté bajo el puntero: aquel en el que estás, o el pequeño del centro. Sus caras siempre quedan derechas.",
-        zoom_out: "*Aléjate*, y este dado también descansa sobre una hoja.",
+        spin: "**Ctrl + arrastrar** gira el dado que esté bajo el puntero: aquel en el que estás, o el pequeño del centro mientras se ve. Sus caras siempre quedan derechas.",
+        zoom_out: "*Aléjate*, y este dado también descansa bajo una hoja.",
         inside: "# Dentro
-Estás en un dado que descansa sobre una hoja del dado del que vienes. Sus seis hojas también llevan dados.
+Estás en un dado que descansa bajo una hoja del dado del que vienes. Bajo sus seis hojas también hay dados.
 
 [[Dados dentro de dados|Volver a salir]] — o seguir adelante.",
         colophon: "# Colofón
 Kubushka es un **quine**. El archivo que abriste contiene un programa en Rust compilado a WebAssembly, todo el código fuente de ese programa, y tus notas. **guardar** vuelve a escribir los tres; una copia que nadie ha tocado se guarda idéntica a sí misma, byte por byte.
 
-El código fuente no está escondido. Está escrito en letra pequeña en los dados que descansan sobre esta hoja: seis dados sobre uno, un archivo por hoja. **Alt + rueda** es la lupa. Acércate, o sigue:
+El código fuente no está escondido. Está escrito en letra pequeña en los dados que descansan bajo esta hoja: seis dados bajo uno, un archivo por hoja. **Ctrl + rueda** entra, **Alt + rueda** es la lupa. O sigue:
 ",
         made: "## Cómo está hecho
 `./build.sh` compila el crate a wasm y ejecuta **weave**, un pequeño programa en Rust que une wasm, código fuente y notas en una sola página. Sin crates ni frameworks: `std`, un canvas y tinta.",

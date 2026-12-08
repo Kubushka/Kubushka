@@ -228,6 +228,7 @@
     c_fill(c) { ctx.fillStyle = col(c); ctx.fill(); },
     c_stroke(c, w) { ctx.strokeStyle = col(c); ctx.lineWidth = w; ctx.stroke(); },
     c_clip() { ctx.clip(); },
+    c_alpha(a) { ctx.globalAlpha = a; },
     c_dash(a, b) { ctx.setLineDash(a > 0 ? [a, b] : []); },
     c_font(bits, px) {
       font = setType(ctx, bits, px, font);

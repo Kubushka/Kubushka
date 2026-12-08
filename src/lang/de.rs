@@ -133,13 +133,13 @@ Jede Seite ist ein Blatt Papier. **Klick irgendwohin und schreib.** Markdown fun
         turning: "## Drehen und Zoomen
 - **Strg + Ziehen** dreht den Würfel; lässt du los, legt sich die nächste Seite aufrecht ins ganze Fenster
 - **Strg + Pfeiltasten** drehen zur Nachbarseite
-- **Strg + Mausrad** oder eine Spreizgeste führt in den Würfel, der auf dem Blatt liegt — und wieder hinaus
+- **Strg + Mausrad** oder eine Spreizgeste führt in den Würfel unter dem Blatt — und wieder hinaus
 - **Alt + Mausrad** ist eine Lupe für Kleingedrucktes; das Mausrad allein verschiebt die Ansicht
 - Touch: ein Finger verschiebt die Ansicht, zwei drehen und zoomen; ruht ein Finger auf einer Notiz, greift er sie; ein Tippen holt Kleingedrucktes heran
 - was in einem breiteren Fenster geschrieben wurde, zeigt ein schmales ganz, und dafür kleiner
 - **ausrichten** stellt das Blatt wieder gerade; auf dem Handy zeigt es das ganze Blatt",
         wells: "## Ein Würfel je Blatt
-In der Mitte jedes Blattes liegt ein kleinerer Würfel mit sechs eigenen Blättern. Zoom hinein, und du bist auf ihm. Zoom hinaus, und dieser Würfel liegt selbst auf einem Blatt. So geht es in beide Richtungen weiter.",
+Unter der Mitte jedes Blattes liegt ein kleinerer Würfel mit sechs eigenen Blättern. Zu sehen ist er nur auf dem Weg hinein: **Strg + Mausrad**, und du bist auf ihm. Zoom hinaus, und dieser Würfel liegt selbst unter einem Blatt. So geht es in beide Richtungen weiter.",
         where_to: "## Wohin
 Die Augen in der Ecke zählen die Blätter. [[Schreiben]] steht auf der Zwei, [[Verweise]] auf der Drei, [[Zeichnen]] auf der Vier, [[Würfel in Würfeln]] auf der Fünf und der [[Kolophon]] — mit dem Quelltext des Programms — auf der Sechs. Klick auf einen Namen oder auf den Faden, der von ihm ausgeht; die **Übersicht** zeigt alle Würfel auf einmal — und mit **3D** im Raum: Ziehen dreht ihn, ein Klick auf ein Blatt oder einen Faden fliegt hin.
 
@@ -160,7 +160,7 @@ Zieh über Wörter, um sie auszuwählen. Ein Doppelklick nimmt das Wort, ein dri
 Eine Reihe von Werkzeugen erscheint. **F** *K* ~~D~~ ==M== `Code` tun, was sie sagen, **[[ ]]** macht die Wörter zum Verweis, **verbinden** fragt, worauf sie zeigen sollen, **auslagern** gibt ihnen eine eigene Notiz.
 
 Zieh an einer Notiz, einem Bild oder einer Zeichnung, und sie wandert mit. In der Notiz, in der du gerade schreibst, wählt Ziehen Wörter aus; die beiden Griffe an ihren Seiten verschieben sie und stellen ihre Breite ein. **Strg + Z** nimmt es zurück.",
-        media_hint: "Auch Bilder, Ton und Film lassen sich aufs Papier bringen — siehe [[Bilder, Ton, Film]], auf dem Würfel, der auf diesem Blatt liegt.",
+        media_hint: "Auch Bilder, Ton und Film lassen sich aufs Papier bringen — siehe [[Bilder, Ton, Film]], auf dem Würfel unter diesem Blatt.",
         styles: "## Stile
 Ein Block zwischen drei Backticks mit `css` ist ein Stylesheet für das ganze Notizbuch. Es erreicht Notizen über ihre Schlagwörter (`data-tag`), ihre Überschriften (`data-title`) oder alle zugleich (`.note`):
 
@@ -352,18 +352,18 @@ Wähle **zeichnen**: Der Zeiger ist eine Feder. Mit der Maus werden langsame Str
 ![[Spirale]]",
         inklink: "Auch Zeichnungen verweisen: wähle eine aus, **verbinden**, klick auf eine Notiz. Die Spirale führt zum [[Motto]].",
         dice: "# Würfel in Würfeln
-Jedes Blatt trägt in seiner Mitte einen Würfel.",
+Unter der Mitte jedes Blattes liegt ein Würfel. Er zeigt sich auf dem Weg hinein.",
         zoom_in: "Zoom hinein — **Strg + Mausrad** oder Spreizgeste —, und du bist sofort auf ihm. Er trägt eine Notiz: [[Innen]].",
-        spin: "**Strg + Ziehen** dreht den Würfel unter dem Zeiger: den, auf dem du bist, oder den kleinen in der Mitte. Seine Seiten kommen immer aufrecht zur Ruhe.",
-        zoom_out: "Zoom *hinaus*, und auch dieser Würfel liegt auf einem Blatt.",
+        spin: "**Strg + Ziehen** dreht den Würfel unter dem Zeiger: den, auf dem du bist, oder den kleinen in der Mitte, solange er zu sehen ist. Seine Seiten kommen immer aufrecht zur Ruhe.",
+        zoom_out: "Zoom *hinaus*, und auch dieser Würfel liegt unter einem Blatt.",
         inside: "# Innen
-Du bist auf einem Würfel, der auf einem Blatt des Würfels liegt, von dem du kommst. Auch seine sechs Blätter tragen Würfel.
+Du bist auf einem Würfel, der unter einem Blatt des Würfels liegt, von dem du kommst. Auch unter seinen sechs Blättern liegen Würfel.
 
 [[Würfel in Würfeln|Wieder hinaus]] — oder immer weiter.",
         colophon: "# Kolophon
 Kubushka ist ein **Quine**. Die Datei, die du geöffnet hast, enthält ein Rust-Programm, übersetzt nach WebAssembly, den gesamten Quelltext dieses Programms und deine Notizen. **speichern** schreibt alle drei wieder hinaus; eine unberührte Kopie speichert sich Byte für Byte als sie selbst.
 
-Der Quelltext ist nicht versteckt. Er steht kleingedruckt auf den Würfeln, die auf diesem Blatt liegen: sechs Würfel auf einem, eine Datei pro Blatt. **Alt + Mausrad** ist die Lupe. Zoom hinein, oder folge:
+Der Quelltext ist nicht versteckt. Er steht kleingedruckt auf den Würfeln unter diesem Blatt: sechs Würfel unter einem, eine Datei pro Blatt. **Strg + Mausrad** führt hinein, **Alt + Mausrad** ist die Lupe. Oder folge:
 ",
         made: "## Wie es gemacht ist
 `./build.sh` übersetzt das Crate nach wasm und startet **weave**, ein kleines Rust-Programm, das wasm, Quelltext und Notizen zu einer Seite bindet. Keine Crates, keine Frameworks: `std`, ein Canvas und Tinte.",

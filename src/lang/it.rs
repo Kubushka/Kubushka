@@ -133,13 +133,13 @@ Ogni faccia è un foglio di carta. **Fai clic dove vuoi e scrivi.** Il Markdown 
         turning: "## Girare e zoomare
 - **Ctrl + trascinamento** gira il dado; lascia andare e la faccia successiva si assesta, dritta, a tutta finestra
 - **Ctrl + frecce** passa alla faccia accanto
-- **Ctrl + rotellina**, o un pizzico con le dita, entra nel dado che sta sul foglio — e ne esce
+- **Ctrl + rotellina**, o un pizzico con le dita, entra nel dado che sta sotto il foglio — e ne esce
 - **Alt + rotellina** è una lente d’ingrandimento per i caratteri piccoli; la rotellina da sola fa scorrere la vista
 - al tocco: un dito fa scorrere la vista, due girano e zoomano; un dito che resta su una nota la afferra; un tocco avvicina i caratteri piccoli
 - ciò che è stato scritto in una finestra più larga si vede intero in una stretta, e più piccolo
 - **centra** rimette il foglio dritto; su un telefono mostra il foglio intero",
         wells: "## Un dado per foglio
-Al centro di ogni foglio sta un dado più piccolo, con sei fogli tutti suoi. Avvicinati con lo zoom e ci sei sopra. Allontanati, e si scopre che anche questo dado sta su un foglio. E così via, in entrambe le direzioni.",
+Sotto il centro di ogni foglio sta un dado più piccolo, con sei fogli tutti suoi. Si vede solo entrando: **Ctrl + rotellina**, e ci sei sopra. Allontanati, e si scopre che anche questo dado sta sotto un foglio. E così via, in entrambe le direzioni.",
         where_to: "## Dove andare
 I puntini nell’angolo contano i fogli. [[Scrivere]] è sul due, [[Link]] sul tre, [[Disegnare]] sul quattro, [[Dadi nei dadi]] sul cinque, e il [[Colophon]] — con il codice sorgente del programma — sul sei. Fai clic su un nome, o sul filo che ne parte; **mappa** mostra tutti i dadi in una volta — e, con **3D**, nello spazio: trascina per ruotare, fai clic su un foglio o su un filo per volarci.
 
@@ -160,7 +160,7 @@ Trascina sulle parole per selezionarle. Un doppio clic prende la parola, un terz
 Compare una fila di strumenti. **G** *C* ~~B~~ ==E== `codice` fanno quello che dicono, **[[ ]]** trasforma le parole in un link, **collega** ti chiede di fare clic su ciò a cui devono rimandare, **estrai** le sposta in una nota tutta loro.
 
 Trascina una nota, un’immagine o un disegno e si sposta. Nella nota in cui stai scrivendo, trascinare seleziona le parole; le due maniglie ai lati la spostano e ne regolano la larghezza. **Ctrl + Z** annulla.",
-        media_hint: "Sulla carta si possono mettere anche immagini, suoni e filmati — vedi [[Immagini, suoni, filmati]], sul dado che sta su questo foglio.",
+        media_hint: "Sulla carta si possono mettere anche immagini, suoni e filmati — vedi [[Immagini, suoni, filmati]], sul dado che sta sotto questo foglio.",
         styles: "## Stili
 Un blocco delimitato da tre apici inversi, con `css` in apertura, è un foglio di stile per tutto il taccuino. Raggiunge le note tramite le loro etichette (`data-tag`), i loro titoli (`data-title`), oppure tutte quante (`.note`):
 
@@ -352,18 +352,18 @@ Scegli **disegna**: il puntatore è una penna. Con il mouse, i tratti lenti sono
 ![[spirale]]",
         inklink: "Anche i disegni si collegano: selezionane uno, **collega**, fai clic su una nota. La spirale porta al [[Motto]].",
         dice: "# Dadi nei dadi
-Ogni foglio porta un dado, al centro.",
+Ogni foglio ha un dado sotto il suo centro. Si mostra quando ci si entra.",
         zoom_in: "Avvicinati con lo zoom — **Ctrl + rotellina**, o un pizzico con le dita — e ci entri direttamente. Porta una nota: [[Dentro]].",
-        spin: "**Ctrl + trascinamento** gira il dado che si trova sotto il puntatore: quello su cui sei, o quello piccolo al centro. Le sue facce si fermano sempre dritte.",
-        zoom_out: "*Allontanati* con lo zoom, e anche questo dado sta su un foglio.",
+        spin: "**Ctrl + trascinamento** gira il dado che si trova sotto il puntatore: quello su cui sei, o quello piccolo al centro finché si vede. Le sue facce si fermano sempre dritte.",
+        zoom_out: "*Allontanati* con lo zoom, e anche questo dado sta sotto un foglio.",
         inside: "# Dentro
-Sei su un dado che sta su un foglio del dado da cui provieni. Anche i suoi sei fogli portano dadi.
+Sei su un dado che sta sotto un foglio del dado da cui provieni. Anche sotto i suoi sei fogli stanno dei dadi.
 
 [[Dadi nei dadi|Torna fuori]] — oppure prosegui.",
         colophon: "# Colophon
 Kubushka è un **quine**. Il file che hai aperto contiene un programma Rust compilato in WebAssembly, l’intero codice sorgente di quel programma, e le tue note. **salva** li riscrive tutti e tre; una copia che nessuno ha toccato si salva identica a sé stessa, byte per byte.
 
-Il codice sorgente non è nascosto. È scritto a caratteri piccoli sui dadi che stanno su questo foglio: sei dadi su uno solo, un file per foglio. **Alt + rotellina** è la lente d’ingrandimento. Avvicinati con lo zoom, oppure segui:
+Il codice sorgente non è nascosto. È scritto a caratteri piccoli sui dadi che stanno sotto questo foglio: sei dadi sotto uno solo, un file per foglio. **Ctrl + rotellina** entra, **Alt + rotellina** è la lente d’ingrandimento. Oppure segui:
 ",
         made: "## Com’è fatto
 `./build.sh` compila il crate in wasm ed esegue **weave**, un piccolo programma Rust che lega wasm, codice sorgente e note in un’unica pagina. Niente crate, niente framework: `std`, un canvas e inchiostro.",

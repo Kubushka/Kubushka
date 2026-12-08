@@ -625,7 +625,6 @@ impl App {
                 self.rub(x, y);
                 return;
             }
-            let (a, b) = out_of((a, b), Self::ink_bar());
             // (a marker is broad, and as broad everywhere)
             let (w, m, pen) = if self.nib == 1 { (16.0 / p.fr.k, 1.0, false) } else { (2.3 / p.fr.k, m, pen) };
             self.drag = Drag::Ink { die, face: f, pts: vec![(a, b, m)], w, sx: x, sy: y, t: self.now, m, pen };
@@ -805,15 +804,11 @@ impl App {
                     } else {
                         *m = *m * 0.72 + (1.34 - 0.26 * d / dt).clamp(0.5, 1.34) * 0.28;
                     }
-                    // ink stays on its sheet, and off the die in the middle of it: a line
-                    // drawn at the die runs along its frame and round its corners
+                    // ink stays on its sheet
                     let (s0, s1, s2, s3) = sheet();
-                    let to = (a.clamp(s0, s2), b.clamp(s1, s3));
-                    let from = pts.last().map(|l| (l.0, l.1)).unwrap_or(to);
-                    for q in around(from, to, Self::ink_bar()) {
-                        if pts.last().map(|l| (l.0 - q.0).hypot(l.1 - q.1) > 1e-9).unwrap_or(true) {
-                            pts.push((q.0, q.1, *m));
-                        }
+                    let q = (a.clamp(s0, s2), b.clamp(s1, s3));
+                    if pts.last().map(|l| (l.0 - q.0).hypot(l.1 - q.1) > 1e-9).unwrap_or(true) {
+                        pts.push((q.0, q.1, *m));
                     }
                     *sx = x;
                     *sy = y;
@@ -855,19 +850,8 @@ impl App {
                     self.checkpoint(0);
                     *moved = true;
                 }
-                // notes do not go under the die in the middle of the sheet: they slide
-                // along its frame, and come along again once the hand is past it
-                let (da, db) = (na - *a, nb - *b);
-                let was = self.sel_over_die();
-                for (ma, mb) in [(da, db), (da, 0.0), (0.0, db)] {
-                    self.move_sel(ma, mb);
-                    if was || !self.sel_over_die() {
-                        *a += ma;
-                        *b += mb;
-                        break;
-                    }
-                    self.move_sel(-ma, -mb);
-                }
+                self.move_sel(na - *a, nb - *b);
+                (*a, *b) = (na, nb);
                 host::cursor(5);
             }
             Drag::MoveBlock { die, face, id, a, b, moved } => {
@@ -876,28 +860,16 @@ impl App {
                     self.checkpoint(0);
                     *moved = true;
                 }
-                // ... but not off its sheet, and not under the die in its middle: there it
-                // slides along the frame, and comes along again once the hand is past it
+                // ... but not off its sheet
                 let (x0, y0, x1, y1) = sheet();
-                let was = self.block_over_die(*die, *face, *id);
                 if let Some((ox, oy, size)) = self.store.block(*die, *face, *id).map(|bl| (bl.x, bl.y, bl.size)) {
                     let tx = (ox + na - *a).clamp(x0 + 0.004, (x1 - size * 2.0).max(x0 + 0.004));
                     let ty = (oy + nb - *b).clamp(y0 + 0.004, (y1 - size * 1.5).max(y0 + 0.004));
-                    let mut placed = (ox, oy);
-                    for to in [(tx, ty), (tx, oy), (ox, ty)] {
-                        if let Some(bl) = self.store.block_mut(*die, *face, *id) {
-                            (bl.x, bl.y) = to;
-                        }
-                        if was || !self.block_over_die(*die, *face, *id) {
-                            placed = to;
-                            break;
-                        }
-                    }
                     if let Some(bl) = self.store.block_mut(*die, *face, *id) {
-                        (bl.x, bl.y) = placed;
+                        (bl.x, bl.y) = (tx, ty);
                     }
-                    *a += placed.0 - ox;
-                    *b += placed.1 - oy;
+                    *a += tx - ox;
+                    *b += ty - oy;
                 }
                 self.store.touch();
                 host::cursor(5);
@@ -908,19 +880,10 @@ impl App {
                     self.checkpoint(0);
                     *moved = true;
                 }
-                // (a note is not widened, or narrowed and so made longer, until it lies under the die)
-                let was = self.block_over_die(*die, *face, *id);
-                let old = self.store.block(*die, *face, *id).map(|bl| bl.w);
                 if let Some(bl) = self.store.block_mut(*die, *face, *id) {
                     bl.w = (na - bl.x - 12.5 * bl.size / EM).max(4.0 * bl.size);
                 }
                 self.store.touch();
-                if !was && self.block_over_die(*die, *face, *id) {
-                    if let (Some(bl), Some(w)) = (self.store.block_mut(*die, *face, *id), old) {
-                        bl.w = w;
-                    }
-                    self.store.touch();
-                }
             }
             Drag::SizeMedia { die, face, id, at, x: ix, y: iy, w0, h0, what, from_right, moved } => {
                 let (pa, pb) = self.paper_pos(*die, *face, x, y);
@@ -957,21 +920,12 @@ impl App {
                         self.checkpoint(0);
                         *moved = true;
                     }
-                    let was = self.block_over_die(*die, *face, *id);
                     self.store.set_text(*die, *face, *id, &new);
                     // the note grows with what it holds
                     let need = (*ix + nw) * unit;
                     if !*from_right && need > bw {
                         if let Some(bl) = self.store.block_mut(*die, *face, *id) {
                             bl.w = need;
-                        }
-                        self.store.touch();
-                    }
-                    if !was && self.block_over_die(*die, *face, *id) {
-                        // (not onto the die that lies on the sheet)
-                        self.store.set_text(*die, *face, *id, &text);
-                        if let Some(bl) = self.store.block_mut(*die, *face, *id) {
-                            bl.w = bw;
                         }
                         self.store.touch();
                     }
@@ -1021,9 +975,16 @@ impl App {
                 if self.ptrs.len() >= 2 {
                     self.begin_gesture();
                 } else if let Some(g) = self.gesture.take() {
+                    // two fingers have brought the middle of a sheet so close that the die lying
+                    // there - it has come into sight under them - nearly fills the window: in they go
+                    if g.mode == 1 && !self.diving && self.child_size() >= INTO {
+                        self.dive_on();
+                    }
                     // closer than the whole sheet, and not turned: that was a magnifying glass, and the view stays as it is
+                    // (on the die the view rested on: fingers that have gone out of it, or into
+                    // the one in its middle, arrive where they went)
                     let d = self.die_in_view();
-                    if g.mode != 2 && self.frame_of(d).k > self.fit_k() * 1.0005 {
+                    if g.mode != 2 && d == self.here && self.frame_of(d).k > self.fit_k() * 1.0005 {
                         self.rest_on_sheet();
                         host::frame();
                         return;
@@ -1317,6 +1278,9 @@ impl App {
                     }
                 } else {
                     // a pinch goes straight in and out, like the wheel
+                    if !self.diving {
+                        self.dive_on();
+                    }
                     self.zoom_at(self.w / 2.0, self.h / 2.0, f);
                 }
             } else if mode == 2 {
@@ -1353,6 +1317,10 @@ impl App {
         if mods & CTRL != 0 {
             // straight in and out: from this sheet into the die that lies in its
             // middle, or out to the sheet this die lies on - wherever the pointer is
+            // (the dice in the middle of the sheets open for it: they show, under what is written over them)
+            if !self.diving {
+                self.dive_on();
+            }
             let (cx, cy) = (self.w / 2.0, self.h / 2.0);
             self.zoom_at(cx, cy, (-dy.clamp(-60.0, 60.0) * 0.0125).exp());
             // it comes to rest when Ctrl is let go; a pinch on a trackpad has no key
@@ -2404,10 +2372,11 @@ impl App {
         // another of the earlier versions, while one is looked at: the view stays where it is,
         // so that a sheet is seen as it was then, and then, and then
         if let Some(l) = self.looking.take() {
-            let (at, cam) = (self.store.place(self.base), self.cam);
+            let (at, cam, on) = (self.store.place(self.base), self.cam, self.store.place(self.here));
             self.load(json);
             self.base = self.store.die_at(&at);
             self.cam = cam;
+            (self.here, self.diving) = (self.store.die_at(&on), false);
             self.normalize();
             self.arrive_now();
             self.looking = Some(Looking { label: std::mem::take(&mut self.look_label), ..l });
@@ -2418,7 +2387,7 @@ impl App {
             host::frame();
             return;
         }
-        let (at, cam) = (self.store.place(self.base), self.cam);
+        let (at, cam, on) = (self.store.place(self.base), self.cam, self.store.place(self.here));
         self.blur();
         self.close_prompt();
         self.review = None;
@@ -2438,6 +2407,7 @@ impl App {
         // (looked at from where one stands: the same sheet, as it was)
         self.base = self.store.die_at(&at);
         self.cam = cam;
+        (self.here, self.diving) = (self.store.die_at(&on), false);
         self.normalize();
         self.arrive_now();
         self.looking = Some(l);
@@ -2452,7 +2422,7 @@ impl App {
         self.blur();
         // the present comes back, with all that could be undone in it
         let then = std::mem::take(&mut self.store);
-        let (at, cam) = (then.place(self.base), self.cam);
+        let (at, cam, on) = (then.place(self.base), self.cam, then.place(self.here));
         self.store.sources = then.sources.clone();
         self.load(&l.now);
         self.undo = l.undo;
@@ -2469,6 +2439,7 @@ impl App {
             self.sync_index();
             self.base = self.store.die_at(&at);
             self.cam = cam;
+            (self.here, self.diving) = (self.store.die_at(&on), false);
             self.normalize();
             self.arrive_now();
         }
@@ -3032,7 +3003,7 @@ impl App {
         self.lang_menu = false;
         self.map = false;
         // (back, after the talk, leads to where it began)
-        self.history.push((self.base, self.cam, self.store.dice[self.base].rot));
+        self.history.push((self.base, self.cam, self.store.dice[self.base].rot, self.here));
         if self.history.len() > 60 {
             self.history.remove(0);
         }
@@ -3607,7 +3578,7 @@ impl App {
     /// A place on a sheet where a new note of the given size would not sit on anything.
     pub fn free_spot(&mut self, d: usize, f: usize, w: f64, h: f64, prefer: (f64, f64)) -> (f64, f64) {
         let _ = f;
-        let mut taken: Vec<(f64, f64, f64, f64)> = vec![lair()];
+        let mut taken: Vec<(f64, f64, f64, f64)> = Vec::new();
         for bi in 0..self.store.dice[d].faces[f].blocks.len() {
             let lay = self.layout_for(d, f, bi, false);
             let b = &self.store.dice[d].faces[f].blocks[bi];
@@ -3814,19 +3785,6 @@ impl App {
             }
         }
         self.sel = best.map(|b| b.0).unwrap_or_default();
-    }
-
-    /// Does anything of the selection - a note, or ink - lie on the die in the middle of its sheet?
-    fn sel_over_die(&mut self) -> bool {
-        let (d, f) = (self.sel.die, self.sel.face);
-        if d >= self.store.dice.len() {
-            return false;
-        }
-        if self.store.dice[d].faces[f].strokes.iter().any(|st| self.sel.strokes.contains(&st.id) && Self::stroke_over_die(st)) {
-            return true;
-        }
-        let ids: Vec<u32> = self.sel.blocks.iter().copied().collect();
-        ids.into_iter().any(|id| self.block_over_die(d, f, id))
     }
 
     fn move_sel(&mut self, da: f64, db: f64) {
@@ -4101,25 +4059,7 @@ impl App {
         self.sel = Sel::default();
     }
 
-    /// Where ink does not go: the die in the middle of a sheet, and a little around it.
-    fn ink_bar() -> (f64, f64, f64, f64) {
-        let (l0, l1, l2, l3) = lair();
-        (l0 - DIE_GAP, l1 - DIE_GAP, l2 + DIE_GAP, l3 + DIE_GAP)
-    }
-
     fn scale_sel(&mut self, k: f64) {
-        // (ink is not made so large that it comes to lie on the die)
-        let inked = |app: &Self| {
-            let s = &app.sel;
-            app.store.dice.get(s.die).map(|d| d.faces[s.face].strokes.iter().any(|st| s.strokes.contains(&st.id) && Self::stroke_over_die(st))).unwrap_or(false)
-        };
-        if k != 1.0 && !inked(self) {
-            self.scale_sel_by(k);
-            if inked(self) {
-                self.scale_sel_by(1.0 / k);
-            }
-            return;
-        }
         self.scale_sel_by(k);
     }
 

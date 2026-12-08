@@ -133,13 +133,13 @@ Chaque face est une feuille de papier. **Cliquez n’importe où et écrivez.** 
         turning: "## Tourner et zoomer
 - **Ctrl + glisser** tourne le dé ; relâchez, et la face suivante se pose, à l’endroit, sur toute la fenêtre
 - **Ctrl + flèches** passent à la face voisine
-- **Ctrl + molette**, ou un pincement, entre dans le dé posé sur la feuille — et en ressort
+- **Ctrl + molette**, ou un pincement, entre dans le dé posé sous la feuille — et en ressort
 - **Alt + molette** est une loupe pour les petits caractères ; la molette seule déplace la vue
 - au toucher : un doigt déplace la vue, deux tournent et zooment ; un doigt posé sur une note la saisit ; un appui bref rapproche les petits caractères
 - ce qui a été écrit dans une fenêtre plus large se voit en entier dans une étroite, en plus petit
 - **recadrer** remet la feuille d’aplomb ; sur un téléphone, il montre la feuille entière",
         wells: "## Un dé par feuille
-Au milieu de chaque feuille est posé un dé plus petit, avec six feuilles à lui. Zoomez et vous êtes dessus. Dézoomez, et ce dé-ci se révèle posé sur une feuille lui aussi. Cela continue dans les deux sens.",
+Sous le milieu de chaque feuille se trouve un dé plus petit, avec six feuilles à lui. Il ne se montre qu’en chemin : **Ctrl + molette**, et vous êtes dessus. Dézoomez, et ce dé-ci se révèle posé sous une feuille lui aussi. Cela continue dans les deux sens.",
         where_to: "## Où aller
 Les points dans le coin comptent les feuilles. [[Écrire]] est sur le deux, [[Liens]] sur le trois, [[Dessiner]] sur le quatre, [[Des dés dans les dés]] sur le cinq, et le [[Colophon]] — avec le code source du programme — sur le six. Cliquez sur un nom, ou sur le fil qui en part ; le **plan** montre tous les dés d’un coup — et, avec **3D**, dans l’espace : glissez pour tourner, cliquez sur une feuille ou un fil pour y voler.
 
@@ -160,7 +160,7 @@ Glissez sur des mots pour les sélectionner. Un double clic prend le mot, un tro
 Une rangée d’outils apparaît. **G** *I* ~~B~~ ==S== `code` font ce qu’ils disent, **[[ ]]** fait des mots un lien, **relier** demande vers quoi ils doivent pointer, **extraire** les déplace dans une note à eux.
 
 Fais glisser une note, une image ou un dessin : ils se déplacent. Dans la note où tu écris, glisser sélectionne des mots ; les deux poignées sur ses côtés la déplacent et règlent sa largeur. **Ctrl + Z** annule.",
-        media_hint: "Images, son et film se posent aussi sur le papier — voir [[Images, son, film]], sur le dé posé sur cette feuille.",
+        media_hint: "Images, son et film se posent aussi sur le papier — voir [[Images, son, film]], sur le dé posé sous cette feuille.",
         styles: "## Styles
 Un bloc entre trois accents graves suivi de `css` est une feuille de style pour tout le carnet. Elle atteint les notes par leurs étiquettes (`data-tag`), leurs titres (`data-title`), ou toutes à la fois (`.note`) :
 
@@ -352,18 +352,18 @@ Choisissez **dessiner** : le pointeur est une plume. À la souris, les traits le
 ![[spirale]]",
         inklink: "Les dessins pointent aussi : sélectionnez-en un, **relier**, cliquez sur une note. La spirale mène à la [[Devise]].",
         dice: "# Des dés dans les dés
-Chaque feuille porte un dé, en son milieu.",
+Chaque feuille a un dé sous son milieu. Il se montre quand on y entre.",
         zoom_in: "Zoomez — **Ctrl + molette**, ou un pincement — et vous y entrez directement. Il porte une note : [[Dedans]].",
-        spin: "**Ctrl + glisser** tourne le dé qui se trouve sous le pointeur : celui où vous êtes, ou le petit au milieu. Ses faces se posent toujours à l’endroit.",
-        zoom_out: "*Dézoomez*, et ce dé repose lui aussi sur une feuille.",
+        spin: "**Ctrl + glisser** tourne le dé qui se trouve sous le pointeur : celui où vous êtes, ou le petit au milieu, tant qu’il est visible. Ses faces se posent toujours à l’endroit.",
+        zoom_out: "*Dézoomez*, et ce dé repose lui aussi sous une feuille.",
         inside: "# Dedans
-Vous êtes sur un dé posé sur une feuille du dé d’où vous venez. Ses six feuilles portent elles aussi des dés.
+Vous êtes sur un dé posé sous une feuille du dé d’où vous venez. Sous ses six feuilles reposent aussi des dés.
 
 [[Des dés dans les dés|Ressortir]] — ou continuer.",
         colophon: "# Colophon
 Kubushka est un **quine**. Le fichier que vous avez ouvert contient un programme Rust compilé en WebAssembly, tout le code source de ce programme, et vos notes. **enregistrer** réécrit les trois ; une copie que personne n’a touchée s’enregistre identique à elle-même, octet pour octet.
 
-Le code source n’est pas caché. Il est écrit en petits caractères sur les dés posés sur cette feuille : six dés sur un seul, un fichier par feuille. **Alt + molette** sert de loupe. Zoomez, ou suivez :
+Le code source n’est pas caché. Il est écrit en petits caractères sur les dés posés sous cette feuille : six dés sous un seul, un fichier par feuille. **Ctrl + molette** y entre, **Alt + molette** sert de loupe. Ou suivez :
 ",
         made: "## Comment c’est fait
 `./build.sh` compile le crate en wasm et lance **weave**, un petit programme Rust qui relie wasm, code source et notes en une seule page. Ni crates ni frameworks : `std`, un canvas et de l’encre.",

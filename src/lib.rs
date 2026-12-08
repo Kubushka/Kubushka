@@ -231,6 +231,8 @@ pub extern "C" fn frame(now: f64) {
     with(now, |app| {
         app.settle_check();
         app.rest_check();
+        app.dive_check();
+        app.dive_step();
         app.film_check();
         app.meta_check();
         let flying = app.step_anim();
@@ -360,10 +362,6 @@ pub extern "C" fn media_changed(relayout: u32) {
     with(0.0, |app| {
         if relayout != 0 {
             app.clear_layouts();
-            // (a picture that has arrived may have made its note grow)
-            if app.kept_epoch != crate::app::ADOPT {
-                app.kept_epoch = app.kept_epoch.wrapping_sub(1);
-            }
         }
     });
     host::frame();

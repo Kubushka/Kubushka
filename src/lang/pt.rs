@@ -133,13 +133,13 @@ Cada face é uma folha de papel. **Clique em qualquer lugar e escreva.** Markdow
         turning: "## Girar e aproximar
 - **Ctrl + arrastar** gira o dado; ao soltar, a face seguinte fica no lugar, aprumada, ocupando toda a janela
 - **Ctrl + setas** viram para a face vizinha
-- **Ctrl + roda**, ou o gesto de pinça, entra no dado que repousa sobre a folha — e volta a sair
+- **Ctrl + roda**, ou o gesto de pinça, entra no dado que repousa sob a folha — e volta a sair
 - **Alt + roda** é uma lupa para as letras miúdas; a roda sozinha desloca a vista
 - toque: um dedo desloca a vista, dois giram e aproximam; um dedo pousado numa nota agarra-a; um toque aproxima a letra miúda
 - o que foi escrito numa janela mais larga aparece inteiro numa estreita, e menor
 - **início** volta a endireitar a folha; num telemóvel mostra a folha inteira",
         wells: "## Um dado por folha
-No meio de cada folha repousa um dado menor, com seis folhas próprias. Basta aproximar-se para estar nele. Ao afastar-se, vê-se que este dado também repousa sobre uma folha. E assim continua, nos dois sentidos.",
+Sob o meio de cada folha repousa um dado menor, com seis folhas próprias. Só se vê a caminho dele: **Ctrl + roda**, e está-se nele. Ao afastar-se, vê-se que este dado também repousa sob uma folha. E assim continua, nos dois sentidos.",
         where_to: "## Para onde ir
 As pintas no canto contam as folhas. [[Escrever]] está na dois, [[Links]] na três, [[Desenhar]] na quatro, [[Dados dentro de dados]] na cinco, e o [[Colofão]] — com o código-fonte do próprio programa — na seis. Clique num nome, ou no fio que sai dele; o **mapa** mostra todos os dados de uma só vez — e, com **3D**, no espaço: arraste para girar, clique numa folha ou num fio para voar até lá.
 
@@ -160,7 +160,7 @@ Arraste sobre as palavras para selecioná-las. Um duplo clique apanha a palavra,
 Aparece uma fileira de ferramentas. **N** *I* ~~R~~ ==M== `código` fazem o que dizem, **[[ ]]** transforma as palavras num link, **conectar** pede um clique naquilo para onde elas devem apontar, **extrair** transfere tudo para uma nota própria.
 
 Arraste uma nota, uma imagem ou um desenho para mudá-lo de lugar. Na nota em que se escreve, arrastar seleciona palavras; as duas alças nas laterais servem para movê-la e ajustar a largura. **Ctrl + Z** desfaz.",
-        media_hint: "Imagens, som e filme também cabem no papel — veja [[Imagens, som, filme]], no dado que repousa sobre esta folha.",
+        media_hint: "Imagens, som e filme também cabem no papel — veja [[Imagens, som, filme]], no dado que repousa sob esta folha.",
         styles: "## Estilos
 Um bloco delimitado por três acentos graves, com `css`, é uma folha de estilo para o caderno inteiro. Ela chega às notas pelas etiquetas (`data-tag`), pelos títulos (`data-title`) ou a todas de uma vez (`.note`):
 
@@ -352,18 +352,18 @@ Escolha **desenhar**: o ponteiro é uma caneta. Com o mouse, traços lentos saem
 ![[espiral]]",
         inklink: "Desenhos também têm links: selecione um, **conectar**, clique numa nota. A espiral leva ao [[Lema]].",
         dice: "# Dados dentro de dados
-Toda folha leva um dado, bem no meio.",
+Toda folha tem um dado sob o seu meio. Aparece quando se entra nele.",
         zoom_in: "Aproxime-se — **Ctrl + roda**, ou o gesto de pinça — para entrar direto nele. Ele leva uma nota: [[Dentro]].",
-        spin: "**Ctrl + arrastar** gira o dado que estiver sob o ponteiro: aquele em que se está, ou o pequeno, no meio. As faces dele sempre param aprumadas.",
-        zoom_out: "*Afaste-se*, e este dado também repousa sobre uma folha.",
+        spin: "**Ctrl + arrastar** gira o dado que estiver sob o ponteiro: aquele em que se está, ou o pequeno, no meio, enquanto se vê. As faces dele sempre param aprumadas.",
+        zoom_out: "*Afaste-se*, e este dado também repousa sob uma folha.",
         inside: "# Dentro
-Você está num dado que repousa sobre uma folha do dado de onde veio. As seis folhas dele também levam dados.
+Você está num dado que repousa sob uma folha do dado de onde veio. Sob as seis folhas dele também há dados.
 
 [[Dados dentro de dados|Voltar para fora]] — ou seguir em frente.",
         colophon: "# Colofão
 Kubushka é um **quine**. O arquivo que você abriu contém um programa em Rust compilado para WebAssembly, todo o código-fonte desse programa e as suas notas. **salvar** volta a escrever os três; uma cópia em que ninguém mexeu é salva idêntica a si mesma, byte por byte.
 
-O código-fonte não está escondido. Está escrito em letras miúdas nos dados que repousam sobre esta folha: seis dados sobre um, um arquivo por folha. **Alt + roda** é a lupa. Aproxime-se, ou siga:
+O código-fonte não está escondido. Está escrito em letras miúdas nos dados que repousam sob esta folha: seis dados sob um, um arquivo por folha. **Ctrl + roda** entra, **Alt + roda** é a lupa. Ou siga:
 ",
         made: "## Como é feito
 `./build.sh` compila o crate para wasm e executa o **weave**, um pequeno programa em Rust que une wasm, código-fonte e notas numa única página. Sem crates, sem frameworks: `std`, um canvas e tinta.",

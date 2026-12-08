@@ -23,6 +23,7 @@ mod sys {
         pub fn c_fill(rgba: u32);
         pub fn c_stroke(rgba: u32, width: f64);
         pub fn c_clip();
+        pub fn c_alpha(a: f64);
         pub fn c_dash(a: f64, b: f64);
         pub fn c_font(bits: u32, px: f64);
         pub fn c_text(p: *const u8, n: usize, x: f64, y: f64, rgba: u32);
@@ -112,6 +113,7 @@ mod sys {
     pub unsafe fn c_fill(rgba: u32) {}
     pub unsafe fn c_stroke(rgba: u32, width: f64) {}
     pub unsafe fn c_clip() {}
+    pub unsafe fn c_alpha(a: f64) {}
     pub unsafe fn c_dash(a: f64, b: f64) {}
     pub unsafe fn c_font(bits: u32, px: f64) {}
     pub unsafe fn c_text(p: *const u8, n: usize, x: f64, y: f64, rgba: u32) {}
@@ -407,6 +409,13 @@ pub fn clip() {
         return;
     }
     unsafe { sys::c_clip() }
+}
+/// How much of what is painted from here on shows, 0 to 1 - until the next `restore`.
+pub fn alpha(a: f64) {
+    if dry(26, &[a]) {
+        return;
+    }
+    unsafe { sys::c_alpha(a.clamp(0.0, 1.0)) }
 }
 /// Dash pattern in local units; (0, 0) means a solid line.
 pub fn dash(a: f64, b: f64) {

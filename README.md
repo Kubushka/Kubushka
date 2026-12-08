@@ -2,7 +2,7 @@
 
 **A notebook on a die — and a quine.**
 
-![A sheet of a Kubushka notebook: notes, links drawn as threads, and the smaller die in the middle](docs/screenshots/notebook.png)
+![A sheet of a Kubushka notebook: notes, and links drawn as threads](docs/screenshots/notebook.png)
 
 [Website and live notebook](https://kubushka.github.io/Kubushka/) · [Downloads](https://github.com/Kubushka/Kubushka/releases/latest) · [The manual](docs/MANUAL.md)
 
@@ -11,9 +11,10 @@
 Kubushka — a cube, *kub*, that holds cubes the way a matryoshka holds dolls — is
 a notebook in **one self-contained HTML file**. Open it in a browser and you are
 looking at a sheet of paper: one of the six sides of a die. Click anywhere and
-write, draw on it, link notes to each other. In the middle of every sheet lies a
-smaller die with six sheets of its own, and the die you are on lies on a sheet of
-a larger one. It goes on in both directions without end.
+write, draw on it, link notes to each other. Under the middle of every sheet lies
+a smaller die with six sheets of its own — out of sight and out of the way until
+you zoom into it — and the die you are on lies under a sheet of a larger one. It
+goes on in both directions without end.
 
 The file holds three things: the program (Rust, compiled to WebAssembly), the
 complete source of that program, and your notes. **Save** writes the file out
@@ -43,7 +44,7 @@ by anything that is a browser.
 | | |
 |---|---|
 | ![The die, turning from one sheet to the next](docs/screenshots/turning.png) | ![Names offered while a link is written](docs/screenshots/suggest.png) |
-| *Ctrl + drag turns the die: six sheets, and a smaller die on each* | *Type `[[` and the notes there are to link to are offered* |
+| *Ctrl + drag turns the die: six sheets, and a smaller die under each* | *Type `[[` and the notes there are to link to are offered* |
 | ![Dark paper, in Arabic, written from the right](docs/screenshots/dark.png) | ![The overview of all dice of a notebook](docs/screenshots/map.png) |
 | *Dark paper; Arabic, Persian and Hebrew are mirrored* | *The overview: every die that carries something* |
 | ![The overview in space: dice, their sheets, and the threads between the notes](docs/screenshots/space.png) | ![A sheet of the overview in space, flown to](docs/screenshots/space-sheet.png) |
@@ -81,7 +82,7 @@ sheets make a die; the pips in the corner say which one you are on.
 |---|---|
 | **Ctrl + drag**, or two fingers | turn the die, squarely, to a neighbouring sheet |
 | **Ctrl + arrow keys** | the same, by keys |
-| **Ctrl + wheel**, or a pinch on the small die | into the die in the middle of the sheet — or out, to the die this one lies on |
+| **Ctrl + wheel**, or a deep pinch on the middle | into the die under the middle of the sheet — it shows on the way, under what is written there — or out, to the die this one lies under |
 | **Alt + wheel**, or a pinch | a magnifying glass for small print; a phone shows a sheet as large as it is read, and one finger slides to the rest |
 | **overview** (`M`) | every die that carries something; click to go there |
 | **3D**, in the corner of the overview | the whole notebook in space: drag to turn it, wheel to come closer, click a sheet or a thread to fly there |
