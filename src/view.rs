@@ -18,6 +18,51 @@ fn first_shown(text: &str, max: usize) -> String {
     let s = first_line(text, max);
     mark::show_dates(&s).unwrap_or(s)
 }
+/// What a block of program is called where it is listed: its kind; what its note is called -
+/// where the note begins with words, and not with the block itself -; and what the block
+/// makes, by name: its macros, widgets, drawn blocks, filters, commands. (Read from what is
+/// written: a block that waits for leave has made nothing yet.)
+pub(crate) fn program_label(kind: &str, text: &str) -> String {
+    const MAKES: [&str; 10] = ["macro", "widget", "block", "filter", "sorter", "calc", "provide", "command", "exporter", "importer"];
+    let title = if text.trim_start().starts_with("```") { String::new() } else { first_shown(text, 26) };
+    let mut made: Vec<String> = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("kubushka.") {
+        rest = &rest[i + 9..];
+        let Some(what) = MAKES.iter().find(|m| rest.starts_with(**m) && rest[m.len()..].trim_start().starts_with('(')) else { continue };
+        let args = rest[what.len()..].trim_start()[1..].trim_start();
+        let Some(q) = args.chars().next().filter(|c| matches!(c, '\'' | '"' | '`')) else { continue };
+        let Some(end) = args[1..].find(q) else { continue };
+        let name = args[1..1 + end].trim();
+        if !name.is_empty() && !made.iter().any(|m| m == name) {
+            made.push(name.to_string());
+        }
+    }
+    // (a few of them: enough to know the block by)
+    let mut names = String::new();
+    for (i, m) in made.iter().enumerate() {
+        let m: String = if m.chars().count() > 22 { m.chars().take(21).collect::<String>().trim_end().to_string() + "…" } else { m.clone() };
+        if i > 0 && names.chars().count() + m.chars().count() > 34 {
+            names.push_str(", …");
+            break;
+        }
+        if i > 0 {
+            names.push_str(", ");
+        }
+        names.push_str(&m);
+    }
+    match (title.is_empty(), names.is_empty()) {
+        (false, false) => format!("{kind} · {title}: {names}"),
+        (false, true) => format!("{kind} · {title}"),
+        (true, false) => format!("{kind} · {names}"),
+        // (nothing to call it by: how it begins)
+        (true, true) => {
+            let first = text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("```")).unwrap_or("");
+            let first: String = if first.chars().count() > 30 { first.chars().take(29).collect::<String>() + "…" } else { first.to_string() };
+            if first.is_empty() { kind.to_string() } else { format!("{kind} · {first}") }
+        }
+    }
+}
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// The colour of everything written and drawn.
@@ -463,7 +508,7 @@ impl App {
             }
             self.frames_ok = false;
             // (a talk shows the sheets without their threads)
-            if self.talk.is_none() {
+            if self.talk.is_none() && !self.store.unthreaded {
                 self.draw_threads();
             }
         }
@@ -2218,6 +2263,43 @@ impl App {
         }
     }
 
+    /// The threads out of sight, or back: a small square with a thread on it - struck out where
+    /// there are none to be seen. (Not where the notebook has no thread at all.)
+    pub(crate) fn threads_button(&mut self, x: f64, y: f64, side: f64) {
+        if !self.store.unthreaded && !self.index.links.iter().any(|l| l.to.is_some()) {
+            return;
+        }
+        let off = self.store.unthreaded;
+        let x = if self.rtl() { self.w - x - side } else { x };
+        host::xf_id();
+        rrect(x, y, side, side, side * 0.28);
+        host::fill(ground(0.95));
+        host::stroke(ink(0.35), 1.0);
+        // (a thread: where it is written a ring, where it leads an arrow)
+        let (a, b) = ((x + side * 0.27, y + side * 0.7), (x + side * 0.73, y + side * 0.3));
+        let strong = if off { 0.4 } else { 0.85 };
+        host::begin();
+        host::move_to(a.0, a.1);
+        host::quad_to(x + side * 0.3, y + side * 0.24, b.0 - side * 0.04, b.1);
+        host::stroke(ink(strong), 1.5);
+        host::begin();
+        host::circle(a.0, a.1, side * 0.075);
+        host::fill(ink(strong));
+        host::begin();
+        host::move_to(b.0 + side * 0.03, b.1);
+        host::line_to(b.0 - side * 0.14, b.1 - side * 0.1);
+        host::line_to(b.0 - side * 0.14, b.1 + side * 0.1);
+        host::fill(ink(strong));
+        if off {
+            host::begin();
+            host::move_to(x + side * 0.22, y + side * 0.22);
+            host::line_to(x + side * 0.78, y + side * 0.78);
+            host::stroke(ink(0.9), 1.8);
+        }
+        let u = self.t();
+        self.ui.push(Btn { x, y, w: side, h: side, id: BtnId::Threads, label: (if off { u.show_threads } else { u.hide_threads }).to_string(), on: off });
+    }
+
     pub(crate) fn chip_w(&mut self, label: &str, bits: u8, px: f64, pad: f64) -> f64 {
         self.meas.width(bits, px, label) + pad * 2.0
     }
@@ -3344,11 +3426,19 @@ impl App {
             let waiting = self.waiting.clone();
             let room = ((more_at.1 - 14.0) / step).floor() as usize;
             let shown = waiting.len().min(room.saturating_sub(1).max(1));
-            let names: Vec<String> = waiting.iter().take(shown).map(|(id, kind)| {
-                let about = self.store.find_block(*id).and_then(|(d, f)| self.store.block(d, f, *id)).map(|b| first_shown(&b.text, 26)).unwrap_or_default();
-                format!("{kind} · {about}")
-            }).collect();
             let run_w = self.chip_w(u.run_one, 0, px, pad);
+            // (each by its name - see `program_label` -, and no wider than leaves **run** beside it in the window)
+            let most = (w - 12.0 - run_w).max(60.0);
+            let mut names: Vec<String> = Vec::with_capacity(shown);
+            for (id, kind) in waiting.iter().take(shown) {
+                let text = self.store.find_block(*id).and_then(|(d, f)| self.store.block(d, f, *id)).map(|b| b.text.clone()).unwrap_or_default();
+                let mut label = program_label(kind, &text);
+                while label.chars().count() > 8 && self.chip_w(&label, 0, px, pad) > most {
+                    let keep = label.chars().count() - 2;
+                    label = format!("{}…", label.chars().take(keep).collect::<String>().trim_end_matches(['…', ' ', ',', ':']));
+                }
+                names.push(label);
+            }
             let all_w = self.chip_w(&format!("{} ({})", u.run_all, waiting.len()), 0, px, pad);
             let wide = names.iter().map(|l| self.chip_w(l, 0, px, pad)).fold(all_w, f64::max);
             let x0 = more_at.0.min(w - 6.0 - wide - 4.0 - run_w).max(4.0);
@@ -3568,6 +3658,11 @@ impl App {
                 self.draw_map();
                 self.space_button(false);
             }
+        } else if self.talk.is_none() {
+            // the threads out of sight, or back: in the corner (the overview has it beside its own - see `space_button`)
+            let margin = (self.w * 0.045).clamp(14.0, 56.0);
+            let side = 14.0 * 2.2;
+            self.threads_button(self.w - margin - side, self.h - self.bar_h - side - 12.0, side);
         }
         let map = self.map;
 
@@ -3897,5 +3992,28 @@ impl App {
             host::font(ITAL | self.dir(&s), px);
             host::text(&s, x + 12.0, y + 19.5, cream(a));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::program_label;
+
+    #[test]
+    fn a_block_of_program_is_listed_by_its_note_and_by_what_it_makes() {
+        let f = "```";
+        // a note that begins with words: its name, and what the block makes
+        assert_eq!(program_label("module", &format!("# Hello\n{{{{hello: you}}}}\n\n{f}module\nkubushka.macro('hello', (w) => 'hello ' + w);\n{f}")), "module · Hello: hello");
+        // a note that is the block and nothing else: what it makes, each name once
+        assert_eq!(
+            program_label("module", &format!("{f}module\nkubushka.widget(\"span\", f);\nkubushka.filter ( 'lived', g);\nkubushka.macro(`n`, h); kubushka.macro('n', h);\nkubushka.notes('is:note');\n{f}")),
+            "module · span, lived, n"
+        );
+        // many of them: a few, and a sign that there are more; a long one is cut short
+        let many = program_label("plugin", &format!("{f}plugin\nkubushka.command('Reading note for this thinker', a);\nkubushka.command('Cards from the bold lines', b);\nkubushka.exporter('Thinkers as CSV', c);\n{f}"));
+        assert_eq!(many, "plugin · Reading note for this…, …");
+        // nothing to call it by: how it begins
+        assert_eq!(program_label("module", &format!("{f}module\nconst x = 1;\n{f}")), "module · const x = 1;");
+        assert_eq!(program_label("module", &format!("{f}module\n{f}")), "module");
     }
 }

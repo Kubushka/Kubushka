@@ -954,6 +954,114 @@
     watch();
     return any;
   }
+  // What the style sheet names. A notebook may hold thousands of notes, and a style sheet is asked
+  // about each of them - what it makes of the note, and of every piece of it. Most style sheets
+  // know notes by their tags alone: then notes with the same tags look alike, and one answer
+  // serves them all (`styleFor`); a tag the style sheet never names changes nothing, and is not
+  // asked about by itself (`tagList`); and a note none of whose pieces any rule gives a size or
+  // room to is not measured at all (`untouched`).
+  //   own: it names a note by what only that note has - its title, its die, its sheet's number, its id;
+  //   tags: the tags it names as [data-tag="x"], or null where any tag may matter;
+  //   rooms: undefined until asked (`roomRules`).
+  let names = { own: true, tags: null, rooms: undefined };
+  function namesOf(text, fetched) {
+    const out = { own: true, tags: null, rooms: undefined };
+    // (what is fetched from elsewhere is not known here)
+    if (fetched) { out.rooms = null; return out; }
+    const t = text.replace(/\/\*[\s\S]*?\*\//g, ' ');
+    out.own = /data-title|data-die|data-face|#n\d|\[\s*id\b|\\/.test(t);
+    const tags = new Set();
+    let any = /\\/.test(t);
+    for (const m of t.matchAll(/data-tag(?![\w-])\s*([~|^$*]?=)?\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]*))\s*([a-zA-Z])?/g)) {
+      // (only `=` and `~=` mean a tag, word for word)
+      if ((m[1] === '=' || m[1] === '~=') && !m[5]) tags.add(m[2] ?? m[3] ?? m[4]); else any = true;
+    }
+    out.tags = any ? null : tags;
+    return out;
+  }
+  const tagList = (tags) => (tags ? tags.split(' ').filter((t) => !names.tags || names.tags.has(t)) : []);
+  // The rules that give a piece of a note a size of its own or room around it, as two lists of
+  // selectors: `room` - whatever says something of a margin, padding, a border or what kind of
+  // box it is; `size` - whatever says how large the writing is, which a piece has from what it
+  // lies in. Null where that cannot be told: rules within rules, rules fetched from elsewhere,
+  // keyframes that move such a thing, a selector this browser does not read.
+  function roomRules() {
+    if (names.rooms !== undefined) return names.rooms;
+    names.rooms = null;
+    try {
+      const room = [], size = [], probe = document.createElement('div');
+      const gives = (style) => {
+        let g = 0;
+        for (let i = 0; i < style.length; i++) {
+          const k = style[i];
+          if (/^(font-size|zoom|all)$/.test(k)) g |= 3;
+          else if (/^(margin|padding)|^border-.*(width|style)$|^display$/.test(k)) g |= 1;
+        }
+        return g;
+      };
+      const walk = (list) => {
+        for (const r of list) {
+          if (r instanceof CSSStyleRule) {
+            if (r.cssRules && r.cssRules.length) return false;
+            const g = gives(r.style);
+            if (!g) continue;
+            probe.matches(r.selectorText);
+            room.push(r.selectorText);
+            if (g & 2) size.push(r.selectorText);
+          } else if (r instanceof CSSImportRule || /Scope|StartingStyle/.test(r.constructor.name)) {
+            return false;
+          } else if (r instanceof CSSKeyframesRule) {
+            for (const k of r.cssRules) if (gives(k.style)) return false;
+          } else if (r.cssRules) {
+            if (!walk(r.cssRules)) return false;
+          }
+        }
+        return true;
+      };
+      if (userStyle.sheet && walk(userStyle.sheet.cssRules)) names.rooms = { room: room.join(','), size: size.join(',') };
+    } catch (e) { names.rooms = null; }
+    return names.rooms;
+  }
+  // Does no such rule mean this note, written out on its sheet - whichever of their tags is asked about?
+  function untouched(sheet, note, sheetTagList, noteTagList) {
+    const rr = roomRules();
+    if (!rr) return false;
+    if (!rr.room) return true;
+    let hit = false;
+    for (const st of [''].concat(sheetTagList)) for (const nt of [''].concat(noteTagList)) {
+      if (hit) break;
+      if (st) sheet.setAttribute('data-tag', st); else sheet.removeAttribute('data-tag');
+      if (nt) note.setAttribute('data-tag', nt); else note.removeAttribute('data-tag');
+      hit = (!!rr.size && (sheet.matches(rr.size) || note.matches(rr.size))) || !!note.querySelector(rr.room);
+    }
+    sheet.removeAttribute('data-tag');
+    note.removeAttribute('data-tag');
+    return !hit;
+  }
+  // Which of the pieces of a note such a rule means, whichever tag is asked about: those alone
+  // have to be measured - a piece no rule means is as the notebook makes it by itself. (How
+  // large the writing is, a piece has from what it lies in: whatever lies in a piece that is
+  // given a size is measured with it. And a cell of a table is asked what kind of box it is.)
+  // Null: all of them.
+  function meant(sheet, note, els, sheetTagList, noteTagList) {
+    const rr = roomRules();
+    if (!rr) return null;
+    const need = new Array(els.length).fill(false), at = new Map();
+    els.forEach((el, i) => { at.set(el, i); if (el.tagName === 'TD' || el.tagName === 'TH') need[i] = true; });
+    need[0] = true;
+    let all = false;
+    for (const st of [''].concat(sheetTagList)) for (const nt of [''].concat(noteTagList)) {
+      if (all) break;
+      if (st) sheet.setAttribute('data-tag', st); else sheet.removeAttribute('data-tag');
+      if (nt) note.setAttribute('data-tag', nt); else note.removeAttribute('data-tag');
+      if (rr.size && (sheet.matches(rr.size) || note.matches(rr.size))) { all = true; break; }
+      if (rr.room) for (const el of note.querySelectorAll(rr.room)) need[at.get(el)] = true;
+      if (rr.size) for (const el of note.querySelectorAll(rr.size)) { need[at.get(el)] = true; for (const d of el.querySelectorAll('*')) need[at.get(d)] = true; }
+    }
+    sheet.removeAttribute('data-tag');
+    note.removeAttribute('data-tag');
+    return all ? null : need;
+  }
   function setCss(text) {
     if (!styleRoot) {
       styleRoot = shadow();
@@ -969,6 +1077,7 @@
     userStyle.textContent = imports.join('\n') + (imports.length ? '\n' : '') + text;
     // (what is fetched arrives later: then everything is asked anew)
     userStyle.onload = imports.length ? () => { still(); styleIds.clear(); styleList.length = 1; pictureCss = null; adoptFonts(); if (ex) ex.styles_changed(1, now()); } : null;
+    names = namesOf(text, imports.length > 0);
     pictureCss = null;
     adoptFonts();
     still();
@@ -1347,11 +1456,12 @@
     walk(userStyle.sheet);
   }
   // Does the style say something the painters do not know?
+  const CORNERS = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'];
   function beyond(cs) {
     const sides = ['Top', 'Right', 'Bottom', 'Left'], none = (v) => !v || v === 'none';
     if (sides.some((s) => !/^(none|hidden|solid|dashed|dotted)$/.test(cs['border' + s + 'Style']) && parseFloat(cs['border' + s + 'Width']) > 0)) return true;
-    const r = cs.borderTopLeftRadius || '0px';
-    if (/[\s%(]/.test(r) || ['borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].some((k) => cs[k] !== undefined && cs[k] !== r)) return true;
+    // (corners of different roundness a canvas draws by itself; not those that are no part of a circle, or a share of the box)
+    if (CORNERS.some((k) => /[\s%(]/.test(cs[k] || '0px'))) return true;
     if (/\binset\b/.test(cs.boxShadow || '')) return true;
     if (!none(cs.outlineStyle) && parseFloat(cs.outlineWidth) > 0) return true;
     if (!none(cs.clipPath) || !none(cs.maskImage) || !none(cs.webkitMaskImage)) return true;
@@ -1502,8 +1612,9 @@
     const noteAttrs = isSheet ? null : { 'data-tags': tags, 'data-title': title, 'data-die': die, 'data-face': face, id: 'n' + id };
     // without a tag of its own first; then what each tag (of the sheet, of the note) adds to that
     const cs = ask(n++, sheetAttrs, noteAttrs), bare = { ...cs };
-    const sheetTagList = [''].concat(sheetTags ? sheetTags.split(' ') : []);
-    const noteTagList = [''].concat(!isSheet && tags ? tags.split(' ') : []);
+    // (a tag the style sheet never names adds nothing)
+    const sheetTagList = [''].concat(tagList(sheetTags));
+    const noteTagList = [''].concat(isSheet ? [] : tagList(tags));
     for (const st of sheetTagList) for (const nt of noteTagList) {
       if (!st && !nt) continue;
       const tagged = ask(n++, st ? { ...sheetAttrs, 'data-tag': st } : sheetAttrs, noteAttrs && (nt ? { ...noteAttrs, 'data-tag': nt } : noteAttrs));
@@ -1541,6 +1652,7 @@
         blend: cs.mixBlendMode && cs.mixBlendMode !== 'normal' ? cs.mixBlendMode : null,
         backdrop: [cs.backdropFilter, cs.webkitBackdropFilter].find((v) => v && v !== 'none') || null,
         radius: px('borderTopLeftRadius'),
+        radii: CORNERS.map(px),
         pad: [px('paddingTop'), px('paddingRight'), px('paddingBottom'), px('paddingLeft')],
         border: ['Top', 'Right', 'Bottom', 'Left'].map(side),
         shadows: shadows(cs.boxShadow),
@@ -1672,7 +1784,7 @@
     const snap = (list) => list.map((el) => { const c = getComputedStyle(el), o = {}; for (const k of WATCH) o[k] = c[k]; o.display = c.display; o.visibility = c.visibility; return o; });
     const plain = snap(twins), cs = snap(els), bare = cs.map((o) => ({ ...o }));
     // (and what each tag of the sheet and of the note adds: see `styleMade`)
-    const sheetTagList = sheetTags ? sheetTags.split(' ') : [], noteTagList = tags ? tags.split(' ') : [];
+    const sheetTagList = tagList(sheetTags), noteTagList = tagList(tags);
     for (const st of [''].concat(sheetTagList)) for (const nt of [''].concat(noteTagList)) {
       if (!st && !nt) continue;
       if (st) sheet.setAttribute('data-tag', st); else sheet.removeAttribute('data-tag');
@@ -1754,6 +1866,21 @@
   // (Words in a line have room beside them only, as on a page. A picture's padding and its border
   // are painted into the room the picture has - see `paint_pieces` in view.rs -: of it, only the
   // margin is said. A note is laid out with what is said here: see `rooms_of` in mark.rs.)
+  // (Asked about where nothing is laid out: what a style sheet says of a size and of room is known
+  // without it, and a note of many words is not set in lines for nothing - twice, and once more for
+  // every tag. So a length that is a share of something, or left to the browser, stays what it is
+  // called, and counts as none.)
+  const asides = new Map();
+  function aside(root) {
+    let el = asides.get(root);
+    if (!el) {
+      el = document.createElement('div');
+      el.style.cssText = 'display:none!important';
+      root.appendChild(el);
+      asides.set(root, el);
+    }
+    return el;
+  }
   function noteRooms(key, html) {
     const [tags, title, die, face, id, sheetTags = ''] = key.split('\u0001');
     const set = (el, attrs) => { for (const k in attrs) if (attrs[k] !== '') el.setAttribute(k, attrs[k]); };
@@ -1765,27 +1892,33 @@
       set(note, { 'data-tags': tags, 'data-title': title, 'data-die': die, 'data-face': face, id: 'n' + id });
       note.innerHTML = html;
       sheet.appendChild(note);
-      root.appendChild(sheet);
+      aside(root).appendChild(sheet);
       return [sheet, note];
     };
-    const [sheet, note] = build(styleRoot), [psheet, pnote] = build(plainRoot);
+    const [sheet, note] = build(styleRoot);
+    // (no rule gives a piece of it a size or room: there is nothing to measure)
+    if (untouched(sheet, note, tagList(sheetTags), tagList(tags))) { sheet.remove(); return []; }
+    const [psheet, pnote] = build(plainRoot);
     const els = [note, ...note.querySelectorAll('*')], twins = [pnote, ...pnote.querySelectorAll('*')];
     const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
     // (a share of what it lies in is no length to go by here)
     const px = (v) => (/%\s*$/.test(v) ? 0 : parseFloat(v) || 0);
     const read = (el) => {
       const c = getComputedStyle(el), o = { size: px(c.fontSize) || 16, cell: c.display === 'table-cell' ? 1 : 0 };
-      SIDES.forEach((s, n) => {
-        const line = c['border' + s + 'Style'];
+      for (let n = 0; n < 4; n++) {
+        const s = SIDES[n], line = c['border' + s + 'Style'];
         o['m' + n] = px(c['margin' + s]);
         o['p' + n] = px(c['padding' + s]) + (line === 'none' || line === 'hidden' ? 0 : px(c['border' + s + 'Width']));
-      });
+      }
       return o;
     };
-    const snap = (list) => list.map(read);
+    const sheetTagList = tagList(sheetTags), noteTagList = tagList(tags);
+    // (only the pieces a rule means are measured: the others are as their twins are - see `meant`)
+    const need = meant(sheet, note, els, sheetTagList, noteTagList);
+    const SAME = { size: 16, cell: 0, m0: 0, m1: 0, m2: 0, m3: 0, p0: 0, p1: 0, p2: 0, p3: 0 };
+    const snap = (list) => list.map((el, i) => (!need || need[i] ? read(el) : SAME));
     const plain = snap(twins), cs = snap(els), bare = cs.map((o) => ({ ...o }));
     // (and what each tag of the sheet and of the note adds: see `styleMade`)
-    const sheetTagList = sheetTags ? sheetTags.split(' ') : [], noteTagList = tags ? tags.split(' ') : [];
     for (const st of [''].concat(sheetTagList)) for (const nt of [''].concat(noteTagList)) {
       if (!st && !nt) continue;
       if (st) sheet.setAttribute('data-tag', st); else sheet.removeAttribute('data-tag');
@@ -1854,9 +1987,28 @@
       styleIds.set(key, h);
       return h;
     }
+    // (a style sheet that names no note by what only that note has makes notes with the same tags,
+    // on sheets with the same tags, alike: it is asked once for all of them. Not where the look
+    // moves, or is a picture the browser paints: those are kept for each note by itself.)
+    let alike = null;
+    if (!names.own) {
+      const k = key.split('\u0001');
+      k[1] = k[2] = k[3] = k[4] = '';
+      alike = 'alike\u0001' + k.join('\u0001');
+      h = styleIds.get(alike);
+      if (h !== undefined) { styleIds.set(key, h); return h; }
+      // (a look the browser paints a picture of: the look is the same, the pictures are each note's own)
+      const twin = styleIds.get('twin' + alike);
+      if (twin !== undefined) {
+        h = styleList.push({ ...styleList[twin], hold: { shown: null, pics: new Map() } }) - 1;
+        styleIds.set(key, h);
+        return h;
+      }
+    }
     const kept = [];
     const made = styleMade(key, (i, sheetAttrs, noteAttrs) => read(styleRoot, sheetAttrs, noteAttrs, kept));
     h = made.st ? styleList.push(made.st) - 1 : 0;
+    if (alike && !made.moves) styleIds.set((made.st && made.st.pic ? 'twin' : '') + alike, h);
     if (made.moves && h) {
       const L = { kept, h, sig: signature(made.st), used: true };
       hold(L);
@@ -1873,10 +2025,14 @@
   function styleBox(st, x, y, w, h) {
     const [bt, br, bb, bl] = st.border;
     const l = x - st.pad[3] - bl.w, t = y - st.pad[0] - bt.w, r = x + w + st.pad[1] + br.w, b = y + h + st.pad[2] + bb.w;
-    const radius = Math.min(st.radius, (r - l) / 2, (b - t) / 2);
+    // (each corner as round as it is said to be, and no rounder than the box allows)
+    const most = Math.min((r - l) / 2, (b - t) / 2);
+    const radii = (st.radii || [st.radius, st.radius, st.radius, st.radius]).map((v) => Math.min(v, most));
+    const radius = Math.max(...radii);
+    const round = (grow) => radii.map((v) => (v > 0 ? Math.max(0, v + grow) : 0));
     const box = (grow) => {
       ctx.beginPath();
-      if (ctx.roundRect && radius > 0) ctx.roundRect(l - grow, t - grow, r - l + 2 * grow, b - t + 2 * grow, Math.max(0, radius + grow));
+      if (ctx.roundRect && radius > 0) ctx.roundRect(l - grow, t - grow, r - l + 2 * grow, b - t + 2 * grow, round(grow));
       else ctx.rect(l - grow, t - grow, r - l + 2 * grow, b - t + 2 * grow);
     };
     if (st.backdrop) {
@@ -1915,7 +2071,7 @@
       ctx.save();
       ctx.beginPath();
       ctx.rect(l - 1e5, t - 1e5, 2e5, 2e5);
-      if (ctx.roundRect && radius > 0) ctx.roundRect(l, t, r - l, b - t, radius); else ctx.rect(l, t, r - l, b - t);
+      if (ctx.roundRect && radius > 0) ctx.roundRect(l, t, r - l, b - t, round(0)); else ctx.rect(l, t, r - l, b - t);
       ctx.clip('evenodd');
       ctx.shadowColor = sh.color;
       ctx.shadowBlur = sh.blur * scale;
@@ -1936,7 +2092,7 @@
       // the same all round: one line, round corners and all
       const k = bt.w / 2;
       ctx.beginPath();
-      if (ctx.roundRect && radius > 0) ctx.roundRect(l + k, t + k, r - l - bt.w, b - t - bt.w, Math.max(0, radius - k));
+      if (ctx.roundRect && radius > 0) ctx.roundRect(l + k, t + k, r - l - bt.w, b - t - bt.w, round(-k));
       else ctx.rect(l + k, t + k, r - l - bt.w, b - t - bt.w);
       ctx.lineWidth = bt.w;
       ctx.strokeStyle = bt.color;

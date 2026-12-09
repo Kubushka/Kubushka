@@ -122,6 +122,8 @@ pub static LANG: Lang = Lang {
         play: "abspielen",
         pause: "anhalten",
         hide_workings: "Erklärungen ausblenden",
+        hide_threads: "Fäden ausblenden",
+        show_threads: "Fäden zeigen",
         show_workings: "Erklärungen einblenden",
         created: "angelegt",
         modified: "geändert",
@@ -358,13 +360,13 @@ Während eine frühere Fassung betrachtet wird (**⋯ → Verlauf**), gehen ‹ 
         mod_block: "## Gezeichnete Blöcke
 `kubushka.block(name, draw, click)` gibt einem eingezäunten Block ein Gesicht: Was zwischen den Zäunen steht, bekommt `draw`, und was `click` zurückgibt, wird stattdessen dorthin geschrieben. Dieser zeichnet Zeilen aus `#` und `.` als Quadrate; ein Klick dreht eines um.",
         mod_leave: "## Erlaubnis, Block für Block
-Programm, das von anderswo kam, wartet. **⋯ → Module laufen lassen** listet auf, was wartet: Ein Tipp auf einen Block zeigt ihn, **ausführen** lässt diesen einen laufen, **alle** alle. Um ein Modul in ein anderes Notizbuch zu tragen, seine Notiz auswählen und **⋯ → als Markdown ausgeben**; dort legt **⋯ → Markdown aufnehmen** es auf das Blatt im Blick, wo es auf Erlaubnis wartet.",
+Programm, das von anderswo kam, wartet. Bis dahin zeigt eine Notiz *⋯ → Module laufen lassen* überall dort, wo sie einen solchen Block aufruft. **⋯ → Module laufen lassen** listet auf, was wartet: Ein Tipp auf einen Block zeigt ihn, **ausführen** lässt diesen einen laufen, **alle** alle. Um ein Modul in ein anderes Notizbuch zu tragen, seine Notiz auswählen und **⋯ → als Markdown ausgeben**; dort legt **⋯ → Markdown aufnehmen** es auf das Blatt im Blick, wo es auf Erlaubnis wartet.",
         meta_note: "## Was ein Blatt von sich weiß\nJedes Blatt hält fest, wann es **angelegt** und wann es zuletzt **geändert** wurde — und von wem, sobald du gesagt hast, wer du bist. Klick auf die Augen in der Ecke eines Blattes oder drück **#**: unter seinen Schlagwörtern steht, was von ihm bekannt ist, und dort wird nach **dein Name** gefragt. Der Name bleibt in diesem Browser; er kommt auf die Blätter, die du änderst, und sonst nirgendwohin.\n\nEine Liste kann nach all dem fragen: `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — und `sort:modified` stellt das zuletzt Geänderte nach vorn. `{{sheet}}` in einer Notiz sagt es von dem Blatt, auf dem sie liegt (ein Strich, solange nichts bekannt ist):\n\n{{sheet}}\n\nDiese Woche geändert:\n{{list: is:sheet modified:week sort:modified limit:5}}",
         sheet_tag: "nacht",
         links: "# Verweise
 `[[Name]]` führt zu der Notiz mit der Überschrift *Name*. Gibt es sie noch nicht, beginnt man sie, indem man dem Verweis folgt. `[[Name|andere Worte]]` zeigt andere Worte, `#Schlagwort` ist kurz für `[[Schlagwort]]`, und `((b7))` zeigt auf einen einzelnen Block — **Ref** kopiert einen solchen Zeiger. Während du einen Verweis schreibst, werden unter der Schreibmarke die Namen angeboten, zu denen er führen könnte: **↑ ↓** wählen, **Enter** oder **Tab** schreibt einen aus, ein Klick oder Tipp ebenso; **Esc** schickt sie fort.
 
-Jeder Verweis ist auch ein **Faden**, gespannt vom Wort zu seiner Notiz — oder er bricht zu ihr auf, wenn sie außer Sicht ist. Klick auf einen Faden, um ihm zu folgen; **zurück** bringt dich wieder her.",
+Jeder Verweis ist auch ein **Faden**, gespannt vom Wort zu seiner Notiz — oder er bricht zu ihr auf, wenn sie außer Sicht ist. Klick auf einen Faden, um ihm zu folgen; **zurück** bringt dich wieder her. Das Quadrat mit dem Faden, in der Ecke, blendet alle Fäden aus und wieder ein.",
         backlinks: "## Rückverweise
 Setz die Schreibmarke in eine Notiz: Die Notizen, die *auf sie* verweisen, erscheinen an ihrer rechten oberen Ecke, jede mit der Zeile, in der ihr Verweis steht. Auf [[Kubushka]] verweist fast alles.",
         transclusion: "## Transklusion

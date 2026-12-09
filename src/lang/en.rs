@@ -122,6 +122,8 @@ pub static LANG: Lang = Lang {
         play: "play",
         pause: "pause",
         hide_workings: "hide how it works",
+        hide_threads: "hide the threads",
+        show_threads: "show the threads",
         show_workings: "show how it works",
         created: "created",
         modified: "modified",
@@ -358,13 +360,13 @@ While an earlier version is looked at (**⋯ → history**), ‹ and › go one 
         mod_block: "## Blocks that are drawn
 `kubushka.block(name, draw, click)` gives a fenced block a face: what stands between the fences is handed to `draw`, and what `click` returns is written there instead. This one draws rows of `#` and `.` as squares; a click turns one over.",
         mod_leave: "## Leave, block by block
-Program that came from elsewhere waits. **⋯ → run the modules** lists what waits: a tap on a block shows it, **run** lets that one run, **all of them** lets all. To carry a module to another notebook, choose its note and **⋯ → export as Markdown**; there, **⋯ → take in Markdown** lays it on the sheet in view, where it waits for leave.",
+Program that came from elsewhere waits. As long as it waits, a note shows *⋯ → run the modules* wherever it calls on such a block. **⋯ → run the modules** lists what waits: a tap on a block shows it, **run** lets that one run, **all of them** lets all. To carry a module to another notebook, choose its note and **⋯ → export as Markdown**; there, **⋯ → take in Markdown** lays it on the sheet in view, where it waits for leave.",
         meta_note: "## What a sheet knows of itself\nEvery sheet keeps when it was **created** and when it was last **modified** — and by whom, once you have said who you are. Click the pips in the corner of a sheet, or press **#**: under its tags stands what is known of it, and there **your name** is asked for. The name stays in this browser; it goes onto the sheets you change and nowhere else.\n\nA list can ask for all of it: `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — and `sort:modified` puts what was changed last first. `{{sheet}}` in a note says it of the sheet the note lies on (a dash for as long as nothing is known):\n\n{{sheet}}\n\nChanged this week:\n{{list: is:sheet modified:week sort:modified limit:5}}",
         sheet_tag: "night",
         links: "# Links
 `[[Name]]` leads to the note whose heading is *Name*. If there is none yet, following the link begins it. `[[Name|other words]]` shows other words, `#tag` is short for `[[tag]]`, and `((b7))` points at one single block — **ref** copies such a pointer. While you write a link the names it could lead to are offered under the caret: **↑ ↓** choose, **Enter** or **Tab** writes one out, and so does a click or a tap; **Esc** sends them away.
 
-Every link is also a **thread**, drawn from the word to its note — or setting off towards it, when the note is out of sight. Click a thread to travel along it; **back** returns.",
+Every link is also a **thread**, drawn from the word to its note — or setting off towards it, when the note is out of sight. Click a thread to travel along it; **back** returns. The square with a thread, in the corner, hides all threads, and shows them again.",
         backlinks: "## Backlinks
 Put the caret into a note: the notes that link *to* it are listed at its top right corner, each with the line its link stands on. [[Kubushka]] is linked from nearly everywhere.",
         transclusion: "## Transclusion

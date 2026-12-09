@@ -328,6 +328,8 @@ pub struct Store {
     pub ro: bool,
     /// How the notebook works - its first notes, its source, what is tagged so - is out of sight.
     pub plain: bool,
+    /// The threads between the notes are not drawn: a way of looking at the notebook, kept with it.
+    pub unthreaded: bool,
     /// Told apart from every other notebook that was ever held here.
     pub born: u32,
     /// The die the levels are counted from, and its level: the die a notebook began with
@@ -360,6 +362,7 @@ impl Store {
             recent: Vec::new(),
             ro: false,
             plain: false,
+            unthreaded: false,
             born: fresh(),
             origin: 0,
             origin_level: 0,
@@ -1354,6 +1357,9 @@ impl Store {
         if self.plain {
             o.push_str(",\"plain\":1");
         }
+        if self.unthreaded {
+            o.push_str(",\"unthreaded\":1");
+        }
         if !self.cards.is_empty() {
             o.push_str(",\"cards\":[");
             for (i, (k, v)) in self.cards.iter().enumerate() {
@@ -1472,6 +1478,7 @@ impl Store {
         s.dice.clear();
         s.ro = j.get("ro").num() != 0.0;
         s.plain = j.get("plain").num() != 0.0;
+        s.unthreaded = j.get("unthreaded").num() != 0.0;
         for d in dice {
             let p = d.get("p");
             let parent = if p.is_null() { None } else { Some((p.at(0).int() as usize, (p.at(1).int() as usize).min(SLOTS - 1))) };
@@ -2481,6 +2488,16 @@ mod tests {
         let embeds: Vec<_> = ix.links.iter().filter(|l| l.embed).collect();
         assert_eq!(embeds.len(), 1);
         assert!(embeds[0].to.is_some());
+    }
+
+    #[test]
+    fn threads_out_of_sight_are_kept_with_the_notebook() {
+        let mut s = sample();
+        let cam = CamState { base: 0, q: Quat::axis(v3(0.0, 1.0, 0.0), 0.0), k: 1.0, tx: 0.0, ty: 0.0 };
+        assert!(!s.to_json(&cam, "x").contains("unthreaded"));
+        s.unthreaded = true;
+        let (t, _) = Store::from_json(&json::parse(&s.to_json(&cam, "x")).unwrap()).unwrap();
+        assert!(t.unthreaded);
     }
 
     #[test]

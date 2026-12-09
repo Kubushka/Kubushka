@@ -92,6 +92,9 @@ struct Cx<'a> {
     facts: &'a RefCell<crate::query::Facts>,
     /// Where the note being laid out stands: die, sheet, and which note it is.
     here: (usize, usize, u32),
+    /// Program of the notebook waits for leave: what a note shows in the place of a call
+    /// that nothing answers yet - the way to let it run.
+    waits: Option<String>,
 }
 
 impl<'a> Ctx for Cx<'a> {
@@ -104,7 +107,12 @@ impl<'a> Ctx for Cx<'a> {
             1 => mark::Called::Wait,
             2 => mark::Called::Text(said),
             3 => mark::Called::Widget(said),
-            _ => mark::Called::None,
+            // (nothing by that name - but a block that waits may be what answers it: the note
+            // says how it is let run, where it would otherwise show the call as it is written)
+            _ => match &self.waits {
+                Some(way) => mark::Called::Text(way.clone()),
+                None => mark::Called::None,
+            },
         }
     }
     fn width(&mut self, bits: u8, px: f64, s: &str) -> f64 {
@@ -366,6 +374,8 @@ pub struct Talk {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum BtnId {
+    /// The threads between the notes: out of sight, or back.
+    Threads,
     /// Begin a talk, or end it.
     Talk,
     /// A slide on, or back.
@@ -2282,6 +2292,12 @@ impl App {
         }
     }
 
+    /// Program of the notebook waits for leave: the way to let it run, as a note shows it
+    /// in the place of a call that nothing answers yet.
+    fn waits(&self) -> Option<String> {
+        (self.modules_waiting > 0).then(|| format!("*⋯ {} {}*", if self.language().rtl { '←' } else { '→' }, self.t().run_modules))
+    }
+
     /// The page says what the modules of the notebook have made: how many blocks wait for
     /// leave (first line), the names of the filters and of the sorters (a line each,
     /// blanks between), and what the plugins put among the buttons (a line each).
@@ -2561,7 +2577,8 @@ impl App {
             text = text.lines().map(|l| if plain(l) { format!("**{}**", l.trim()) } else { l.to_string() }).collect::<Vec<_>>().join("\n");
         }
         let rtl = self.rtl();
-        let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: at };
+        let waits = self.waits();
+        let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: at, waits };
         mark::set_bare(true);
         let lay = mark::layout(&text, &Opts { width, edit: false, unit: 0.62 / width.max(1.0), rtl }, &mut cx);
         mark::set_bare(false);
@@ -3085,7 +3102,8 @@ impl App {
         }
         mark::set_leading(fc.leading, fc.align);
         let b = &self.store.dice[d].faces[f].blocks[bi];
-        let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: (d, f, b.id) };
+        let waits = self.waits();
+        let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: (d, f, b.id), waits };
         let opts = Opts { width: wlp / k, edit, unit: b.size / EM * k, rtl };
         // A style sheet that gives pieces of notes a size of their own, or room around them, is
         // asked what it makes of this note - laid out as ever, and written out for it - and the
@@ -3106,7 +3124,8 @@ impl App {
             let rooms = Rc::new(if recs.is_empty() { Vec::new() } else { mark::rooms_of(&b.text, &lay, &recs, k) });
             if !rooms.is_empty() {
                 mark::set_rooms(rooms.to_vec());
-                let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: (d, f, b.id) };
+                let waits = self.waits();
+                let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: (d, f, b.id), waits };
                 lay = mark::layout(&b.text, &opts, &mut cx);
             }
             if self.rooms_cache.len() > 4000 {
@@ -3517,7 +3536,7 @@ impl App {
         if let Some(f) = &self.film {
             o.push_str(&format!(",\"film\":{{\"at\":{},\"n\":{},\"playing\":{},\"here\":{}}}", f.at, f.list.len(), f.playing, !f.asked));
         }
-        o.push_str(&format!(",\"plain\":{},\"aside\":{}", self.store.plain, self.store.aside_count()));
+        o.push_str(&format!(",\"plain\":{},\"aside\":{},\"unthreaded\":{}", self.store.plain, self.store.aside_count(), self.store.unthreaded));
         // what is offered for the link that is being written: the names, the one picked, and where they stand
         if let Some(sg) = &self.suggest {
             o.push_str(&format!(",\"suggest\":{{\"pick\":{},\"items\":[", sg.pick));
@@ -3574,6 +3593,7 @@ impl App {
         at("module_btn", BtnId::Module(0));
         at("roll_btn", BtnId::Roll);
         at("workings_btn", BtnId::Workings);
+        at("threads_btn", BtnId::Threads);
         at("me_btn", BtnId::Me);
         at("run_all_btn", BtnId::RunAll);
         at("run_one_btn", BtnId::RunModule(0));

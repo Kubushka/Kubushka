@@ -122,6 +122,8 @@ pub static LANG: Lang = Lang {
         play: "lire",
         pause: "pause",
         hide_workings: "masquer les explications",
+        hide_threads: "masquer les fils",
+        show_threads: "montrer les fils",
         show_workings: "afficher les explications",
         created: "créée",
         modified: "modifiée",
@@ -358,13 +360,13 @@ Pendant qu'on regarde une version antérieure (**⋯ → historique**), ‹ et �
         mod_block: "## Des blocs dessinés
 `kubushka.block(name, draw, click)` donne un visage à un bloc clôturé : ce qui se trouve entre les clôtures est remis à `draw`, et ce que `click` renvoie y est écrit à la place. Celui-ci dessine des rangées de `#` et de `.` en carrés ; un clic en retourne un.",
         mod_leave: "## La permission, bloc par bloc
-Un programme venu d'ailleurs attend. **⋯ → lancer les modules** liste ce qui attend : toucher un bloc le montre, **lancer** laisse tourner celui-là, **tous** tous. Pour porter un module dans un autre carnet, choisissez sa note puis **⋯ → exporter en Markdown** ; là-bas, **⋯ → importer du Markdown** le pose sur la feuille en vue, où il attend la permission.",
+Un programme venu d'ailleurs attend. D'ici là, une note affiche *⋯ → lancer les modules* partout où elle fait appel à un tel bloc. **⋯ → lancer les modules** liste ce qui attend : toucher un bloc le montre, **lancer** laisse tourner celui-là, **tous** tous. Pour porter un module dans un autre carnet, choisissez sa note puis **⋯ → exporter en Markdown** ; là-bas, **⋯ → importer du Markdown** le pose sur la feuille en vue, où il attend la permission.",
         meta_note: "## Ce qu’une feuille sait d’elle-même\nChaque feuille retient quand elle a été **créée** et quand elle a été **modifiée** pour la dernière fois — et par qui, dès que vous avez dit qui vous êtes. Cliquez sur les points dans le coin d’une feuille, ou appuyez sur **#** : sous ses étiquettes se trouve ce que l’on sait d’elle, et c’est là qu’est demandé **votre nom**. Le nom reste dans ce navigateur ; il va sur les feuilles que vous modifiez, et nulle part ailleurs.\n\nUne liste peut demander tout cela : `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — et `sort:modified` met en tête ce qui a été modifié en dernier. `{{sheet}}` dans une note le dit de la feuille où elle se trouve (un tiret tant que rien n’est connu) :\n\n{{sheet}}\n\nModifiées cette semaine :\n{{list: is:sheet modified:week sort:modified limit:5}}",
         sheet_tag: "nuit",
         links: "# Liens
 `[[Nom]]` mène à la note dont le titre est *Nom*. S’il n’y en a pas encore, suivre le lien la commence. `[[Nom|d’autres mots]]` affiche d’autres mots, `#étiquette` abrège `[[étiquette]]`, et `((b7))` désigne un seul bloc — **réf** copie un tel pointeur. Pendant que vous écrivez un lien, les noms vers lesquels il pourrait mener sont proposés sous le curseur : **↑ ↓** choisissent, **Entrée** ou **Tab** en écrit un, un clic ou un toucher aussi ; **Échap** les renvoie.
 
-Chaque lien est aussi un **fil**, tendu du mot à sa note — ou qui part vers elle, quand elle est hors de vue. Cliquez sur un fil pour le suivre ; **retour** vous ramène.",
+Chaque lien est aussi un **fil**, tendu du mot à sa note — ou qui part vers elle, quand elle est hors de vue. Cliquez sur un fil pour le suivre ; **retour** vous ramène. Le carré au fil, dans le coin, masque tous les fils, puis les montre de nouveau.",
         backlinks: "## Rétroliens
 Placez le curseur dans une note : les notes qui pointent *vers* elle s’affichent à son coin supérieur droit, chacune avec la ligne où se trouve son lien. Presque tout pointe vers [[Kubushka]].",
         transclusion: "## Transclusion

@@ -217,6 +217,8 @@ leave it, rust-red where they arrive - those are its backlinks -, and the rest
 fade. Beside it stand, by name, the notes it links to (`[[Name]]`), the ones
 it shows (`![[Name]]`), and after *linked from* the notes that link to it;
 each of these flies there. A thread that passes behind a sheet is drawn faint.
+The square with a thread on it, beside **3D**, takes the threads out of sight
+here as on the sheets, and brings them back.
 Nothing is written in the room: it is for seeing where things are, and for
 going there.
 
@@ -544,6 +546,15 @@ along it, to go where the link leads; **back** returns. A note that is linked to
 from another sheet carries a small mark at its far top corner: click it to go to
 the note that links here — if several do, they are laid out to choose from.
 Put the caret into a note to see what links to it.
+
+**The threads out of sight.** The small square with a thread on it, in the
+corner above the tools, takes all threads out of sight — on the sheets, with
+the marks of the notes that are linked to, and in the room of the overview —
+and brings them back; it is struck out while they are gone. The links stay
+what they are: a word that is a link still leads where it leads. The notebook
+keeps it the way it is left: a notebook of thousands of links can be given to
+its readers with its threads out of sight. (A notebook without a link has no
+such square.)
 
 **Names are offered while a link is written.** Type `[[` — or `![[` for a
 transclusion — and under the caret stand the names there are to link to: the
@@ -1314,14 +1325,18 @@ four seconds is stopped, and not called again until its block is changed.
 
 **Who lets it run.** Program that comes with a notebook from elsewhere does
 not run until the reader says so: a notice counts the blocks that wait, and
-**run the modules** under **⋯** lets them. The leave is for that program, word
+**run the modules** under **⋯** lets them. Until then a note shows *⋯ → run the
+modules* wherever it calls on something no block answers yet — `{{name: …}}`
+is not left standing as it is written. The leave is for that program, word
 for word, and is remembered by the browser; a block that is changed elsewhere
 waits again. What is written in this browser — typed or pasted into a note
 that is being written in — runs at once, and so do the examples the notebook
 is planted with; a note that is pasted whole, merged or taken in waits. `{{modules}}` lists every block — what
 it has made, and whether it runs (✓), waits (◌) or has failed (⚠ and why).
-**run the modules** lists the blocks that wait, each by its kind and the first
-words of its note: a click on one goes to it, **run** beside it gives leave to
+**run the modules** lists the blocks that wait, each by name: its kind, what
+its note is called — where the note begins with words and not with the block
+itself — and what the block makes (its macros, widgets, drawn blocks, filters,
+commands). A click on one goes to it, **run** beside it gives leave to
 that block alone, the last row to all of them.
 
 **Carrying a module elsewhere.** A module is a note. Choose it (the lasso, or a

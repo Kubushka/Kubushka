@@ -1248,12 +1248,65 @@ impl App {
             }
         }
         seen.reverse();
+        // -- what can hide a thread: the sheets in sight. A notebook may have hundreds of
+        // them and thousands of threads, and each thread is asked about at every step: so
+        // the window is cut into patches, and each patch knows the sheets that reach into
+        // it - a point is held against those alone.
+        let patch = 32.0;
+        let (nx, ny) = ((w / patch).ceil().max(1.0) as usize, (h / patch).ceil().max(1.0) as usize);
+        let mut reach: Vec<(u32, usize, usize, usize, usize)> = Vec::with_capacity(seen.len());
+        let mut from = vec![0u32; nx * ny + 1];
+        for (i, poly, _) in &seen {
+            if sp.leaves[*i].empty {
+                continue;
+            }
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+            for q in poly {
+                x0 = x0.min(q.0);
+                y0 = y0.min(q.1);
+                x1 = x1.max(q.0);
+                y1 = y1.max(q.1);
+            }
+            if !(x1 >= 0.0 && y1 >= 0.0 && x0 < w && y0 < h) {
+                continue;
+            }
+            let (a0, a1) = (((x0 - 1.0) / patch).floor().max(0.0) as usize, (((x1 + 1.0) / patch).floor().max(0.0) as usize).min(nx - 1));
+            let (b0, b1) = (((y0 - 1.0) / patch).floor().max(0.0) as usize, (((y1 + 1.0) / patch).floor().max(0.0) as usize).min(ny - 1));
+            for b in b0..=b1 {
+                for a in a0..=a1 {
+                    from[b * nx + a + 1] += 1;
+                }
+            }
+            reach.push((*i as u32, a0, a1, b0, b1));
+        }
+        for c in 0..nx * ny {
+            from[c + 1] += from[c];
+        }
+        let mut next = from.clone();
+        let mut shade = vec![0u32; from[nx * ny] as usize];
+        for &(i, a0, a1, b0, b1) in &reach {
+            for b in b0..=b1 {
+                for a in a0..=a1 {
+                    let c = b * nx + a;
+                    shade[next[c] as usize] = i;
+                    next[c] += 1;
+                }
+            }
+        }
         sp.seen_leaves = seen;
         sp.pieces = pieces;
         sp.tagged = tagged;
 
         // -- what holds the dice together: from the middle of a sheet to the die that lies on it
-        let hidden = |p: V3| sp.leaves.iter().any(|l| !l.empty && l.hides(eye.o, p));
+        // (what is not on the window is hidden by nothing that matters)
+        let hidden = |p: V3| -> bool {
+            let Some((x, y, _)) = eye.spot(p) else { return false };
+            if !(x >= 0.0 && y >= 0.0 && x < w && y < h) {
+                return false;
+            }
+            let c = ((y / patch) as usize).min(ny - 1) * nx + ((x / patch) as usize).min(nx - 1);
+            shade[from[c] as usize..from[c + 1] as usize].iter().any(|&i| sp.leaves[i as usize].hides(eye.o, p))
+        };
         host::xf_id();
         for k in &sp.knots {
             let Some(from) = k.stem else { continue };
@@ -1276,9 +1329,36 @@ impl App {
         host::dash(0.0, 0.0);
 
         // -- the threads
+        // (They are many. What is drawn alike is drawn at once: one stroke for all the runs
+        // of one ink and width, one fill for their rings and arrows - and a thread that is
+        // small on the window is drawn in fewer steps than one that crosses it.)
+        struct Lot {
+            rank: u8,
+            ink: u32,
+            width: f64,
+            dash: bool,
+            // (the runs, one after another, and where each of them ends)
+            pts: Vec<(f64, f64)>,
+            ends: Vec<usize>,
+            rings: Vec<(f64, f64, f64)>,
+            heads: Vec<[(f64, f64); 3]>,
+        }
+        let mut lots: Vec<Lot> = Vec::new();
+        let mut lot_of: HashMap<(u8, u32, u32, bool), usize> = HashMap::new();
+        let mut lot = |lots: &mut Vec<Lot>, rank: u8, ink: u32, width: f64, dash: bool| -> usize {
+            *lot_of.entry((rank, ink, (width * 16.0) as u32, dash)).or_insert_with(|| {
+                lots.push(Lot { rank, ink, width, dash, pts: Vec::new(), ends: Vec::new(), rings: Vec::new(), heads: Vec::new() });
+                lots.len() - 1
+            })
+        };
+        let mut flat: Vec<Option<(f64, f64, f64)>> = vec![None; STEPS + 1];
         let over_strand = if let Over::Strand(i) = sp.over { Some(i) } else { None };
         let mut seen_strands: Vec<(usize, Vec<(f64, f64)>)> = Vec::new();
         for (si, s) in sp.strands.iter().enumerate() {
+            // (out of sight: none of them is drawn, and none is there to be taken hold of)
+            if self.store.unthreaded {
+                break;
+            }
             // 1: it leaves the sheet in hand; 2: it arrives there (a backlink); 0: neither
             let kind = match sp.focus {
                 Some(fo) if s.a == fo => 1,
@@ -1286,93 +1366,157 @@ impl App {
                 _ => 0,
             };
             let hot = over_strand == Some(si);
-            // (what is far away is fainter: the room has depth)
+            let n = s.pts.len();
+            // (where it is on the window, by a few of its points - and not on the window at all:
+            // nothing of it is drawn. Only the steps that are drawn are looked for there.)
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+            let mut near = false;
+            for i in (0..n).step_by(STEPS / 6) {
+                match eye.spot(s.pts[i]) {
+                    Some(q) => {
+                        x0 = x0.min(q.0);
+                        y0 = y0.min(q.1);
+                        x1 = x1.max(q.0);
+                        y1 = y1.max(q.1);
+                    }
+                    None => near = true,
+                }
+            }
+            let reach = if near || x0 > x1 { f64::INFINITY } else { (x1 - x0).max(y1 - y0) };
+            let slack = 50.0 + 0.2 * reach;
+            if !near && !(x1 > -slack && x0 < w + slack && y1 > -slack && y0 < h + slack) {
+                continue;
+            }
+            // (what is far away is fainter: the room has depth - in a few steps, so that
+            // threads of one distance are of one ink)
             let depth = eye.see(s.pts[STEPS / 2]).z;
             let haze = (1.2 - 0.55 * (depth - (sp.cam.r - sp.rad)).max(0.0) / (2.0 * sp.rad)).clamp(0.45, 1.0);
+            let haze = (haze * 8.0).round() / 8.0;
             let strong = if hot { 1.0 } else if kind != 0 { 0.92 } else if sp.focus.is_some() { 0.34 * haze } else { 0.66 * haze };
             let width = if hot { 3.0 } else if kind != 0 { 2.1 } else { 1.3 };
-            let flat: Vec<Option<(f64, f64, f64)>> = s.pts.iter().map(|p| eye.spot(*p)).collect();
-            let mut line: Vec<(f64, f64)> = Vec::new();
-            let mut run: Option<bool> = None;
-            let mut any = false;
-            let stroke_run = |line: &mut Vec<(f64, f64)>, under: bool| {
-                if line.len() >= 2 {
-                    // (through the middles of its steps, so that it bends and has no corners)
-                    host::begin();
-                    host::move_to(line[0].0, line[0].1);
-                    for i in 1..line.len() - 1 {
-                        host::quad_to(line[i].0, line[i].1, (line[i].0 + line[i + 1].0) / 2.0, (line[i].1 + line[i + 1].1) / 2.0);
-                    }
-                    host::line_to(line[line.len() - 1].0, line[line.len() - 1].1);
-                    if s.embed {
-                        host::dash(6.0, 4.0);
-                    }
-                    host::stroke(thread_ink(kind, strong * if under { 0.3 } else { 1.0 }), width);
-                    if s.embed {
-                        host::dash(0.0, 0.0);
+            let rank = if hot { 2 } else if kind != 0 { 1 } else { 0 };
+            let over_lot = lot(&mut lots, rank, thread_ink(kind, strong), width, s.embed);
+            let under_lot = lot(&mut lots, rank, thread_ink(kind, strong * 0.3), width, s.embed);
+            // (how many of its steps are drawn: by the room it takes on the window)
+            let mut stride = if hot || kind != 0 || reach > 420.0 { 1 } else if reach > 180.0 { 2 } else if reach > 70.0 { 3 } else if reach > 24.0 { 6 } else { 12 };
+            if moving && stride < 12 && !hot {
+                stride = [2, 3, 6, 6, 12, 12][(stride - 1).min(5)];
+            }
+            let small = stride == 12 && reach <= 24.0;
+            for (i, q) in flat.iter_mut().enumerate() {
+                *q = if i % stride == 0 || i + 2 == n { eye.spot(s.pts[i]) } else { None };
+            }
+            // (a run: a stretch of it that is all before the sheets, or all behind one)
+            let mut run: Option<(bool, usize)> = None;
+            let end_run = |lots: &mut Vec<Lot>, run: &mut Option<(bool, usize)>| {
+                if let Some((under, at)) = run.take() {
+                    let l = &mut lots[if under { under_lot } else { over_lot }];
+                    if l.pts.len() >= at + 2 {
+                        l.ends.push(l.pts.len());
+                    } else {
+                        l.pts.truncate(at);
                     }
                 }
-                line.clear();
             };
-            let mut path: Vec<(f64, f64)> = Vec::new();
-            for i in 0..flat.len().saturating_sub(1) {
-                let (Some(a), Some(b)) = (flat[i], flat[i + 1]) else {
-                    if let Some(u) = run.take() {
-                        stroke_run(&mut line, u);
-                    }
+            let mut any = false;
+            let mut path: Vec<(f64, f64)> = Vec::with_capacity(STEPS / stride + 1);
+            let mut i = 0;
+            while i + stride < n {
+                let j = i + stride;
+                let (Some(a), Some(b)) = (flat[i], flat[j]) else {
+                    end_run(&mut lots, &mut run);
+                    i = j;
                     continue;
                 };
                 if (a.0 < -50.0 && b.0 < -50.0) || (a.0 > w + 50.0 && b.0 > w + 50.0) || (a.1 < -50.0 && b.1 < -50.0) || (a.1 > h + 50.0 && b.1 > h + 50.0) {
-                    if let Some(u) = run.take() {
-                        stroke_run(&mut line, u);
-                    }
+                    end_run(&mut lots, &mut run);
+                    i = j;
                     continue;
                 }
-                let under = hidden((s.pts[i] + s.pts[i + 1]) * 0.5);
-                if run != Some(under) {
-                    if let Some(u) = run {
-                        stroke_run(&mut line, u);
-                    }
-                    line.push((a.0, a.1));
-                    run = Some(under);
+                let under = hidden((s.pts[i] + s.pts[j]) * 0.5);
+                if run.map(|r| r.0) != Some(under) {
+                    end_run(&mut lots, &mut run);
+                    let l = &mut lots[if under { under_lot } else { over_lot }];
+                    run = Some((under, l.pts.len()));
+                    l.pts.push((a.0, a.1));
                 }
-                line.push((b.0, b.1));
+                lots[if under { under_lot } else { over_lot }].pts.push((b.0, b.1));
                 if path.last() != Some(&(a.0, a.1)) {
                     path.push((a.0, a.1));
                 }
                 path.push((b.0, b.1));
                 any = true;
+                i = j;
             }
-            if let Some(u) = run {
-                stroke_run(&mut line, u);
-            }
+            end_run(&mut lots, &mut run);
             if !any {
                 continue;
             }
-            // where it is written: a ring; where it leads: an arrow
-            let n = flat.len();
-            if let Some(a) = flat[0] {
-                let under = hidden(s.pts[0] + (s.pts[1] - s.pts[0]) * 0.5);
-                host::begin();
-                host::circle(a.0, a.1, (width + 1.2).min(f * 0.012 * sp.leaves[s.a].s / a.2).max(1.2));
-                host::fill(thread_ink(kind, strong * if under { 0.3 } else { 1.0 }));
-            }
-            if let (Some(a), Some(b)) = (flat[n - 2], flat[n - 1]) {
-                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-                let len = dx.hypot(dy);
-                if len > 0.3 {
-                    let (ux, uy) = (dx / len, dy / len);
-                    let size = (f * 0.03 * sp.leaves[s.b].s / b.2).clamp(3.0, 9.0) + if hot { 2.0 } else { 0.0 };
-                    let under = hidden(s.pts[n - 2]);
-                    host::begin();
-                    host::move_to(b.0, b.1);
-                    host::line_to(b.0 - ux * size * 1.5 - uy * size * 0.6, b.1 - uy * size * 1.5 + ux * size * 0.6);
-                    host::line_to(b.0 - ux * size * 1.5 + uy * size * 0.6, b.1 - uy * size * 1.5 - ux * size * 0.6);
-                    host::close();
-                    host::fill(thread_ink(kind, strong * if under { 0.3 } else { 1.0 }));
+            // where it is written: a ring; where it leads: an arrow (not where the whole
+            // thread is no longer than an arrow would be)
+            if !small {
+                if let Some(a) = flat[0] {
+                    let under = hidden(s.pts[0] + (s.pts[1] - s.pts[0]) * 0.5);
+                    lots[if under { under_lot } else { over_lot }].rings.push((a.0, a.1, (width + 1.2).min(f * 0.012 * sp.leaves[s.a].s / a.2).max(1.2)));
+                }
+                if let (Some(a), Some(b)) = (flat[n - 2], flat[n - 1]) {
+                    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                    let len = dx.hypot(dy);
+                    if len > 0.3 {
+                        let (ux, uy) = (dx / len, dy / len);
+                        let size = (f * 0.03 * sp.leaves[s.b].s / b.2).clamp(3.0, 9.0) + if hot { 2.0 } else { 0.0 };
+                        let under = hidden(s.pts[n - 2]);
+                        lots[if under { under_lot } else { over_lot }].heads.push([
+                            (b.0, b.1),
+                            (b.0 - ux * size * 1.5 - uy * size * 0.6, b.1 - uy * size * 1.5 + ux * size * 0.6),
+                            (b.0 - ux * size * 1.5 + uy * size * 0.6, b.1 - uy * size * 1.5 - ux * size * 0.6),
+                        ]);
+                    }
                 }
             }
             seen_strands.push((si, path));
+        }
+        // (the faint ones first; what belongs to the sheet in hand over them; the one under the pointer last)
+        lots.sort_by(|a, b| a.rank.cmp(&b.rank).then((a.ink >> 24).cmp(&(b.ink >> 24))).then(a.ink.cmp(&b.ink)));
+        for l in &lots {
+            // (a path of very many pieces is slow to stroke: a few hundred runs at a time)
+            let mut at = 0;
+            for part in l.ends.chunks(400) {
+                host::begin();
+                for &end in part {
+                    let line = &l.pts[at..end];
+                    at = end;
+                    // (through the middles of its steps, so that it bends and has no corners)
+                    host::move_to(line[0].0, line[0].1);
+                    for i in 1..line.len() - 1 {
+                        host::quad_to(line[i].0, line[i].1, (line[i].0 + line[i + 1].0) / 2.0, (line[i].1 + line[i + 1].1) / 2.0);
+                    }
+                    host::line_to(line[line.len() - 1].0, line[line.len() - 1].1);
+                }
+                if l.dash {
+                    host::dash(6.0, 4.0);
+                }
+                host::stroke(l.ink, l.width);
+                if l.dash {
+                    host::dash(0.0, 0.0);
+                }
+            }
+            for part in l.rings.chunks(600) {
+                host::begin();
+                for r in part {
+                    host::circle(r.0, r.1, r.2);
+                }
+                host::fill(l.ink);
+            }
+            for part in l.heads.chunks(600) {
+                host::begin();
+                for t in part {
+                    host::move_to(t[0].0, t[0].1);
+                    host::line_to(t[1].0, t[1].1);
+                    host::line_to(t[2].0, t[2].1);
+                }
+                host::fill(l.ink);
+            }
         }
         sp.seen_strands = seen_strands;
 
@@ -1560,6 +1704,9 @@ impl App {
         let y = self.h - self.bar_h - px * 2.2 - 12.0;
         host::xf_id();
         self.chip(self.w - margin - bw, y, "3D", on, Some(BtnId::Space), BOLD, px, pad);
+        // the threads out of sight, or back: beside it - and in the room, beside the whole room again
+        let side = px * 2.2;
+        self.threads_button(self.w - margin - bw - (side + 8.0) * if on { 2.0 } else { 1.0 }, y, side);
     }
 
     /// What a test wants to know of the room.

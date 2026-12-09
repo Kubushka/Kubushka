@@ -3265,6 +3265,17 @@ impl App {
                 let me = self.me.clone();
                 self.open_prompt(PromptKind::Me, &me);
             }
+            BtnId::Threads => {
+                // (a way of looking at the notebook: nothing in it changes, and it is kept with it)
+                self.store.unthreaded = !self.store.unthreaded;
+                if !self.store.ro {
+                    self.touched = true;
+                }
+                if let Some(sp) = self.space.as_mut() {
+                    sp.over = crate::space::Over::None;
+                }
+                host::frame();
+            }
             BtnId::Workings => {
                 self.more = false;
                 let on = !self.store.plain;

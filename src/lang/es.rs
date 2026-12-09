@@ -122,6 +122,8 @@ pub static LANG: Lang = Lang {
         play: "reproducir",
         pause: "pausa",
         hide_workings: "ocultar las explicaciones",
+        hide_threads: "ocultar los hilos",
+        show_threads: "mostrar los hilos",
         show_workings: "mostrar las explicaciones",
         created: "creada",
         modified: "modificada",
@@ -358,13 +360,13 @@ Mientras se mira una versión anterior (**⋯ → historial**), ‹ y › retroc
         mod_block: "## Bloques que se dibujan
 `kubushka.block(name, draw, click)` da un rostro a un bloque cercado: lo que hay entre las cercas se entrega a `draw`, y lo que devuelve `click` se escribe allí en su lugar. Este dibuja filas de `#` y `.` como cuadrados; un clic da la vuelta a uno.",
         mod_leave: "## Permiso, bloque a bloque
-El programa que vino de otra parte espera. **⋯ → ejecutar los módulos** lista lo que espera: tocar un bloque lo muestra, **ejecutar** deja correr ese, **todos** todos. Para llevar un módulo a otro cuaderno, elige su nota y **⋯ → exportar como Markdown**; allí, **⋯ → importar Markdown** lo pone en la hoja a la vista, donde espera permiso.",
+El programa que vino de otra parte espera. Hasta entonces, una nota muestra *⋯ → ejecutar los módulos* allí donde llama a un bloque así. **⋯ → ejecutar los módulos** lista lo que espera: tocar un bloque lo muestra, **ejecutar** deja correr ese, **todos** todos. Para llevar un módulo a otro cuaderno, elige su nota y **⋯ → exportar como Markdown**; allí, **⋯ → importar Markdown** lo pone en la hoja a la vista, donde espera permiso.",
         meta_note: "## Lo que una hoja sabe de sí misma\nCada hoja guarda cuándo fue **creada** y cuándo fue **modificada** por última vez — y por quién, en cuanto hayas dicho quién eres. Haz clic en los puntos de la esquina de una hoja o pulsa **#**: bajo sus etiquetas está lo que se sabe de ella, y allí se pregunta por **tu nombre**. El nombre se queda en este navegador; va a las hojas que cambias y a ningún otro sitio.\n\nUna lista puede preguntar por todo ello: `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — y `sort:modified` pone primero lo último que se cambió. `{{sheet}}` en una nota lo dice de la hoja en la que está (una raya mientras no se sepa nada):\n\n{{sheet}}\n\nModificadas esta semana:\n{{list: is:sheet modified:week sort:modified limit:5}}",
         sheet_tag: "noche",
         links: "# Enlaces
 `[[Nombre]]` lleva a la nota cuyo título es *Nombre*. Si aún no existe, seguir el enlace la empieza. `[[Nombre|otras palabras]]` muestra otras palabras, `#etiqueta` abrevia `[[etiqueta]]`, y `((b7))` señala un único bloque — **ref** copia un puntero así. Mientras escribes un enlace, bajo el cursor se ofrecen los nombres a los que podría llevar: **↑ ↓** eligen, **Intro** o **Tab** escribe uno, y también un clic o un toque; **Esc** los despide.
 
-Cada enlace es también un **hilo**, tendido de la palabra a su nota — o que parte hacia ella, cuando la nota no está a la vista. Haz clic en un hilo para recorrerlo; **atrás** te devuelve.",
+Cada enlace es también un **hilo**, tendido de la palabra a su nota — o que parte hacia ella, cuando la nota no está a la vista. Haz clic en un hilo para recorrerlo; **atrás** te devuelve. El cuadrado con un hilo, en la esquina, oculta todos los hilos y los vuelve a mostrar.",
         backlinks: "## Retroenlaces
 Pon el cursor en una nota: las notas que enlazan *hacia* ella aparecen en su esquina superior derecha, cada una con la línea donde está su enlace. Casi todo enlaza a [[Kubushka]].",
         transclusion: "## Transclusión

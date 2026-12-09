@@ -2788,7 +2788,7 @@ try {
     pr = await p.probe();
     const asked = pr.toast;
     pr = await menu();
-    const held = st.waiting === 3 && !st.loaded && st.blocks.every((b) => !b.go) && /\{\{twice: ab\}\}/.test(words) && !/abab/.test(words) && /3/.test(asked || '') && !!pr.run_modules_btn && !pr.module_btn;
+    const held = st.waiting === 3 && !st.loaded && st.blocks.every((b) => !b.go) && /⋯ → run the modules/.test(words) && !/\{\{twice: ab\}\}/.test(words) && !/abab/.test(words) && /3/.test(asked || '') && !!pr.run_modules_btn && !pr.module_btn;
     await p.click(...pr.run_modules_btn);
     await p.tick(3);
     await p.click(...(await p.probe()).run_all_btn);
@@ -2796,7 +2796,7 @@ try {
     await until(async () => /abab/.test(await said()));
     words = await said();
     st = await mods();
-    check('program that comes with a notebook from elsewhere does not run until the reader lets it', held && st.waiting === 0 && /abab/.test(words) && !/\{\{twice: ab\}\}/.test(words), JSON.stringify([held, asked, st.waiting]) + words.slice(0, 200));
+    check('program that comes with a notebook from elsewhere does not run until the reader lets it - and where it is called on, the note says how', held && st.waiting === 0 && /abab/.test(words) && !/\{\{twice: ab\}\}/.test(words) && !/run the modules/.test(words), JSON.stringify([held, asked, st.waiting]) + words.slice(0, 200));
     // what does not come back is stopped; what fails says so; the rest goes on
     // (the first time nobody is blamed; let in one at a time, the one that hangs is found)
     await until(async () => /⚠ hang/.test(await said()) && /abab/.test(await said()), 16000);
@@ -3360,6 +3360,8 @@ try {
     // -- program from elsewhere waits; what waits is listed, and each block can be looked at and let run by itself
     let st = await mods();
     const none = await widget('pixels');
+    // (a call that waits for its module is not shown as it is written: the note says how the module is let run)
+    const waits = (await painted()).map((t) => t[0]).join(' ');
     await menu('run_modules_btn');
     let pr = await p.probe();
     await p.eval('kubushka.mirror()');
@@ -3371,8 +3373,8 @@ try {
     await until(async () => (await mods()).waiting === 1 && (await mods()).loaded);
     st = await mods();
     const one = (await p.probe()).waiting;
-    check('what waits for leave is listed: each block can be looked at, and let run by itself', !none && pr.waiting === 2 && !!pr.run_all_btn && rows.join('|') === 'module · Pixels|run|module · Hello|run|all of them (2)' && looked === 2 && st.waiting === 1 && one === 1 &&
-      st.reg.block.includes('pixels') && !st.reg.macro.includes('hello'), JSON.stringify([pr.waiting, rows, looked, st.waiting, st.reg]));
+    check('what waits for leave is listed by the name of its note and by what it makes: each block can be looked at, and let run by itself; a note that calls on what waits says how it is let run', !none && /⋯ → run the modules/.test(waits) && !/\{\{hello/.test(waits) && pr.waiting === 2 && !!pr.run_all_btn && rows.join('|') === 'module · Pixels: pixels|run|module · Hello: hello|run|all of them (2)' && looked === 2 && st.waiting === 1 && one === 1 &&
+      st.reg.block.includes('pixels') && !st.reg.macro.includes('hello'), JSON.stringify([pr.waiting, rows, looked, st.waiting, st.reg, waits.slice(0, 300)]));
 
     // -- a fenced block named after what a module draws is drawn; a click is the module's to answer, and what it says is written between the fences
     await p.key('Escape');
@@ -4202,6 +4204,21 @@ try {
     const [W3, H3] = [1280, 800];
     p = await launch(origin + '/kubushka.html?lang=en', { width: W3, height: H3 });
     await p.settle();
+    // -- the square in the corner takes the threads of the sheets out of sight, and brings them back
+    {
+      const with0 = await p.probe();
+      const said0 = (await chips()).filter((t) => /the threads$/.test(t));
+      await p.click(...with0.threads_btn);
+      await p.tick(3);
+      const without = await p.probe();
+      const said1 = (await chips()).filter((t) => /the threads$/.test(t));
+      await p.click(...without.threads_btn);
+      await p.tick(3);
+      const again = await p.probe();
+      check('the square in the corner takes the threads out of sight, and brings them back; nothing in the notebook is changed by it', !!with0.threads_btn && with0.threads_btn[0] > W3 - 140 && with0.threads_btn[1] > H3 - 110 && with0.threads > 0 && !with0.unthreaded &&
+        without.threads === 0 && without.unthreaded && again.threads === with0.threads && !again.unthreaded && said0.join() === 'hide the threads' && said1.join() === 'show the threads' && without.links === with0.links && (await p.eval('kubushka.ex.changed()')) === 0,
+        JSON.stringify([with0.threads_btn, with0.threads, without.threads, again.threads, said0, said1]));
+    }
     await p.key('m');
     await p.tick(3);
     const at3 = await button('3D');
@@ -4231,6 +4248,19 @@ try {
     await p.drag([[600, 300], [600, 500], [600, 700], [600, 790]]);
     const top = await rest();
     check('… and up and down: over the room, as far as straight above it', over.pitch > home.pitch + 0.5 && near(top.pitch, Math.PI / 2, 1e-3), JSON.stringify([home.pitch, over.pitch, top.pitch]));
+    // -- the threads out of sight in the room as well: the square stands beside the way out
+    {
+      const b0 = (await p.probe()).threads_btn;
+      await p.click(...b0);
+      await p.tick(3);
+      const off = await sp();
+      const pr1 = await p.probe();
+      await p.click(...pr1.threads_btn);
+      await p.tick(3);
+      const on = await sp();
+      check('in the room the same square takes the threads out of sight: the sheets stay, and no thread is there to be taken hold of', !!b0 && b0[0] > W3 - 240 && b0[1] > H3 - 110 && pr1.unthreaded && off.lines.length === 0 && off.seen.length >= off.sheets &&
+        off.threads === on.threads && on.lines.length > 10 && !(await p.probe()).unthreaded, JSON.stringify([b0, off.lines.length, off.seen.length, on.lines.length]));
+    }
 
     // the wheel comes closer - towards what the pointer is on - and goes away again
     await p.key('Home');
