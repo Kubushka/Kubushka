@@ -288,7 +288,15 @@ pub struct Snap {
     /// What was out of sight then, die by die - and whether the notebook hid how it works.
     aside: Rc<Vec<Option<Box<[Face; 6]>>>>,
     plain: bool,
+    /// How the dice lay in each other and beneath each other, and how each was turned -
+    /// and the die the levels were counted from, with its level.
+    shape: Rc<Vec<Lie>>,
+    origin: (usize, i32),
 }
+
+/// Where a die lies: the well it is in, the dice of its own wells, the die above it and
+/// the one beneath - and how it is turned.
+type Lie = (Option<(usize, usize)>, [u32; SLOTS], u32, u32, Quat);
 
 /// The tag of what belongs to how a notebook works - its program, its explanations:
 /// a note that carries it, or a whole sheet, goes out of sight with them (see `Store::hide`).
@@ -322,6 +330,12 @@ pub struct Store {
     pub plain: bool,
     /// Told apart from every other notebook that was ever held here.
     pub born: u32,
+    /// The die the levels are counted from, and its level: the die a notebook began with
+    /// is level 0. The dice in the middle of its sheets are level 1, those in theirs
+    /// level 2 - and the die it lies in is level -1. (A die that is moved to another
+    /// level is the one they are counted from, after: the others stay on theirs.)
+    pub origin: usize,
+    pub origin_level: i32,
     /// The sheets as they were last looked at (see `stamp`), die by die: two numbers each.
     seen: Vec<[(u64, u64); 6]>,
 }
@@ -347,6 +361,8 @@ impl Store {
             ro: false,
             plain: false,
             born: fresh(),
+            origin: 0,
+            origin_level: 0,
             seen: Vec::new(),
         }
     }
@@ -916,6 +932,112 @@ impl Store {
     }
     /// The die around `d`. If there is none yet, the world grows by one: `d` turns out
     /// to have been lying in the single pip of a bigger die all along.
+    /// How many dice a die lies in. (The dice of a column lie in the same.)
+    pub fn depth(&self, mut d: usize) -> i32 {
+        let mut n = 0;
+        for _ in 0..self.dice.len() {
+            match self.dice.get(d).and_then(|x| x.parent) {
+                Some((p, _)) => {
+                    d = p;
+                    n += 1;
+                }
+                None => break,
+            }
+        }
+        n
+    }
+    /// The level of a die: 0 for the die the notebook began with and for all that are as
+    /// large as it, one more with every step inwards, one less with every step outwards.
+    pub fn level(&self, d: usize) -> i32 {
+        self.depth(d) - self.depth(self.origin.min(self.dice.len().saturating_sub(1))) + self.origin_level
+    }
+
+    /// Take a die out of where it lies - with all that lies in it. The dice of its column
+    /// close ranks: the one beneath it comes to lie where it lay.
+    fn unlink(&mut self, d: usize) {
+        let (a, b) = (self.dice[d].above, self.dice[d].below);
+        if a != NONE {
+            self.dice[a as usize].below = b;
+        } else if let Some((p, slot)) = self.dice[d].parent {
+            self.dice[p].kids[slot] = b;
+        }
+        if b != NONE {
+            self.dice[b as usize].above = a;
+        }
+        (self.dice[d].above, self.dice[d].below) = (NONE, NONE);
+    }
+    /// Lay a die that lies nowhere directly beneath the die `t`: what lay beneath that one
+    /// lies beneath this one now.
+    fn lay_beneath(&mut self, d: usize, t: usize) {
+        let b = self.dice[t].below;
+        self.dice[d].parent = self.dice[t].parent;
+        (self.dice[d].above, self.dice[d].below) = (t as u32, b);
+        self.dice[t].below = d as u32;
+        if b != NONE {
+            self.dice[b as usize].above = d as u32;
+        }
+        self.dice[d].rot = self.dice[t].rot;
+    }
+    /// Lay a die that lies nowhere into a well: as the die of that well - or, where there
+    /// is one already, beneath that one. Nothing is ever laid over a die.
+    fn lay_in(&mut self, d: usize, p: usize, slot: usize) {
+        match self.kid(p, slot) {
+            Some(t) => self.lay_beneath(d, t),
+            None => {
+                self.dice[p].kids[slot] = d as u32;
+                self.dice[d].parent = Some((p, slot));
+                self.dice[d].rot = default_rot(slot);
+            }
+        }
+    }
+    /// Move a die one level out, with all that lies in it: out of the die it lies in, to
+    /// lie beneath that die - as large as it. (The outermost die lies in none: one comes
+    /// to be around it first.)
+    pub fn move_out(&mut self, d: usize) {
+        let level = self.level(d);
+        let rot = self.dice[d].rot;
+        let p = self.ensure_parent(d, rot);
+        if self.dice[p].parent.is_none() {
+            let rot = self.dice[p].rot;
+            self.ensure_parent(p, rot);
+        }
+        self.unlink(d);
+        self.lay_beneath(d, p);
+        (self.origin, self.origin_level) = (d, level - 1);
+        self.touch();
+    }
+    /// Move a die one level in, with all that lies in it: into the die it lies beneath,
+    /// under the sheet `f` of that die - and where it lies beneath none, a die comes to be
+    /// where it lay, as it lay, and it goes into that one.
+    pub fn move_in(&mut self, d: usize, f: usize) {
+        let level = self.level(d);
+        let slot = slot_of(f.min(5), 0);
+        match self.above(d) {
+            Some(a) => {
+                self.unlink(d);
+                self.lay_in(d, a, slot);
+            }
+            None => {
+                // (the new die takes its place: in the well, at the head of its column)
+                let k = self.dice.len();
+                let mut die = Die::new(self.dice[d].parent, self.dice[d].rot);
+                die.below = self.dice[d].below;
+                self.dice.push(die);
+                if let Some((p, s)) = self.dice[d].parent {
+                    self.dice[p].kids[s] = k as u32;
+                }
+                if self.dice[k].below != NONE {
+                    let b = self.dice[k].below as usize;
+                    self.dice[b].above = k as u32;
+                }
+                self.dice[d].below = NONE;
+                self.dice[d].parent = None;
+                self.lay_in(d, k, slot);
+            }
+        }
+        (self.origin, self.origin_level) = (d, level + 1);
+        self.touch();
+    }
     pub fn ensure_parent(&mut self, d: usize, rot: Quat) -> usize {
         if let Some((p, _)) = self.dice[d].parent {
             return p;
@@ -1200,6 +1322,15 @@ impl Store {
                 }
             }
         }
+        // (the die the levels are counted from stays, and the dice it lies in)
+        let mut zero = self.origin.min(n.saturating_sub(1));
+        while n > 0 && !keep[zero] {
+            keep[zero] = true;
+            match self.dice[zero].parent {
+                Some((p, _)) => zero = p,
+                None => break,
+            }
+        }
         let mut map = vec![0usize; n];
         let mut c = 0;
         for i in 0..n {
@@ -1248,6 +1379,16 @@ impl Store {
         }
         o.push_str(",\"next\":");
         json::num(self.next as f64, &mut o);
+        if n > 0 && (map[self.origin.min(n - 1)] != 0 || self.origin_level != 0) {
+            // (the die the levels are counted from, and its level when that is not 0)
+            o.push_str(",\"zero\":[");
+            json::num(map[self.origin.min(n - 1)] as f64, &mut o);
+            if self.origin_level != 0 {
+                o.push(',');
+                json::num(self.origin_level as f64, &mut o);
+            }
+            o.push(']');
+        }
         o.push_str(",\"cam\":{\"base\":");
         json::num(map[cam.base] as f64, &mut o);
         o.push_str(",\"q\":[");
@@ -1419,6 +1560,11 @@ impl Store {
             }
         }
         s.next = top;
+        // (the die the levels are counted from: the first, unless another is named)
+        let zero = j.get("zero");
+        if (zero.at(0).int() as usize) < s.dice.len() {
+            (s.origin, s.origin_level) = (zero.at(0).int() as usize, zero.at(1).num() as i32);
+        }
         let c = j.get("cam");
         let cam = if c.is_null() || c.get("base").int() as usize >= n || c.get("k").num() <= 0.0 {
             None
@@ -1462,7 +1608,12 @@ impl Store {
             Some(p) if *p.aside == aside => p.aside.clone(),
             _ => Rc::new(aside),
         };
-        Snap { next: self.next, dice, sketches, aside, plain: self.plain }
+        let lies = |d: &Die| (d.parent, d.kids, d.above, d.below);
+        let shape = match prev {
+            Some(p) if p.shape.len() == self.dice.len() && p.shape.iter().zip(&self.dice).all(|(l, d)| (l.0, l.1, l.2, l.3) == lies(d)) => p.shape.clone(),
+            _ => Rc::new(self.dice.iter().map(|d| (d.parent, d.kids, d.above, d.below, d.rot)).collect()),
+        };
+        Snap { next: self.next, dice, sketches, aside, plain: self.plain, shape, origin: (self.origin, self.origin_level) }
     }
 
     /// Notes with nothing in them go - but for the one that is being written in. A
@@ -1521,7 +1672,125 @@ impl Store {
         }
         self.plain = snap.plain;
         self.next = self.next.max(snap.next);
+        self.reshape(snap);
         self.touch();
+    }
+
+    /// The dice lie as they lay then - where a die was moved since. Dice that have come
+    /// to be since stay: each where it is, if that place is still free, and else beneath
+    /// the die that lies there (nothing is ever laid over a die).
+    fn reshape(&mut self, snap: &Snap) {
+        let n = snap.shape.len().min(self.dice.len());
+        if snap.origin.0 < self.dice.len() {
+            (self.origin, self.origin_level) = snap.origin;
+        }
+        // (told by the dice of then alone: that a die of since lies where nothing lay is no move)
+        let since = |x: u32| x != NONE && x as usize >= n;
+        let other = |now: u32, then: u32| now != then && !(then == NONE && since(now));
+        let moved: Vec<bool> = (0..n)
+            .map(|i| {
+                let (l, d) = (&snap.shape[i], &self.dice[i]);
+                let around = d.parent != l.0 && !(l.0.is_none() && d.parent.is_some_and(|p| p.0 >= n));
+                around || (0..SLOTS).any(|s| other(d.kids[s], l.1[s])) || other(d.above, l.2) || other(d.below, l.3)
+            })
+            .collect();
+        if !moved.contains(&true) {
+            return;
+        }
+        // the dice of then, as they lay then (the outermost of then stays in a die that has come to be around it)
+        for i in 0..n {
+            let l = &snap.shape[i];
+            let d = &mut self.dice[i];
+            if l.0.is_some() || d.parent.is_none_or(|p| p.0 < n) {
+                d.parent = l.0;
+            }
+            (d.kids, d.above, d.below) = (l.1, l.2, l.3);
+            if moved[i] {
+                d.rot = l.4;
+            }
+        }
+        // the dice of since lie nowhere for a moment - but for the one around the outermost of then
+        let total = self.dice.len();
+        let was: Vec<(Option<(usize, usize)>, u32)> = (n..total).map(|k| (self.dice[k].parent, self.dice[k].above)).collect();
+        for k in n..total {
+            (self.dice[k].kids, self.dice[k].above, self.dice[k].below) = ([NONE; SLOTS], NONE, NONE);
+        }
+        for i in 0..n {
+            if let Some((p, slot)) = self.dice[i].parent.filter(|p| p.0 >= n && p.0 < total) {
+                self.dice[p].kids[slot] = i as u32;
+            }
+        }
+        // then each goes back: beneath the die it lay beneath, or into the well it lay in -
+        // once that die lies somewhere itself
+        let foot = |s: &Store, mut t: usize| {
+            for _ in 0..s.dice.len() {
+                match s.below(t) {
+                    Some(b) => t = b,
+                    None => break,
+                }
+            }
+            t
+        };
+        let mut placed = vec![true; total];
+        for k in n..total {
+            placed[k] = false;
+        }
+        for _ in n..total {
+            let mut any = false;
+            for k in n..total {
+                if placed[k] {
+                    continue;
+                }
+                let (parent, above) = was[k - n];
+                let above = Some(above as usize).filter(|a| above != NONE && *a < total && *a != k);
+                match (parent, above) {
+                    (None, _) => {}
+                    (Some(_), Some(a)) if !placed[a] => continue,
+                    (Some(_), Some(a)) if self.dice[a].parent.is_some() => {
+                        let (t, rot) = (foot(self, a), self.dice[k].rot);
+                        self.lay_beneath(k, t);
+                        self.dice[k].rot = rot;
+                    }
+                    (Some((p, _)), _) if p >= total || p == k => self.dice[k].parent = None,
+                    (Some((p, _)), _) if !placed[p] => continue,
+                    (Some((p, slot)), _) => match self.kid(p, slot) {
+                        Some(t) => {
+                            let (t, rot) = (foot(self, t), self.dice[k].rot);
+                            self.lay_beneath(k, t);
+                            self.dice[k].rot = rot;
+                        }
+                        None => {
+                            self.dice[p].kids[slot] = k as u32;
+                            self.dice[k].parent = Some((p, slot));
+                        }
+                    },
+                }
+                placed[k] = true;
+                any = true;
+            }
+            if !any {
+                break;
+            }
+        }
+        // (one die is the outermost, as ever: whatever else lies in nothing - or was not laid
+        // anywhere - goes into the middle of its first sheet, beneath what lies there)
+        let Some(top) = (0..total).find(|i| self.dice[*i].parent.is_none() && placed[*i]) else { return };
+        for k in 0..total {
+            if k != top && (self.dice[k].parent.is_none() || !placed[k]) {
+                self.dice[k].parent = None;
+                match self.kid(top, 0) {
+                    Some(t) => {
+                        let (t, rot) = (foot(self, t), self.dice[k].rot);
+                        self.lay_beneath(k, t);
+                        self.dice[k].rot = rot;
+                    }
+                    None => {
+                        self.dice[top].kids[0] = k as u32;
+                        self.dice[k].parent = Some((top, 0));
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1913,6 +2182,115 @@ mod tests {
         let (back, _) = Store::from_json(&json::parse(&text).unwrap()).unwrap();
         let got = &back.dice[0].faces[0].strokes[0];
         assert_eq!((got.a, got.b, got.c, &got.pts), (x, y, 0, &st.pts));
+    }
+
+    #[test]
+    fn levels_are_counted_from_the_die_a_notebook_began_with() {
+        let cam = CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 };
+        let mut s = Store::new();
+        assert_eq!(s.level(0), 0);
+        // inwards the levels go up, under whichever sheet; outwards they go down
+        let a = s.ensure_child(0, slot_of(0, 0));
+        let b = s.ensure_child(0, slot_of(3, 0));
+        let aa = s.ensure_child(a, slot_of(1, 0));
+        let out = s.ensure_parent(0, Quat::I);
+        let far = s.ensure_parent(out, Quat::I);
+        assert_eq!((s.level(0), s.level(a), s.level(b), s.level(aa), s.level(out), s.level(far)), (0, 1, 1, 2, -1, -2));
+        // a die beneath a die is on the level of that die
+        let under = s.ensure_below(a);
+        let beside = s.ensure_below(0);
+        assert_eq!((s.level(under), s.level(beside)), (1, 0));
+        // saved with nothing on the die of level 0 - it is kept, with the dice it lies in -, and opened again
+        s.add_block(aa, 0, 0.1, 0.1, 0.2, 0.02, "two in");
+        s.add_block(far, 0, 0.1, 0.1, 0.2, 0.02, "two out");
+        let text = s.to_json(&cam, "");
+        let (back, _) = Store::from_json(&json::parse(&text).unwrap()).unwrap();
+        let find = |t: &str| back.dice.iter().position(|d| d.faces[0].blocks.iter().any(|b| b.text == t)).unwrap();
+        assert_eq!((back.level(back.origin), back.level(find("two in")), back.level(find("two out"))), (0, 2, -2));
+        // a notebook whose first die is not the one it began with says which one is
+        let mut t = Store::new();
+        let inner = t.ensure_child(0, slot_of(0, 0));
+        t.add_block(0, 0, 0.1, 0.1, 0.2, 0.02, "outside");
+        t.add_block(inner, 0, 0.1, 0.1, 0.2, 0.02, "the beginning");
+        t.origin = inner;
+        let text = t.to_json(&cam, "");
+        assert!(text.contains("\"zero\":[1]"), "{text}");
+        let (back, _) = Store::from_json(&json::parse(&text).unwrap()).unwrap();
+        assert_eq!((back.origin, back.level(0), back.level(1)), (1, -1, 0));
+        // and one that says nothing of it - every notebook from before there were levels - began with its first
+        let (old, _) = Store::from_json(&json::parse(&text.replace(",\"zero\":[1]", "")).unwrap()).unwrap();
+        assert_eq!((old.origin, old.level(0), old.level(1)), (0, 0, 1));
+    }
+
+    /// Every die but one lies in a die, every die is the die of its well or lies beneath one
+    /// that is, and the links say the same from both ends.
+    fn sound(s: &Store) -> bool {
+        let tops = s.dice.iter().filter(|d| d.parent.is_none()).count();
+        tops == 1
+            && (0..s.dice.len()).all(|i| {
+                let d = &s.dice[i];
+                let in_well = match (d.parent, s.above(i)) {
+                    (None, a) => a.is_none() && d.below == NONE,
+                    (Some((p, slot)), None) => s.kid(p, slot) == Some(i),
+                    (Some(p), Some(a)) => s.dice[a].parent == Some(p) && s.below(a) == Some(i),
+                };
+                let kids = (0..SLOTS).all(|slot| s.kid(i, slot).is_none_or(|c| s.dice[c].parent == Some((i, slot)) && s.dice[c].above == NONE));
+                in_well && kids && s.below(i).is_none_or(|b| s.above(b) == Some(i)) && s.depth(i) < s.dice.len() as i32
+            })
+    }
+
+    #[test]
+    fn a_die_is_moved_a_level_out_or_in_and_never_laid_over_another() {
+        let mut s = Store::new();
+        let a = s.ensure_child(0, slot_of(0, 0));
+        let aa = s.ensure_child(a, slot_of(0, 0));
+        s.add_block(0, 0, 0.1, 0.1, 0.2, 0.02, "zero");
+        s.add_block(a, 0, 0.1, 0.1, 0.2, 0.02, "one");
+        s.add_block(aa, 0, 0.1, 0.1, 0.2, 0.02, "two");
+        assert_eq!((s.level(0), s.level(a), s.level(aa)), (0, 1, 2));
+        let before = s.snapshot(None);
+        // out: beneath the die it lay in, with what lies in it - and the others stay on their levels
+        s.move_out(a);
+        assert!(sound(&s));
+        assert_eq!((s.level(0), s.level(a), s.level(aa)), (0, 0, 1));
+        assert_eq!((s.above(a), s.kid(0, slot_of(0, 0)), s.kid(a, slot_of(0, 0))), (Some(0), None, Some(aa)));
+        // a second one out of the same die: directly beneath that die, the first beneath it
+        let b = s.ensure_child(0, slot_of(2, 0));
+        s.move_out(b);
+        assert!(sound(&s));
+        assert_eq!((s.column(0), s.level(b)), (vec![0, b, a], 0));
+        // in again: into the die it lies beneath, under the sheet named; where a die lies there already, beneath that one
+        s.move_in(b, 0);
+        assert!(sound(&s));
+        assert_eq!((s.level(b), s.kid(0, slot_of(0, 0)), s.column(0)), (1, Some(b), vec![0, a]));
+        s.move_in(a, 0);
+        assert!(sound(&s));
+        assert_eq!((s.level(a), s.level(aa), s.column(b), s.column(0)), (1, 2, vec![b, a], vec![0]));
+        // a die that lies beneath none: a die comes to be where it lay, and it goes into that one
+        let dice = s.dice.len();
+        s.move_in(b, 3);
+        assert!(sound(&s));
+        let n = s.dice[b].parent.unwrap().0;
+        assert_eq!((s.dice.len(), n, s.level(b), s.level(n), s.column(n), s.level(a), s.level(0)), (dice + 1, dice, 2, 1, vec![n, a], 1, 0));
+        // the outermost die, moved out: a die around it, and it beneath that one - one level out
+        let top = (0..s.dice.len()).find(|i| s.dice[*i].parent.is_none()).unwrap();
+        let level = s.level(top);
+        s.move_out(top);
+        assert!(sound(&s));
+        // (and all that lies in it with it: the die the notebook began with among them)
+        assert_eq!((level, s.level(top), s.level(0), s.level(a)), (-1, -2, -1, 0));
+        // saved and opened: every die on its level
+        let levels: Vec<i32> = [0, a, aa, b].iter().map(|d| s.level(*d)).collect();
+        let text = s.to_json(&CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 }, "");
+        let (back, _) = Store::from_json(&json::parse(&text).unwrap()).unwrap();
+        let find = |t: &str| back.dice.iter().position(|d| d.faces[0].blocks.iter().any(|b| b.text == t)).unwrap();
+        assert!(sound(&back));
+        assert_eq!(vec![back.level(find("zero")), back.level(find("one")), back.level(find("two"))], levels[..3].to_vec());
+        // a step back to before the first move: the dice of then lie as they lay, the dice of since lie somewhere
+        s.restore(&before);
+        assert!(sound(&s));
+        assert_eq!((s.level(0), s.level(a), s.level(aa), s.kid(0, slot_of(0, 0)), s.kid(a, slot_of(0, 0)), s.below(0)), (0, 1, 2, Some(a), Some(aa), None));
+        assert!(s.dice[b].parent.is_some() && s.dice[n].parent.is_some());
     }
 
     #[test]

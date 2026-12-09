@@ -89,6 +89,8 @@ pub static LANG: Lang = Lang {
         the_die: "le dé",
         die_beneath: "le dé du dessous",
         die_above: "le dé du dessus",
+        level_n: "niveau {}",
+        die_to_level: "mettre le dé au niveau {}",
         print: "imprimer l'exposé",
         original: "tel qu'il était d'abord",
         lock: "verrouiller",
@@ -247,8 +249,15 @@ Une note marquée `#template/day` est ce par quoi commence la note d’un jour :
         cards: "## Cartes
 Une ligne `question :: réponse` est une carte. **réviser** (**R**) interroge les cartes qui sont dues : **Entrée** montre la réponse, **1** à **4** disent comment cela s’est passé — encore, difficile, bien, facile — et la carte revient après un temps qui s’allonge à chaque bonne réponse.
 
+Une carte peut s’étendre sur plusieurs lignes et contenir tout ce que contient une note — une image, un film, un son, une formule. Une ligne qui se termine par `::` a pour réponse les lignes qui la suivent, jusqu’à la prochaine ligne vide ; et autour d’une ligne qui n’est que `::`, les lignes du dessus posent la question et celles du dessous y répondent.
+
 - kubushka :: un dé
-- quine :: un programme qui s’écrit lui-même",
+- quine :: un programme qui s’écrit lui-même
+
+les trois premiers nombres premiers ::
+2
+3
+5",
         formulas: "## Formules et code
 Entre des signes dollar se tient une formule, écrite à la manière de TeX : `$a^2 + b^2 = c^2$` dans une ligne, `$$…$$` sur une ligne à part. Un bloc de code qui nomme son langage est mis en couleurs.",
         finding: "## Retrouver
@@ -362,6 +371,8 @@ Chaque feuille a un dé sous son milieu. Il se montre quand on y entre.",
         zoom_in: "Zoomez — **Ctrl + molette**, ou un pincement — et vous y entrez directement. Il porte une note : [[Dedans]].",
         spin: "**Ctrl + glisser** tourne le dé qui se trouve sous le pointeur : celui où vous êtes, ou le petit au milieu, tant qu’il est visible. Ses faces se posent toujours à l’endroit.",
         zoom_out: "*Dézoomez*, et ce dé repose lui aussi sous une feuille.",
+        levels: "## Niveaux
+Le dé par lequel un carnet commence est le **niveau 0** : chaque pas vers l’intérieur compte un de plus, chaque pas vers l’extérieur un de moins. Le nombre figure dans un petit cadre, dans le coin de chaque feuille. Appuyez dessus pour voir les niveaux sur le chemin qui traverse cette feuille — et pour déplacer le dé d’un niveau vers l’intérieur ou l’extérieur : il n’est jamais posé sur un autre dé, il vient se placer en dessous.",
         inside: "# Dedans
 Vous êtes sur un dé posé sous une feuille du dé d’où vous venez. Sous ses six feuilles reposent aussi des dés.
 

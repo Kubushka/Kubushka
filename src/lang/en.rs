@@ -89,6 +89,8 @@ pub static LANG: Lang = Lang {
         the_die: "the die",
         die_beneath: "the die beneath",
         die_above: "the die above",
+        level_n: "level {}",
+        die_to_level: "move the die to level {}",
         print: "print the talk",
         original: "as it first was",
         lock: "lock",
@@ -247,8 +249,15 @@ A note tagged `#template/day` is what the note of a day begins with: **today** (
         cards: "## Cards
 A line `question :: answer` is a card. **review** (**R**) asks the cards that are due: **Enter** shows the answer, **1** to **4** say how it went — again, hard, good, easy — and the card comes back after a time that grows with every good answer.
 
+A card may run over several lines and hold all a note holds — a picture, a film, a sound, a formula. A line that ends in `::` is answered by the lines under it, down to the next empty line; and around a line that is nothing but `::`, the lines above ask and the lines below answer.
+
 - kubushka :: a die
-- quine :: a program that writes itself out",
+- quine :: a program that writes itself out
+
+the first three prime numbers ::
+2
+3
+5",
         formulas: "## Formulas and code
 Between dollar signs stands a formula, written the way TeX has it: `$a^2 + b^2 = c^2$` within a line, `$$…$$` on a line of its own. A block of code that names its language is coloured.",
         finding: "## Finding again
@@ -362,6 +371,8 @@ Every sheet has a die under its middle. It shows on the way into it.",
         zoom_in: "Zoom in — **Ctrl + wheel**, or a pinch — and you go straight into it. It carries a note: [[Inside]].",
         spin: "**Ctrl + drag** turns whichever die is under the pointer: the one you are on, or the little one in the middle while it shows. Its sides always come to rest upright.",
         zoom_out: "Zoom *out*, and this die lies under a sheet too.",
+        levels: "## Levels
+The die a notebook begins with is **level 0**: every step in counts one up, every step out one down. The number stands in a small frame in the corner of each sheet. Press it for the levels on the way through that sheet — and to move the die a level in or out: it is never laid over another die, it comes to lie beneath it.",
         inside: "# Inside
 You are on a die that lies under a sheet of the die you came from. Under its own six sheets lie dice too.
 

@@ -31,6 +31,7 @@ itself included. An untouched copy saves itself byte for byte.
 | **Ctrl + arrow keys** | turn to the neighbouring sheet |
 | **Ctrl + wheel** | zoom straight into the die under the middle of the sheet, or out to the one this die lies under. On the way the die shows, under what is written over it |
 | **PageDown**, **PageUp** (or **Ctrl + Shift + ↓ ↑**; under fingers: **⋯ → the die beneath**, **the die above**) | down the column of dice: to the die *beneath* this one - as large as it, with six sheets of its own; it comes to be when it is gone to - and up again. See [Dice beneath dice](#dice-beneath-dice) |
+| The number in a small frame beside the pips, in the corner of a sheet | the *level* of the die: a click or a tap lists the levels on the way through this sheet - one of them is gone to - and offers to move the die a level in or out. See [Levels](#levels) |
 | **Alt + wheel** | a magnifying glass for small print: it looks at the sheet, however close, and never ends up on the die under it |
 | A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. When it has brought the middle of the sheet so close that the die there — it comes into sight under the fingers — nearly fills the window, it goes into that die; pinched together on a whole sheet, out to the die this one lies under |
 | One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, or throws a lasso |
@@ -90,6 +91,41 @@ it puts the caret at the end of the note. The pens are there while a click
 would write: not with the drawing pen or the lasso in hand, not in a talk, not
 in a copy for readers, and not beside the note that is being written in or
 beside notes shown too small to read.
+
+### Levels
+
+A notebook goes inward and outward without end, so its dice are counted. The
+die a notebook begins with is **level 0**. The dice under the middle of its
+sheets are level 1, the dice under theirs level 2, and so on in; the die the
+first one lies in is level −1, the one around that −2, and so on out. Dice of
+one column are on one level: they are as large as each other.
+
+The level of a die stands on each of its sheets, in a small frame beside the
+pips in the corner (and in the overview before the name of each die). On the
+sheet in front the frame is a button. A click or a tap on it lists the levels
+there are on the way through this sheet: outwards the dice this one lies in,
+inwards the die under this sheet, the die under the sheet of that one that
+faces you, and so on - each with its number and with what its sheet begins
+with. A click on one goes there. Dice with nothing on them at either end of
+the way are not listed: a level begins to count when something is written on
+it.
+
+Under the levels the list has two more rows: **move the die to level** one
+higher, and one lower. They move the die in view, with everything that lies
+in it:
+
+- *a level out*, it leaves the die it lay in and comes to lie beneath that
+  die, as large as it;
+- *a level in*, it goes into the die it lies beneath, under the sheet of that
+  die that faces you. Where it lies beneath none, an empty die comes to be in
+  its place and it goes into that one.
+
+A moved die is never laid over another die. Where a die already lies at the
+place it would take, it comes to lie beneath that one - so nothing is lost by
+a move, and **Ctrl + Z** takes it back. The other dice stay on their levels;
+what lies in the moved die goes with it.
+
+A notebook from before there were levels counts from its first die.
 
 ### Dice beneath dice
 
@@ -685,6 +721,32 @@ how it went — again, hard, good, easy — and the card comes back after a time
 that grows with each good answer (twenty new cards at most in one sitting).
 The schedule is saved with the notebook. `{{list: is:card}}` lists the cards,
 `{{count: is:card}}` counts them.
+
+A card may run over several lines. A line that ends in `::` is answered by the
+lines under it, down to the next empty line; and around a line that is nothing
+but `::`, the lines above it (back to the last empty line) ask and the lines
+below it answer:
+
+```
+Which bird is this?
+![](robin.jpg)
+::
+A **robin**.
+It sings at night, too.
+
+the first three prime numbers ::
+2
+3
+5
+```
+
+Both sides of a card are shown the way a note is: with their pictures, films,
+sounds and pages, their formulas, and the notes they show in place
+(`question :: ![[A note]]` answers with that whole note). A film or a sound on
+a card is started, stopped and wound by a press on it, as in a note, and is
+quiet when the card goes. What a picture is called — the words between `![` and
+`]` — is not written under it on a card, so that it may be what is asked for.
+A card too tall for the window is shown smaller.
 
 ### The pen
 

@@ -528,6 +528,7 @@ impl App {
         }
         self.lang_menu = false;
         self.more = false;
+        self.levels = false;
         self.leave_list = false;
         self.versions = None;
         self.backs = None;
@@ -2124,15 +2125,19 @@ impl App {
         if self.review.is_some() {
             let shown = self.review.as_ref().is_some_and(|r| r.shown);
             match key {
-                "Escape" => self.review = None,
+                "Escape" => {
+                    self.card_quiet();
+                    self.review = None;
+                }
                 " " | "Enter" => self.grade(if shown { 3 } else { 0 }),
                 "1" | "2" | "3" | "4" if shown => self.grade(key.as_bytes()[0] - b'0'),
                 _ => {}
             }
             return true;
         }
-        if key == "Escape" && (self.connect.is_some() || self.lang_menu || self.map || self.backs.is_some() || self.more || self.leave_list || self.versions.is_some()) {
+        if key == "Escape" && (self.connect.is_some() || self.lang_menu || self.map || self.backs.is_some() || self.more || self.levels || self.leave_list || self.versions.is_some()) {
             self.more = false;
+            self.levels = false;
             self.leave_list = false;
             self.versions = None;
             self.backs = None;
@@ -2825,6 +2830,10 @@ impl App {
     /// the end of this round), 2 hard, 3 good, 4 easy - and on to the next.
     pub fn grade(&mut self, g: u8) {
         let today = self.facts.borrow().today;
+        if g != 0 {
+            // (what was playing on this card is quiet for the next)
+            self.card_quiet();
+        }
         let Some(r) = &mut self.review else { return };
         if g == 0 {
             r.shown = true;
@@ -3211,6 +3220,21 @@ impl App {
                     self.step_to(d, c);
                 }
             }
+            BtnId::Level => {
+                self.blur();
+                self.levels = !self.levels;
+                self.more = false;
+            }
+            BtnId::LevelGo(d, f) => {
+                self.levels = false;
+                if d < self.store.dice.len() && (d != self.here || f != Self::facing(&self.frame_of(d).m).0) {
+                    self.go_face(d, f);
+                }
+            }
+            BtnId::LevelMove(up) => {
+                self.levels = false;
+                self.move_level(up);
+            }
             BtnId::Beneath | BtnId::Above => {
                 self.more = false;
                 self.go_column(id == BtnId::Beneath);
@@ -3306,8 +3330,19 @@ impl App {
             BtnId::Mention(id) => self.link_mention(id),
             BtnId::Suggest(i) => self.suggest_accept(i),
             BtnId::Review => {
+                self.card_quiet();
                 if self.review.take().is_none() {
                     self.review_start();
+                }
+            }
+            BtnId::CardMedia(id, what) => {
+                // (where in its box the press fell says what is meant: the reel of a film, the start of a sound)
+                if let Some(b) = self.ui.iter().find(|b| b.id == BtnId::CardMedia(id, what)).cloned() {
+                    let (fx, fy) = ((self.hover.0 - b.x) / b.w.max(1.0), (self.hover.1 - b.y) / b.h.max(1.0));
+                    if let Some(m) = media_press(id, what, fx, fy, b.w, b.h) {
+                        host::media_cmd(m.id, m.cmd, m.v);
+                        host::frame();
+                    }
                 }
             }
             BtnId::Grade(g) => self.grade(g),

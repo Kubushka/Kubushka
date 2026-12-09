@@ -376,6 +376,9 @@ pub enum BtnId {
     /// Go through the cards that are due; and what a card was like (0: show its answer).
     Review,
     Grade(u8),
+    /// On a card: a film, a sound, a page or what a module has drawn (the host's handle
+    /// for it, and what it is) - a press there does what it does in a note.
+    CardMedia(u32, u8),
     /// The colour of the pen; and whether it is a pen, a marker or a rubber.
     Ink(u8),
     Nib(u8),
@@ -434,6 +437,12 @@ pub enum BtnId {
     Map,
     /// Go to a sheet of a die.
     Face(usize, usize),
+    /// The level of the die in view, on its sheet: it opens the list of the levels there
+    /// are on the way through this sheet. One of them, gone to; and the die in view moved
+    /// a level in (true) or out.
+    Level,
+    LevelGo(usize, usize),
+    LevelMove(bool),
     /// Open or close the list of languages.
     Lang,
     SetLang(usize),
@@ -638,6 +647,14 @@ pub struct App {
     pub review: Option<Review>,
     /// The card that is shown just now, as words (see `mirror`).
     pub card_said: String,
+    /// The films, sounds and pages on the card that is shown: they are quiet, and shut, when the card goes.
+    pub card_media: Vec<u32>,
+    /// What on the card is not writing, as it was drawn: handle, kind, and its box on the
+    /// screen; and the box of the card itself.
+    pub card_seen: Vec<(u32, u8, f64, f64, f64, f64)>,
+    pub card_box: (f64, f64, f64, f64),
+    /// What is painted is on a card: a picture there has no corner to pull at.
+    pub on_card: bool,
     /// The pen: its colour (see `Stroke::c`), and what it is - 0 a pen, 1 a marker, 2 a rubber.
     /// The microphone is being recorded.
     pub recording: bool,
@@ -722,6 +739,8 @@ pub struct App {
     /// Of the columns of dice the view has been in, by their topmost die: the die it was
     /// on last. (Out of a column and in again is in again where it was.)
     pub stood: HashMap<usize, usize>,
+    /// The list of levels is open.
+    pub levels: bool,
     /// The link whose thread the pointer is on.
     pub hot: Option<usize>,
     /// The pen beside a note that the pointer is on: die, side, note.
@@ -891,6 +910,10 @@ impl App {
             cp_time: 0.0,
             ui: Vec::new(),
             card_said: String::new(),
+            card_media: Vec::new(),
+            card_seen: Vec::new(),
+            card_box: (0.0, 0.0, 0.0, 0.0),
+            on_card: false,
             threads: Vec::new(),
             frames: Vec::new(),
             prompt: None,
@@ -902,6 +925,7 @@ impl App {
             pressed: None,
             stepping: None,
             stood: HashMap::new(),
+            levels: false,
             hot: None,
             pen_hot: None,
             clicks: (0, 0.0, 0.0, 0.0, 0),
@@ -2406,6 +2430,135 @@ impl App {
         true
     }
 
+    /// A side of a card, laid out as a note is - with its pictures, films, sounds, pages,
+    /// formulas, and the notes it shows in place - `width` layout units wide. `at` is the
+    /// note the card is written in (what it lists and links is told from there). What a
+    /// card asks stands in bold.
+    pub fn card_layout(&mut self, src: &str, asks: bool, at: (usize, usize, u32), width: f64) -> Layout {
+        let mut text = crate::query::card_side(src);
+        if asks {
+            let plain = |l: &str| {
+                let t = l.trim_start();
+                !(t.is_empty() || l.contains("**") || l.contains('`') || l.contains('$') || t.starts_with("![") || t.starts_with('<') || t.starts_with("{{") || t.starts_with('|') || t.starts_with('#') || t.starts_with("- ") || t.starts_with('>'))
+            };
+            text = text.lines().map(|l| if plain(l) { format!("**{}**", l.trim()) } else { l.to_string() }).collect::<Vec<_>>().join("\n");
+        }
+        let rtl = self.rtl();
+        let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: at };
+        mark::set_bare(true);
+        let lay = mark::layout(&text, &Opts { width, edit: false, unit: 0.62 / width.max(1.0), rtl }, &mut cx);
+        mark::set_bare(false);
+        lay
+    }
+
+    /// The films and sounds of the card that was shown stop: the card is gone.
+    pub fn card_quiet(&mut self) {
+        for id in std::mem::take(&mut self.card_media) {
+            let info = host::media_info(id);
+            if info.playing {
+                host::media_cmd(id, host::PLAY, 0.0);
+            }
+            // (a page that was opened in place is shut again; one that opens in a tab of its own is not asked for)
+            if info.open && !info.outside {
+                host::media_cmd(id, host::OPEN, 0.0);
+            }
+        }
+    }
+
+    /// The level of a die as it is written: with a true minus.
+    pub fn level_said(&self, d: usize) -> String {
+        Self::level_text(self.store.level(d))
+    }
+    pub fn level_text(n: i32) -> String {
+        if n < 0 {
+            format!("\u{2212}{}", -(n as i64))
+        } else {
+            n.to_string()
+        }
+    }
+
+    /// The levels there are on the way through a sheet of a die: outwards the dice this one
+    /// lies in, each with the sheet it lies under; inwards the die under this sheet, the
+    /// die under the sheet of that one that faces us, and so on. From the outermost in:
+    /// die, sheet, level. (Dice with nothing on them at either end are no levels yet.)
+    pub fn level_line(&mut self, d: usize, f: usize) -> Vec<(usize, usize, i32)> {
+        let level = self.store.level(d);
+        let mut out = Vec::new();
+        let (mut c, mut n) = (d, level);
+        for _ in 0..64 {
+            match self.store.dice[c].parent {
+                Some((p, slot)) => {
+                    n -= 1;
+                    out.push((p, slot_face(slot).0, n));
+                    c = p;
+                }
+                None => break,
+            }
+        }
+        while out.last().is_some_and(|x| self.store.dice[x.0].bare()) {
+            out.pop();
+        }
+        out.reverse();
+        out.push((d, f, level));
+        let here = out.len();
+        let (mut c, mut cf, mut n) = (d, f, level);
+        for _ in 0..64 {
+            let Some(k) = self.store.kid(c, slot_of(cf, 0)).map(|k| self.shown(k)) else { break };
+            if self.store.closed(k) {
+                break;
+            }
+            n += 1;
+            let kf = Self::facing(&self.frame_of(k).m).0;
+            out.push((k, kf, n));
+            (c, cf) = (k, kf);
+        }
+        while out.len() > here && out.last().is_some_and(|x| self.store.dice[x.0].bare()) {
+            out.pop();
+        }
+        out
+    }
+
+    /// Move the die in view a level in or out, with all that lies in it. It is never laid
+    /// over a die: out, it comes to lie beneath the die it lay in; in, it goes into the die
+    /// it lies beneath, under the sheet of that one that faces us - beneath the die that is
+    /// there, if there is one - and where it lies beneath none, a die comes to be in its
+    /// place and it goes into that. The view stays on it.
+    pub fn move_level(&mut self, up: bool) -> bool {
+        if self.anim.is_some() {
+            return false;
+        }
+        self.blur();
+        let d = self.die_in_view();
+        if d >= self.store.dice.len() || self.store.closed(d) {
+            return false;
+        }
+        if self.store.ro {
+            self.toast(self.t().read_only);
+            return false;
+        }
+        let fr = self.frame_of(d);
+        let f = Self::facing(&fr.m).0;
+        let into = self.store.above(d).map(|a| Self::facing(&self.frame_of(a).m).0).unwrap_or(f);
+        self.checkpoint(0);
+        if up {
+            self.store.move_in(d, into);
+        } else {
+            self.store.move_out(d);
+        }
+        // the view stays on the die, and the die it lies in or beneath now lies squarely behind it
+        self.store.dice[d].rot = Quat::from_m3(&fr.m);
+        (self.base, self.cam) = (d, fr);
+        self.cam.t.z = 0.0;
+        (self.here, self.diving) = (d, false);
+        self.stand(d);
+        self.sync_index();
+        let fit = self.show(d, f);
+        self.fly(d, fit, v3(0.0, 0.0, 0.0), None);
+        let said = i18n::fill(self.t().level_n, &self.level_said(d));
+        self.toast(&said);
+        true
+    }
+
     /// From a die to another of its column. The view hangs on that die now: it lies where
     /// this one does, exactly beneath it (or above) - so there is no way between them to
     /// be flown, and for a moment the one slides out of the window and the other in.
@@ -3176,6 +3329,9 @@ impl App {
         at("history_btn", BtnId::History);
         at("export_btn", BtnId::ExportDie);
         at("beneath_btn", BtnId::Beneath);
+        at("level_btn", BtnId::Level);
+        at("level_in_btn", BtnId::LevelMove(true));
+        at("level_out_btn", BtnId::LevelMove(false));
         at("above_btn", BtnId::Above);
         at("version_btn", BtnId::Version(0));
         at("restore_btn", BtnId::Restore);
@@ -3226,6 +3382,10 @@ impl App {
             o.push_str(&format!(",\"front\":[{d},{f}]"));
             // (where the die in front is in its column, and how many dice the column has)
             o.push_str(&format!(",\"column\":[{},{}]", self.store.rank(d), self.store.column(d).len()));
+            // (its level - and, while the list of levels is open, the levels listed: level, die, where to press)
+            o.push_str(&format!(",\"level\":{}", self.store.level(d)));
+            let rows: Vec<String> = self.ui.iter().filter_map(|b| if let BtnId::LevelGo(die, _) = b.id { Some(format!("[{},{},{},{}]", self.store.level(die), die, b.x + b.w / 2.0, b.y + b.h / 2.0)) } else { None }).collect();
+            o.push_str(&format!(",\"levels\":[{}]", rows.join(",")));
         }
         if let Some(b) = self.ui.iter().find(|b| matches!(b.id, BtnId::Mention(_))) {
             o.push_str(&format!(",\"mention_btn\":[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0));
@@ -3244,7 +3404,9 @@ impl App {
             o.push_str(&format!(",\"versions\":{}", v.len()));
         }
         if let Some(r) = &self.review {
-            o.push_str(&format!(",\"review\":{{\"at\":{},\"cards\":{},\"shown\":{}}}", r.at, r.cards.len(), r.shown));
+            // (and of the card that is shown: what on it is not writing - its handle, what it is, and where it is on the screen)
+            let media: Vec<String> = self.card_seen.iter().map(|m| format!("[{},{},{},{},{},{}]", m.0, m.1, m.2, m.3, m.4, m.5)).collect();
+            o.push_str(&format!(",\"review\":{{\"at\":{},\"cards\":{},\"shown\":{},\"media\":[{}],\"box\":[{},{},{},{}]}}", r.at, r.cards.len(), r.shown, media.join(","), self.card_box.0, self.card_box.1, self.card_box.2, self.card_box.3));
         }
         // (how many notes the search has to offer for what was typed)
         if let Some(text) = self.prompt.as_ref().filter(|p| matches!(p.kind, PromptKind::Find)).map(|p| p.text.clone()) {
@@ -3289,8 +3451,9 @@ impl App {
         crate::json::esc(&m.modifier, &mut o);
         o.push_str("],\"me\":");
         crate::json::esc(&self.me, &mut o);
+        // (the pips of the mark: beside them stands the level, which is pressed for something else)
         let mb = self.mark_box(d, f);
-        let (mx, my) = aff.apply((mb.0 + mb.2) / 2.0, (mb.1 + mb.3) / 2.0);
+        let (mx, my) = aff.apply(mb.0 + MARK_AT.2 * 0.7, (mb.1 + mb.3) / 2.0);
         let (map, sheet_style) = (self.map, self.sheet_style(d, f));
         o.push_str(&format!(",\"mark\":[{mx},{my}],\"map\":{map},\"sheet_style\":{sheet_style}"));
         let sought = self.sought();

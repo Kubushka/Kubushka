@@ -290,6 +290,8 @@ pub fn plant(s: &mut Store, t: &Seed) {
     s.add_block(r, 4, 0.08, 0.70, 0.6, 0.0185 * z, t.zoom_out);
     let inner = s.ensure_child(r, 4);
     s.add_block(inner, 0, 0.08, 0.08, 0.84, 0.032 * z, t.inside);
+    // (this die is one level in: here the levels are told of)
+    s.add_block(inner, 0, 0.08, 0.63, 0.84, 0.0185 * z, t.levels);
     // six
     let mut colophon = String::from(t.colophon);
     let names: Vec<String> = s.sources.iter().map(|(p, _)| format!("[[{}]]", short(p))).collect();

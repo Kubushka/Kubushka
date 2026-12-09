@@ -89,6 +89,8 @@ pub static LANG: Lang = Lang {
         the_die: "il dado",
         die_beneath: "il dado sotto",
         die_above: "il dado sopra",
+        level_n: "livello {}",
+        die_to_level: "sposta il dado al livello {}",
         print: "stampa la presentazione",
         original: "com'era all'inizio",
         lock: "chiudi a chiave",
@@ -247,8 +249,15 @@ Una nota con l’etichetta `#template/day` è ciò con cui comincia la nota di u
         cards: "## Schede
 Una riga `domanda :: risposta` è una scheda. **ripassa** (**R**) chiede le schede in scadenza: **Invio** mostra la risposta, **1**–**4** dicono com’è andata — ancora, difficile, bene, facile — e la scheda torna dopo un tempo che cresce a ogni buona risposta.
 
+Una scheda può occupare più righe e contenere tutto ciò che contiene una nota — un’immagine, un filmato, un suono, una formula. A una riga che finisce con `::` rispondono le righe che seguono, fino alla prossima riga vuota; e attorno a una riga che è soltanto `::`, le righe sopra chiedono e quelle sotto rispondono.
+
 - kubushka :: un dado
-- quine :: un programma che scrive sé stesso",
+- quine :: un programma che scrive sé stesso
+
+i primi tre numeri primi ::
+2
+3
+5",
         formulas: "## Formule e codice
 Tra i segni del dollaro sta una formula, scritta come in TeX: `$a^2 + b^2 = c^2$` dentro una riga, `$$…$$` su una riga a sé. Un blocco di codice che dichiara il suo linguaggio viene colorato.",
         finding: "## Ritrovare
@@ -362,6 +371,8 @@ Ogni foglio ha un dado sotto il suo centro. Si mostra quando ci si entra.",
         zoom_in: "Avvicinati con lo zoom — **Ctrl + rotellina**, o un pizzico con le dita — e ci entri direttamente. Porta una nota: [[Dentro]].",
         spin: "**Ctrl + trascinamento** gira il dado che si trova sotto il puntatore: quello su cui sei, o quello piccolo al centro finché si vede. Le sue facce si fermano sempre dritte.",
         zoom_out: "*Allontanati* con lo zoom, e anche questo dado sta sotto un foglio.",
+        levels: "## Livelli
+Il dado con cui un taccuino comincia è il **livello 0**: ogni passo verso l’interno conta uno in più, ogni passo verso l’esterno uno in meno. Il numero sta in una piccola cornice nell’angolo di ogni foglio. Premilo per vedere i livelli lungo la via che attraversa quel foglio — e per spostare il dado di un livello verso l’interno o l’esterno: non viene mai posato sopra un altro dado, va a mettersi sotto.",
         inside: "# Dentro
 Sei su un dado che sta sotto un foglio del dado da cui provieni. Anche sotto i suoi sei fogli stanno dei dadi.
 

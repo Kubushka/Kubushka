@@ -89,6 +89,8 @@ pub static LANG: Lang = Lang {
         the_die: "o dado",
         die_beneath: "o dado de baixo",
         die_above: "o dado de cima",
+        level_n: "nível {}",
+        die_to_level: "passar o dado para o nível {}",
         print: "imprimir a palestra",
         original: "como era no início",
         lock: "trancar",
@@ -247,8 +249,15 @@ Uma nota marcada com `#template/day` é aquilo com que começa a nota de um dia:
         cards: "## Cartões
 Uma linha `pergunta :: resposta` é um cartão. **revisar** (**R**) pergunta os cartões que estão na vez: **Enter** mostra a resposta, **1** a **4** dizem como foi — de novo, difícil, bom, fácil — e o cartão volta depois de um tempo que cresce a cada boa resposta.
 
+Um cartão pode ocupar várias linhas e conter tudo o que uma nota contém — uma imagem, um filme, um som, uma fórmula. A uma linha que termina em `::` respondem as linhas seguintes, até à próxima linha vazia; e em volta de uma linha que é só `::`, as linhas de cima perguntam e as de baixo respondem.
+
 - kubushka :: um dado
-- quine :: um programa que escreve a si mesmo",
+- quine :: um programa que escreve a si mesmo
+
+os três primeiros números primos ::
+2
+3
+5",
         formulas: "## Fórmulas e código
 Entre cifrões fica uma fórmula, escrita como em TeX: `$a^2 + b^2 = c^2$` dentro de uma linha, `$$…$$` numa linha só sua. Um bloco de código que diz a sua linguagem é colorido.",
         finding: "## Reencontrar
@@ -362,6 +371,8 @@ Toda folha tem um dado sob o seu meio. Aparece quando se entra nele.",
         zoom_in: "Aproxime-se — **Ctrl + roda**, ou o gesto de pinça — para entrar direto nele. Ele leva uma nota: [[Dentro]].",
         spin: "**Ctrl + arrastar** gira o dado que estiver sob o ponteiro: aquele em que se está, ou o pequeno, no meio, enquanto se vê. As faces dele sempre param aprumadas.",
         zoom_out: "*Afaste-se*, e este dado também repousa sob uma folha.",
+        levels: "## Níveis
+O dado com que um caderno começa é o **nível 0**: cada passo para dentro conta um a mais, cada passo para fora um a menos. O número está numa pequena moldura no canto de cada folha. Prima-o para ver os níveis no caminho que atravessa essa folha — e para passar o dado um nível para dentro ou para fora: nunca é posto sobre outro dado, fica por baixo dele.",
         inside: "# Dentro
 Você está num dado que repousa sob uma folha do dado de onde veio. Sob as seis folhas dele também há dados.
 

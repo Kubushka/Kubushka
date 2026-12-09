@@ -629,6 +629,9 @@ pub struct CardAt {
     pub q: String,
     pub a: String,
     pub key: String,
+    /// Both as they are written, with all a note can hold: they are shown as a note is.
+    pub q_src: String,
+    pub a_src: String,
 }
 
 /// A line that is a card: `question :: answer`.
@@ -645,19 +648,157 @@ pub fn card_line(line: &str) -> Option<(&str, &str)> {
     (!q.is_empty() && !a.is_empty()).then_some((q, a))
 }
 
-/// The cards of a text: the line, the question, the answer. (What stands in code is no card.)
-fn card_lines(text: &str) -> Vec<(&str, &str, &str)> {
+/// The cards of a text: the line each is told by, what it asks and what it answers.
+/// (What stands in code is no card.) A card is one line, `question :: answer` - or it
+/// runs over several: after a line that ends in ` ::` the answer is the lines that
+/// follow, down to the next empty line; and around a line that is `::` and no more,
+/// the question is the lines above it, back to the last empty line, and the answer the
+/// lines below, down to the next.
+fn card_lines(text: &str) -> Vec<(&str, String, String)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let n = lines.len();
+    let mut code = vec![false; n];
     let mut fence = false;
-    let mut out = Vec::new();
-    for line in text.lines() {
-        if line.trim_start().starts_with("```") {
+    for (i, l) in lines.iter().enumerate() {
+        let mark = l.trim_start().starts_with("```");
+        if mark {
             fence = !fence;
         }
-        if let Some((q, a)) = card_line(line).filter(|_| !fence) {
-            out.push((line, q, a));
+        code[i] = fence || mark;
+    }
+    let free = |i: usize| !code[i] && !lines[i].trim().is_empty();
+    let mut taken = vec![false; n];
+    let mut out: Vec<(usize, String, String)> = Vec::new();
+    for i in 0..n {
+        if code[i] || taken[i] {
+            continue;
+        }
+        let tr = lines[i].trim();
+        let (from, head) = if tr == "::" {
+            let mut a = i;
+            while a > 0 && free(a - 1) && !taken[a - 1] {
+                a -= 1;
+            }
+            (a, None)
+        } else if let Some(q) = tr.strip_suffix(" ::").filter(|_| !tr.starts_with("{{") && !tr.starts_with('|') && tr.bytes().filter(|&b| b == b'`').count() % 2 == 0) {
+            let q = q.trim().trim_start_matches(['-', '*', '#', '>', '+']).trim();
+            if q.is_empty() || card_line(lines[i]).is_some() {
+                continue;
+            }
+            (i, Some(q))
+        } else {
+            continue;
+        };
+        let mut to = i + 1;
+        while to < n && free(to) {
+            to += 1;
+        }
+        // (a question and an answer, both: else these are lines like any others)
+        if to == i + 1 || head.is_none() && from == i {
+            continue;
+        }
+        let q = match head {
+            Some(q) => q.to_string(),
+            None => lines[from..i].join("\n"),
+        };
+        for t in taken[from..to].iter_mut() {
+            *t = true;
+        }
+        out.push((from, q, lines[i + 1..to].join("\n")));
+    }
+    for i in 0..n {
+        if !code[i] && !taken[i] {
+            if let Some((q, a)) = card_line(lines[i]) {
+                out.push((i, q.to_string(), a.to_string()));
+            }
         }
     }
-    out
+    out.sort_by_key(|c| c.0);
+    out.into_iter().map(|c| (lines[c.0], c.1, c.2)).collect()
+}
+
+/// A side of a card in plain words, for lists and for whoever cannot see it: of a
+/// picture, a film or a sound, what it is called (its address says nothing); of a note
+/// shown in place, its name.
+pub fn card_words(src: &str) -> String {
+    let mut out = String::new();
+    let mut rest = src;
+    loop {
+        let Some(i) = [rest.find("!["), rest.find("<iframe")].into_iter().flatten().min() else { break };
+        let tail = &rest[i..];
+        let (end, says) = if tail.starts_with("![[") {
+            (tail.find("]]").map(|e| e + 2), 1)
+        } else if tail.starts_with("![") {
+            (tail.find("](").and_then(|m| tail[m..].find(')').map(|e| m + e + 1)), 2)
+        } else {
+            (tail.find("</iframe>").map(|e| e + 9).or_else(|| tail.find('>').map(|e| e + 1)), 0)
+        };
+        let Some(end) = end.filter(|e| !tail[..*e].contains('\n')) else {
+            out.push_str(&rest[..i + 2]);
+            rest = &rest[i + 2..];
+            continue;
+        };
+        out.push_str(&rest[..i]);
+        match says {
+            // (as a link: the plain words of that are the name)
+            1 => out.push_str(&tail[1..end]),
+            2 => {
+                let alt = &tail[2..tail.find("](").unwrap_or(2)];
+                out.push_str(alt.split('|').next().unwrap_or(""));
+            }
+            _ => {}
+        }
+        rest = &rest[i + end..];
+    }
+    out.push_str(rest);
+    out.lines().map(|l| mark::plain(l).trim().to_string()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+/// A side of a card as it is laid out: every picture, film, sound and page - `![..](..)`,
+/// or the frame a film site hands out - and every note shown in place (`![[..]]`) stands
+/// on a line of its own, as it has to in a note. (The words a picture is called by are
+/// left out: on a card they would be read before the answer is.)
+pub fn card_side(src: &str) -> String {
+    let mut out = String::new();
+    let mut rest = src;
+    loop {
+        let Some(i) = [rest.find("!["), rest.find("<iframe")].into_iter().flatten().min() else { break };
+        let tail = &rest[i..];
+        let end = if tail.starts_with("![[") {
+            tail.find("]]").map(|e| e + 2)
+        } else if tail.starts_with("![") {
+            tail.find("](").and_then(|m| tail[m..].find(')').map(|e| m + e + 1))
+        } else {
+            tail.find("</iframe>").map(|e| e + 9).or_else(|| tail.find('>').map(|e| e + 1))
+        };
+        // (begun and not ended: words like any others)
+        let Some(end) = end.filter(|e| !tail[..*e].contains('\n')) else {
+            out.push_str(&rest[..i + 2]);
+            rest = &rest[i + 2..];
+            continue;
+        };
+        let before = rest[..i].trim_end_matches([' ', '\t']);
+        out.push_str(before);
+        if !before.is_empty() && !before.ends_with('\n') {
+            out.push('\n');
+        }
+        // (what a picture is called is not written under it here: it may be what is asked for.
+        // The size it was given stays)
+        match tail[..end].find("](").filter(|_| !tail.starts_with("![[") && tail.starts_with("![")) {
+            Some(m) => {
+                out.push_str("![");
+                out.push_str(tail[2..m].find('|').map(|bar| &tail[2 + bar..m]).unwrap_or(""));
+                out.push_str(&tail[m..end]);
+            }
+            None => out.push_str(&tail[..end]),
+        }
+        rest = rest[i + end..].trim_start_matches([' ', '\t']);
+        if !rest.is_empty() && !rest.starts_with('\n') {
+            out.push('\n');
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_string()
 }
 
 fn card_key(id: u32, q: &str) -> String {
@@ -673,10 +814,9 @@ pub fn cards(store: &Store) -> Vec<CardAt> {
     let mut out = Vec::new();
     for (die, d) in store.dice.iter().enumerate() {
         for (face, f) in d.faces.iter().enumerate() {
-            for b in f.blocks.iter().filter(|b| b.text.contains(" :: ") && !b.text.to_lowercase().contains("#template/")) {
-                for (line, q, a) in card_lines(&b.text) {
-                    let _ = line;
-                    out.push(CardAt { die, face, id: b.id, q: mark::plain(q), a: mark::plain(a), key: card_key(b.id, q) });
+            for b in f.blocks.iter().filter(|b| b.text.contains("::") && !b.text.to_lowercase().contains("#template/")) {
+                for (_, q, a) in card_lines(&b.text) {
+                    out.push(CardAt { die, face, id: b.id, q: card_words(&q), a: card_words(&a), key: card_key(b.id, &q), q_src: q, a_src: a });
                 }
             }
         }
@@ -1503,8 +1643,10 @@ pub fn list(store: &Store, filter: &str, here: (usize, usize, u32), facts: &RefC
                     seen(&mut keys, by_key, Kind::Note, b.id, (di, fi), &b.text, known, n);
                     out.push((known.day(false, today), n, row, again(known)));
                 }
-                if cards && !pattern && b.text.contains(" :: ") {
+                if cards && !pattern && b.text.contains("::") {
                     for (line, q, _) in card_lines(&b.text) {
+                        let q = card_words(&q);
+                        let q = q.lines().next().unwrap_or("");
                         let one = [Rc::new(fact_of(line))];
                         let it = Item { kind: Kind::Card, die: di, face: fi, facts: &one, tags: &one[0].tags, sheet_tags, meta, today };
                         if f.term.lets(&it, spot, plain) {
@@ -1744,6 +1886,22 @@ mod tests {
         assert_ne!(c[0].key, c[1].key);
         let facts = RefCell::new(Facts::new());
         assert_eq!(list(&s, "is:card as:count", (9, 9, 0), &facts), "2");
+        // cards of several lines: an answer under a line that ends in the sign, and a question
+        // and an answer around a line that is the sign and no more - each down to an empty line
+        let mut m = Store::new();
+        m.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "# Birds\n\nWhich bird is this?\n![a bird](bird.png)\n::\nA **robin**.\nIt sings at night.\n\n- the capital of France ::\nParis\non the Seine\n\none :: line\nalone ::\n\n::\nno question\n```\ncode ::\nnot a card\n```");
+        let c = cards(&m);
+        assert_eq!(c.len(), 3, "{c:?}");
+        assert_eq!((c[0].q_src.as_str(), c[0].a_src.as_str(), c[0].a.as_str()), ("Which bird is this?\n![a bird](bird.png)", "A **robin**.\nIt sings at night.", "A robin.\nIt sings at night."));
+        assert_eq!((c[1].q.as_str(), c[1].a.as_str(), c[2].q.as_str(), c[2].a.as_str()), ("the capital of France", "Paris\non the Seine", "one", "line"));
+        assert_eq!(list(&m, "is:card as:count", (9, 9, 0), &facts), "3");
+        // (laid out, what is not writing stands on a line of its own)
+        assert_eq!(card_side("this bird ![a robin|120](b.png) sings ![[Song]] so"), "this bird\n![|120](b.png)\nsings\n![[Song]]\nso");
+        assert_eq!(card_side("![a](b.png)"), "![](b.png)");
+        // (in plain words a picture is what it is called, and a note shown in place its name)
+        assert_eq!(card_words("Which bird?\n![a robin|120](b.png)\nsee ![[Song]] and <iframe src=\"x\"></iframe>"), "Which bird?\na robin\nsee Song and");
+        assert_eq!(c[0].q, "Which bird is this?\na bird");
+        assert_eq!(card_side("a ![ half and <iframe src=\"x\"></iframe>"), "a ![ half and\n<iframe src=\"x\"></iframe>");
         // good, good, good: tomorrow, then days apart that grow; again: today, and harder
         let a = reschedule(None, 3, 100);
         let b = reschedule(Some(a), 3, a[0]);

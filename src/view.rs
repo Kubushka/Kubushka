@@ -262,7 +262,10 @@ pub const FRAME_HEAD: f64 = 20.0;
 
 /// The mark in the corner of a sheet: which side of the die this is, in small pips.
 /// After the pips, the tags the sheet carries.
-fn draw_mark(tags: &str, f: usize, aff: &Aff, k: f64) {
+///
+/// Between the two, the level of the die (what it says, and how wide that is written at
+/// the size of the tags): a number in a small frame, which is pressed for the other levels.
+fn draw_mark(tags: &str, level: Option<(&str, f64)>, f: usize, aff: &Aff, k: f64) {
     let (mx, my, ms) = MARK_AT;
     if ms * k < 5.0 {
         return;
@@ -274,15 +277,48 @@ fn draw_mark(tags: &str, f: usize, aff: &Aff, k: f64) {
         host::circle(a, b, 0.11);
     }
     host::fill(ink(0.5));
+    let mut after = ms * 1.3;
+    if let Some((said, wide)) = level.filter(|_| TAG_SIZE * k >= 4.5) {
+        let (bx, by, bw, bh) = level_frame(wide);
+        // (in units of which sixteen are the height of the writing)
+        let u = EM / TAG_SIZE;
+        host::xf(&aff.at(x0 + bx, y0 + by, 1.0 / u));
+        rrect(0.0, 0.0, bw * u, bh * u, bh * u * 0.3);
+        host::stroke(ink(0.38), EM * 0.07);
+        host::font(0, EM);
+        host::text(said, (bw - wide) * u / 2.0, (bh * u - EM * 1.1) / 2.0 + EM * 0.85, ink(0.66));
+        after = bx - mx + bw + ms * 0.3;
+    }
     if !tags.is_empty() && TAG_SIZE * k >= 4.5 {
         let label = tag_label(tags);
-        host::xf(&aff.at(x0 + mx + ms * 1.3, y0 + my + (ms - TAG_SIZE * 1.1) / 2.0, TAG_SIZE / EM));
+        host::xf(&aff.at(x0 + mx + after, y0 + my + (ms - TAG_SIZE * 1.1) / 2.0, TAG_SIZE / EM));
         host::font(ITAL | if mark::reads_rtl(&label).unwrap_or(false) { RTL } else { 0 }, EM);
         host::text(&label, 0.0, EM * 0.85, ink(0.62));
     }
 }
 
+/// The small frame the level of a die is written in, on its sheet beside the pips: where
+/// it is from the corner of the sheet and how large, for a number that is `wide` when written.
+fn level_frame(wide: f64) -> (f64, f64, f64, f64) {
+    let (mx, my, ms) = MARK_AT;
+    let h = TAG_SIZE * 1.6;
+    (mx + ms * 1.25, my + (ms - h) / 2.0, (wide + TAG_SIZE * 0.9).max(h), h)
+}
+
 impl App {
+    /// The level of a die as it stands on its sheets, and how wide it is written there.
+    fn level_mark(&mut self, d: usize) -> (String, f64) {
+        let said = self.level_said(d);
+        let wide = self.meas.width(0, EM, &said) * TAG_SIZE / EM;
+        (said, wide)
+    }
+    /// The frame of the level on a sheet of a die, as a box on the paper.
+    pub fn level_box(&mut self, d: usize) -> (f64, f64, f64, f64) {
+        let (x0, y0, _, _) = sheet();
+        let (bx, by, bw, bh) = level_frame(self.level_mark(d).1);
+        (x0 + bx, y0 + by, x0 + bx + bw, y0 + by + bh)
+    }
+
     pub fn draw(&mut self) {
         self.frame_no = self.frame_no.wrapping_add(1);
         // what day is it? (asked now and then: lists of what is due go by it)
@@ -344,7 +380,8 @@ impl App {
                 *t0 = self.now;
             }
         }
-        self.frames_ok = !self.map && self.prompt.is_none() && self.anim.is_none();
+        // (under the cards no page is live: it would lie over them)
+        self.frames_ok = !self.map && self.prompt.is_none() && self.anim.is_none() && self.review.is_none();
         self.playing = false;
         // (the overview covers everything: what lies under it need not be painted)
         if !self.map {
@@ -632,7 +669,8 @@ impl App {
         if style != 0 {
             host::style_on(style);
         }
-        draw_mark(&tags, f, aff, if mini { k * 1.6 } else { k });
+        let level = if mini { None } else { real.map(|d| self.level_mark(d)) };
+        draw_mark(&tags, level.as_ref().map(|l| (l.0.as_str(), l.1)), f, aff, if mini { k * 1.6 } else { k });
         if let Some(d) = real {
             self.draw_content(d, f, aff, vb);
         }
@@ -876,7 +914,9 @@ impl App {
         let (x0, y0, _, _) = sheet();
         let tags = tag_label(&self.store.dice[d].faces[f].tags);
         let tw = if tags.is_empty() { 0.0 } else { ms * 0.3 + self.meas.width(ITAL, EM, &tags) * TAG_SIZE / EM };
-        (x0 + mx - ms * 0.2, y0 + my - ms * 0.2, x0 + mx + ms * 1.2 + tw, y0 + my + ms * 1.2)
+        // (between the pips and the tags stands the level of the die, in its frame)
+        let (bx, _, bw, _) = level_frame(self.level_mark(d).1);
+        (x0 + mx - ms * 0.2, y0 + my - ms * 0.2, x0 + bx + bw + tw.max(ms * 0.1), y0 + my + ms * 1.2)
     }
 
     /// The line the pen is drawing, as it will be: an arrow, once it has rested between two notes.
@@ -1231,7 +1271,7 @@ impl App {
                     Kind::Media { id, what, h } => {
                         self.paint_media(id, what, &it.text, it.x, it.y, it.w, h, xf, px);
                         host::xf(xf);
-                        if it.depth == 0 && what != mark::WIDGET && px * 10.0 >= 4.0 && it.w * px >= 30.0 {
+                        if it.depth == 0 && !self.on_card && what != mark::WIDGET && px * 10.0 >= 4.0 && it.w * px >= 30.0 {
                             // the corner to pull at: at the far end, a little outside
                             let (cx, cy, dir) = if self.rtl() { (it.x, it.y + h, -1.0) } else { (it.x + it.w, it.y + h, 1.0) };
                             let (o, l) = (3.0, 9.0);
@@ -2533,6 +2573,18 @@ impl App {
                 host::fill(ink(0.8));
                 cx += ms + 8.0;
             }
+            // its level, in a frame as on its sheets
+            {
+                let said = self.level_said(d);
+                let tw = self.meas.width(0, 12.5, &said);
+                let (fw, fh) = ((tw + 10.0).max(17.0), 17.0);
+                let fx = side(cx, fw);
+                rrect(fx, gy + 2.0, fw, fh, 5.0);
+                host::stroke(ink(0.5), 1.0);
+                host::font(0, 12.5);
+                host::text(&said, fx + (fw - tw) / 2.0, gy + 15.0, ink(0.8));
+                cx += fw + 8.0;
+            }
             let (label, lw) = fit(self, &die_name(d), BOLD, 16.0, (w - margin - cx).max(40.0));
             host::font(BOLD | self.dir(&label), 16.0);
             host::text(&label, side(cx, lw), gy + 15.5, ink(0.95));
@@ -2683,7 +2735,7 @@ impl App {
 
     /// Cards being gone through: the question, then - asked for - the answer, and how it went.
     fn draw_review(&mut self) {
-        let Some((q, a, at, n, shown)) = self.review.as_ref().and_then(|r| r.cards.get(r.at).map(|c| (c.q.clone(), c.a.clone(), r.at, r.cards.len(), r.shown))) else { return };
+        let Some((c, at, n, shown)) = self.review.as_ref().and_then(|r| r.cards.get(r.at).map(|c| (c.clone(), r.at, r.cards.len(), r.shown))) else { return };
         let (w, h) = (self.w, self.h);
         let u = self.t();
         // nothing under the cards can be clicked
@@ -2694,34 +2746,70 @@ impl App {
         let cw = (w - 40.0).min(620.0);
         let px = if w < 600.0 { 19.0 } else { 24.0 };
         // (the card as words, for whoever cannot see it)
-        self.card_said = if shown { format!("{q}\n{a}") } else { q.clone() };
-        let ql = self.fold(&q, BOLD, px, cw - 56.0, 6);
-        let al = if shown { self.fold(&a, 0, px, cw - 56.0, 8) } else { Vec::new() };
-        let lh = px * 1.4;
-        let ch = 96.0 + (ql.len() + al.len()) as f64 * lh + if shown { 26.0 } else { 0.0 };
+        self.card_said = if shown { format!("{}\n{}", c.q, c.a) } else { c.q.clone() };
+        // both sides are laid out as a note is: with the pictures, films, sounds and pages
+        // they hold, and over as many lines as they are written in. A card too tall for
+        // the window is shown smaller
+        let here = (c.die, c.face, c.id);
+        let (inner, room) = (cw - 56.0, (h - self.bar_h.min(60.0) - 190.0).max(120.0));
+        let mut k = px / EM;
+        let mut sides;
+        loop {
+            let q = self.card_layout(&c.q_src, true, here, inner / k);
+            let a = if shown { Some(self.card_layout(&c.a_src, false, here, inner / k)) } else { None };
+            let tall = (q.h + a.as_ref().map(|a| a.h).unwrap_or(0.0)) * k;
+            sides = (q, a);
+            if tall <= room || k <= px / EM * 0.42 {
+                break;
+            }
+            k = (k * (room / tall).max(0.6)).max(px / EM * 0.42);
+        }
+        let (ql, al) = sides;
+        let gap = if shown { 30.0 } else { 0.0 };
+        let ch = 78.0 + (ql.h + al.as_ref().map(|a| a.h).unwrap_or(0.0)) * k + gap;
         let (x, y) = ((w - cw) / 2.0, ((h - ch) / 2.0 - 30.0).max(10.0));
         rrect(x, y, cw, ch, 12.0);
         host::fill(ground(1.0));
         host::stroke(ink(0.4), 1.2);
+        self.card_box = (x, y, cw, ch);
         let count = format!("{} / {}", at + 1, n);
         host::font(ITAL, 12.5);
         host::text(&count, x + 16.0, y + 24.0, ink(0.5));
-        let mut ty = y + 62.0;
-        let set = |me: &mut Self, lines: &[String], bits: u8, ty: &mut f64, shade: f64| {
-            for l in lines {
-                let lw = me.meas.width(bits, px, l);
-                host::font(bits | me.dir(l), px);
-                host::text(l, x + (cw - lw) / 2.0, *ty, ink(shade));
-                *ty += lh;
+        self.card_seen.clear();
+        self.card_media.clear();
+        let mut ty = y + 44.0;
+        let set = |me: &mut Self, lay: &Layout, ty: &mut f64| {
+            // (what is written stands in the middle of the card, as wide as it is)
+            let wide = lay.items.iter().map(|it| it.x + it.w).fold(0.0, f64::max).min(inner / k);
+            let x0 = x + 28.0 + ((inner - wide * k) / 2.0).max(0.0);
+            // (a page that was opened on the card is live there)
+            (me.on_card, me.frames_ok) = (true, true);
+            me.paint(lay, &Aff { a: k, b: 0.0, c: 0.0, d: k, e: x0, f: *ty }, k, 0.0, lay.h, &[], &[], None);
+            (me.on_card, me.frames_ok) = (false, false);
+            host::xf_id();
+            for it in &lay.items {
+                if let mark::Kind::Media { id, what, h } = it.kind {
+                    let (bx, by, bw, bh) = (x0 + it.x * k, *ty + it.y * k, it.w * k, h * k);
+                    me.card_seen.push((id, what, bx, by, bw, bh));
+                    // (what a note says in HTML is always open: there is nothing to shut)
+                    if what == mark::VIDEO || what == mark::AUDIO || what == mark::FRAME && !it.text.starts_with("html:") {
+                        me.card_media.push(id);
+                    }
+                    // (a picture is looked at; the rest is pressed, as in a note)
+                    if what != mark::IMAGE {
+                        me.ui.push(Btn { x: bx, y: by, w: bw, h: bh, id: BtnId::CardMedia(id, what), label: it.text.clone(), on: false });
+                    }
+                }
             }
+            *ty += lay.h * k;
         };
-        set(self, &ql, BOLD, &mut ty, 0.95);
-        if shown {
+        set(self, &ql, &mut ty);
+        if let Some(al) = &al {
             host::begin();
-            host::rect(x + cw * 0.3, ty - lh * 0.55, cw * 0.4, 1.0);
+            host::rect(x + cw * 0.3, ty + gap / 2.0, cw * 0.4, 1.0);
             host::fill(ink(0.3));
-            ty += 26.0;
-            set(self, &al, 0, &mut ty, 0.9);
+            ty += gap;
+            set(self, al, &mut ty);
         }
         // what to do next: show the answer, or say how it went
         let (bpx, pad, gap) = (14.0, 12.0, 6.0);
@@ -3054,6 +3142,77 @@ impl App {
                     y += s + gap;
                 }
             }
+        }
+
+        // the level of the die in view, in its frame on the sheet in front: pressed, it lists the
+        // levels there are on the way through this sheet - a press on one goes there - and
+        // offers to move the die a level in or out
+        if self.map_off() && self.anim.is_none() && self.stepping.is_none() && self.here < self.store.dice.len() && !self.diving {
+            let d = self.here;
+            let fr = self.frame_of(d);
+            let f = Self::facing(&fr.m).0;
+            let aff = self.face_aff(&fr, f);
+            let bb = self.level_box(d);
+            let (ax, ay) = aff.apply(bb.0, bb.1);
+            let (bx, by) = aff.apply(bb.2, bb.3);
+            // (upright, large enough to be read, and in the window)
+            let seen = bx - ax >= 7.0 && by - ay >= 7.0 && ax > -2.0 && ay > -2.0 && bx < w && by < h - self.bar_h;
+            if !seen {
+                self.levels = false;
+            } else {
+                let u = self.t();
+                // (for a finger the frame is larger than it looks)
+                let grow = if self.fingers { ((30.0 - (by - ay)) / 2.0).max(3.0) } else { 3.0 };
+                let side = grow.min((bx - ax) * 0.35 + 3.0);
+                let said = fill(u.level_n, &self.level_said(d));
+                self.ui.push(Btn { x: ax - side, y: ay - grow, w: bx - ax + 2.0 * side, h: by - ay + 2.0 * grow, id: BtnId::Level, label: said, on: self.levels });
+                if self.levels {
+                    host::xf_id();
+                    let (px, pad) = if self.fingers { (15.0, 11.0) } else { (13.0, 9.0) };
+                    let step = px * 2.2 + 3.0;
+                    let line = self.level_line(d, f);
+                    let at = line.iter().position(|l| l.0 == d).unwrap_or(0);
+                    let moves = !self.store.ro && !self.store.closed(d);
+                    let y0 = by + grow + 4.0;
+                    // (as many as the window has room for: those around this one)
+                    let room = (((h - self.bar_h - 6.0 - y0) / step).floor() as usize).saturating_sub(if moves { 2 } else { 0 }).max(1);
+                    let lo = at.saturating_sub(room / 2).min(line.len().saturating_sub(room));
+                    let hi = (lo + room).min(line.len());
+                    let level = self.store.level(d);
+                    let lri = |s: String| if self.rtl() { format!("\u{2066}{s}\u{2069}") } else { s };
+                    let mut rows: Vec<(String, BtnId, bool)> = Vec::new();
+                    for &(die, face, n) in &line[lo..hi] {
+                        // (a level is called by its number and by what the sheet there begins with)
+                        let blocks = &self.store.dice[die].faces[face].blocks;
+                        let about = match blocks.iter().find(|b| b.text.starts_with('#')).or(blocks.first()) {
+                            Some(b) => first_shown(&b.text, 26),
+                            None => String::new(),
+                        };
+                        let said = lri(Self::level_text(n));
+                        rows.push((if about.is_empty() { said } else { format!("{said}  ·  {about}") }, BtnId::LevelGo(die, face), die == d));
+                    }
+                    if moves {
+                        rows.push((fill(u.die_to_level, &lri(Self::level_text(level + 1))), BtnId::LevelMove(true), false));
+                        rows.push((fill(u.die_to_level, &lri(Self::level_text(level - 1))), BtnId::LevelMove(false), false));
+                    }
+                    let wide = rows.iter().map(|r| self.chip_w(&r.0, 0, px, pad)).fold(0.0, f64::max);
+                    let x = (ax - side).min(w - 6.0 - wide).max(4.0);
+                    let mut y = y0;
+                    for (i, (label, id, on)) in rows.iter().enumerate() {
+                        // (the two that move the die stand a little apart from the levels)
+                        if moves && i + 2 == rows.len() {
+                            y += 5.0;
+                        }
+                        let cw = self.chip_w(label, 0, px, pad);
+                        // (`chip` changes sides where a language reads from the right: this list hangs on the sheet)
+                        let cx = if self.rtl() { w - x - cw } else { x };
+                        self.chip(cx, y, label, *on, Some(*id), 0, px, pad);
+                        y += step;
+                    }
+                }
+            }
+        } else {
+            self.levels = false;
         }
 
         // the pen the pointer is on, in full ink

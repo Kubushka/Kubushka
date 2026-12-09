@@ -132,6 +132,8 @@ async function launch(url, { width = 1280, height = 800, phone = false, scheme =
       await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: o.buttons ?? (type === 'mouseReleased' ? 0 : 1), clickCount: 1, modifiers: o.mod ?? 0 });
     },
     async drag(pts, o = {}) {
+      // (a page that gets a frame only once a second gets a click only once a second too: no second click is a second one then)
+      if (!(await frames())) await send('Page.bringToFront');
       await p.mouse('mouseMoved', pts[0][0], pts[0][1], { ...o, buttons: 0 });
       await p.mouse('mousePressed', pts[0][0], pts[0][1], o);
       for (const q of pts.slice(1)) { await p.mouse('mouseMoved', q[0], q[1], o); await sleep(8); }
@@ -2122,6 +2124,174 @@ try {
       !!rows.beneath_btn && !rows.above_btn && JSON.stringify(down.column) === '[1,2]' && !!rows2.above_btn && JSON.stringify(back.column) === '[0,2]' && p.logs.length === 0,
       JSON.stringify([rows.beneath_btn, rows.above_btn, down, rows2.above_btn, back]) + p.logs.join(' | '));
     await p.close();
+  }
+
+  // levels: the die a notebook begins with is level 0, inwards they count up and outwards down
+  {
+    const settle = async () => { for (let i = 0; i < 80; i++) { await sleep(50); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(3); };
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 100, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [
+      { f: [{ b: [[1, 0.1, 0.15, 0.4, 0.03, '# Where it began\nfirst line']] }, {}, {}, {}, {}, {}] },
+      { p: [0, 0], f: [{ b: [[2, 0.1, 0.15, 0.4, 0.03, '# One in\nline']] }, {}, {}, {}, {}, {}] },
+      { p: [1, 0], f: [{ b: [[3, 0.1, 0.15, 0.4, 0.03, '# Two in\nline']] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/levels.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/levels.html?lang=en', { width: 1280, height: 800 });
+    await settle();
+    const now = async () => { const pr = await p.probe(); return { level: pr.level, front: pr.front, column: pr.column }; };
+    const said = () => p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].map((b) => b.textContent.trim()).filter((t) => /^level /.test(t)).join('|'); })()`);
+    const start = await now();
+    const label = await said();
+    // in through the middle of the sheet, and out past where it began
+    for (let i = 0; i < 8 && (await p.probe()).level < 1; i++) { await p.wheel(640, 400, -120, CTRL); await p.tick(2); }
+    await p.key('h');
+    await settle();
+    const inner = await now();
+    for (let i = 0; i < 16 && (await p.probe()).level > -1; i++) { await p.wheel(640, 400, 120, CTRL); await p.tick(2); }
+    await p.key('h');
+    await settle();
+    const outer = await now();
+    const minus = await said();
+    check('the die a notebook begins with is level 0, and says so on its sheet; in through the middle of a sheet is level 1, and out of the first die level −1',
+      start.level === 0 && label === 'level 0' && !!(await p.probe()).level_btn && inner.level === 1 && inner.front[0] === 1 && outer.level === -1 && minus === 'level \u22121' && p.logs.length === 0,
+      JSON.stringify([start, label, inner, outer, minus]) + p.logs.join(' | '));
+    // the frame is pressed: the levels on the way through this sheet, and one of them gone to
+    await p.click(...(await p.probe()).level_btn);
+    await p.tick(3);
+    const listed = (await p.probe()).levels;
+    const far = listed.find((l) => l[0] === 2);
+    if (far) await p.click(far[2], far[3]);
+    await settle();
+    const deep = await now();
+    const shut = (await p.probe()).levels.length;
+    // (from there the die around the first, which has nothing on it, is no level: nobody is on it)
+    await p.click(...(await p.probe()).level_btn);
+    await p.tick(3);
+    const again = (await p.probe()).levels;
+    await p.key('Escape');
+    await p.tick(3);
+    const escaped = (await p.probe()).levels.length;
+    check('a press on the level lists the levels on the way through the sheet - the one the view is on among them, and none for a die with nothing on it at the end of the way -, and a press on one goes there; Escape puts the list away',
+      JSON.stringify(listed.map((l) => l[0])) === '[-1,0,1,2]' && deep.level === 2 && deep.front[0] === 2 && shut === 0 && JSON.stringify(again.map((l) => l[0])) === '[0,1,2]' && escaped === 0 && p.logs.length === 0,
+      JSON.stringify([listed, deep, shut, again, escaped]) + p.logs.join(' | '));
+    // the die in view, moved a level out: it comes to lie beneath the die it lay in, which stays as it is
+    await p.click(...(await p.probe()).level_btn);
+    await p.tick(3);
+    const offer = await p.probe();
+    await p.click(...offer.level_out_btn);
+    await settle();
+    const out = await now();
+    await p.key('PageUp');
+    await settle();
+    const above = await now();
+    // and in again: into the die it lies beneath, where it lay
+    await p.key('PageDown');
+    await settle();
+    await p.click(...(await p.probe()).level_btn);
+    await p.tick(3);
+    await p.click(...(await p.probe()).level_in_btn);
+    await settle();
+    const back = await now();
+    // a die that lies beneath none, moved in: a die comes to be in its place
+    await p.click(...(await p.probe()).level_btn);
+    await p.tick(3);
+    await p.click(...(await p.probe()).level_in_btn);
+    await settle();
+    const wrapped = await now();
+    const dice = (await p.probe()).dice;
+    // a step back takes the move back; and saved and opened, every die is on its level
+    await p.key('z', CTRL);
+    await settle();
+    const undone = await now();
+    await p.click(...(await p.probe()).level_btn);
+    await p.tick(3);
+    await p.click(...(await p.probe()).level_out_btn);
+    await settle();
+    const html = await p.eval('kubushka.serialize().html');
+    await p.close();
+    pages.set('/levels2.html', Buffer.from(html));
+    p = await launch(origin + '/levels2.html?lang=en', { width: 1280, height: 800 });
+    await settle();
+    const opened = await now();
+    await p.key('PageUp');
+    await settle();
+    const opened2 = await now();
+    check('a die is moved a level out - it comes to lie beneath the die it lay in - and in again, into the die it lies beneath; one that lies beneath none goes into a die that comes to be in its place; Ctrl+Z takes a move back; and a notebook that is saved keeps every die on its level',
+      !!offer.level_in_btn && !!offer.level_out_btn && out.level === 1 && out.front[0] === 2 && JSON.stringify(out.column) === '[1,2]' && above.level === 1 && above.front[0] === 1
+      && back.level === 2 && back.front[0] === 2 && JSON.stringify(back.column) === '[0,1]' && wrapped.level === 3 && wrapped.front[0] === 2 && dice > 3
+      && undone.level === 2 && undone.front[0] === 2 && opened.level === 1 && JSON.stringify(opened.column) === '[1,2]' && opened2.level === 1 && JSON.stringify(opened2.column) === '[0,2]' && p.logs.length === 0,
+      JSON.stringify([offer.level_in_btn, offer.level_out_btn, out, above, back, wrapped, dice, undone, opened, opened2]) + p.logs.join(' | '));
+    await p.close();
+    // by touch alone, and a copy for readers: its levels are gone to, its dice are not moved
+    const ro = JSON.parse(JSON.stringify(store));
+    ro.ro = 1;
+    pages.set('/levels3.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(ro) + b)));
+    p = await launch(origin + '/levels3.html?lang=en', { width: 412, height: 915, phone: true });
+    await settle();
+    await p.tap(...(await p.probe()).level_btn);
+    await p.tick(3);
+    const rows = await p.probe();
+    const one = rows.levels.find((l) => l[0] === 1);
+    if (one) await p.tap(one[2], one[3]);
+    await settle();
+    const tapped = await now();
+    check('on a phone a tap on the level lists the levels and a tap on one goes there; a copy for readers offers no move',
+      rows.levels.length === 3 && !rows.level_in_btn && !rows.level_out_btn && tapped.level === 1 && tapped.front[0] === 1 && p.logs.length === 0, JSON.stringify([rows.levels, rows.level_in_btn, tapped]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // cards of several lines, with what is not writing on them: a picture is shown, a sound is played
+  {
+    // (two seconds of a low hum: 8000 samples a second, a byte each)
+    const hum = (() => {
+      const n = 16000, b = Buffer.alloc(44 + n);
+      b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+      b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40);
+      for (let i = 0; i < n; i++) b[44 + i] = 128 + Math.round(8 * Math.sin(i / 6));
+      return b.toString('base64');
+    })();
+    const dot = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const text = '# Deck\n\nWhich colour is this?\n![lilac|90](data:image/png;base64,' + dot + ')\n::\nA **blue**.\nSecond line, $a^2$\n\nwhat is heard ::\n![](data:audio/wav;base64,' + hum + ')\na hum\n\nshort :: card\n\nalone ::\n\n```\ncode ::\nno card\n```';
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 100, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [{ b: [[1, 0.1, 0.12, 0.5, 0.02, text], [2, 0.1, 0.7, 0.5, 0.02, 'In all\n{{count: is:card}}']] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/deck.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    const sounding = () => p.eval('JSON.stringify(kubushka.media.filter((m) => m && m.what === 3).map((m) => !!m.el && !m.el.paused))');
+    const card = () => p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror p')].map((e) => e.textContent).join('\\n'); })()`);
+    for (const phone of [false, true]) {
+      p = await launch(origin + '/deck.html?lang=en', phone ? { width: 412, height: 915, phone: true } : { width: 1280, height: 800 });
+      await p.settle();
+      const counted = await p.eval(`(() => { kubushka.mirror(); return document.getElementById('mirror').textContent; })()`);
+      if (phone) await p.tap(...(await p.probe()).review_btn); else await p.key('r');
+      for (let i = 0; i < 20; i++) { await sleep(50); await p.tick(); }
+      const asked = (await p.probe()).review, askedSaid = await card();
+      await p.key('Enter');
+      await p.tick(3);
+      const shown = (await p.probe()).review, shownSaid = await card();
+      // (where the picture is, its one dot is spread out: blue, and not the paper of the card)
+      const pic = shown.media[0] || [0, 0, 0, 0, 1, 1];
+      const ink = await p.eval(`(() => { const c = document.getElementById('paper'), k = c.width / c.clientWidth; return [...c.getContext('2d').getImageData(Math.round(${pic[2] + pic[4] / 2} * k), Math.round(${pic[3] + pic[5] / 2} * k), 1, 1).data].slice(0, 3); })()`);
+      await p.key('3');
+      await p.tick(3);
+      await p.key('Enter');
+      await p.tick(3);
+      const second = (await p.probe()).review, secondSaid = await card();
+      const snd = second.media.find((m) => m[1] === 3) || [0, 3, 0, 0, 1, 1];
+      const before = await sounding();
+      // the round button at the near end of a sound starts it, as in a note
+      const at = [snd[2] + snd[5] / 2, snd[3] + snd[5] / 2];
+      if (phone) await p.tap(...at); else await p.click(...at);
+      await sleep(400);
+      await p.tick(2);
+      const during = await sounding(), still = (await p.probe()).review;
+      await p.key('3');
+      await sleep(150);
+      await p.tick(3);
+      const after = await sounding(), third = (await p.probe()).review, thirdSaid = await card();
+      check((phone ? 'on a phone too: ' : '') + 'a card runs over several lines on both sides and shows what a note shows - a picture is seen, a sound is played by a press on it and is quiet when the card goes',
+        asked && asked.cards === 3 && !asked.shown && asked.media.length === 1 && asked.media[0][1] === 1 && asked.media[0][4] > 40 && askedSaid === 'Which colour is this?\nlilac' &&
+        shown.shown && shownSaid === 'Which colour is this?\nlilac\nA blue.\nSecond line, $a^2$' && shown.box[3] > asked.box[3] + 40 && ink[2] > 200 && ink[0] < 160 &&
+        second.at === 1 && second.shown && secondSaid === 'what is heard\na hum' && second.media.length === 1 && before === '[false]' && during === '[true]' && still.at === 1 && still.shown &&
+        after === '[false]' && third.at === 2 && third.media.length === 0 && thirdSaid === 'short' && /In all\s*3/.test(counted) && p.logs.length === 0,
+        JSON.stringify([asked, askedSaid, shown, shownSaid, ink, second, secondSaid, before, during, after, third, thirdSaid, counted]).slice(0, 900) + p.logs.join(' | '));
+      await p.close();
+    }
   }
 
   // a long column: the dice lie exactly beneath each other, so many of them are in the way of nothing

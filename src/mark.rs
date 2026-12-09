@@ -2200,6 +2200,15 @@ thread_local! {
     /// Where a style sheet puts the lines: 0 where the writing begins, 1 left, 2 in the middle, 3 right.
     static ALIGN: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
 }
+thread_local! {
+    /// What is laid out is a card: nothing is written beneath a picture, a film or a sound.
+    static BARE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// On a card, what a picture, a film or a sound is called is not written beneath it:
+/// its name may be what is asked for. In force for what is laid out next, until set back.
+pub fn set_bare(on: bool) {
+    BARE.with(|b| b.set(on));
+}
 /// A style sheet sets the lines of what is laid out next so far apart (0: as ever), and puts them there.
 pub fn set_leading(v: f64, align: u8) {
     LEAD.with(|l| l.set(if v > 0.0 { v } else { 1.42 }));
@@ -2454,7 +2463,7 @@ impl<'a> Flow<'a> {
             });
             self.y += h + 8.0;
             // beneath it, small: what it is. A picture needs that only when it has a caption.
-            let mut says: String = if src.starts_with("html:") || what == WIDGET {
+            let mut says: String = if src.starts_with("html:") || what == WIDGET || BARE.with(|b| b.get()) {
                 String::new()
             } else if alt.is_empty() && what != IMAGE {
                 src.to_string()

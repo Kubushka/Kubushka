@@ -89,6 +89,8 @@ pub static LANG: Lang = Lang {
         the_die: "el dado",
         die_beneath: "el dado de abajo",
         die_above: "el dado de arriba",
+        level_n: "nivel {}",
+        die_to_level: "pasar el dado al nivel {}",
         print: "imprimir la charla",
         original: "como era al principio",
         lock: "cerrar con llave",
@@ -247,8 +249,15 @@ Una nota etiquetada `#template/day` es aquello con lo que empieza la nota de un 
         cards: "## Tarjetas
 Una línea `pregunta :: respuesta` es una tarjeta. **repasar** (**R**) pregunta las tarjetas que tocan: **Intro** muestra la respuesta, **1** a **4** dicen cómo fue — otra vez, difícil, bien, fácil — y la tarjeta vuelve tras un tiempo que crece con cada buena respuesta.
 
+Una tarjeta puede ocupar varias líneas y contener todo lo que contiene una nota — una imagen, un vídeo, un sonido, una fórmula. A una línea que termina en `::` le responden las líneas que siguen, hasta la próxima línea vacía; y alrededor de una línea que es solo `::`, las líneas de arriba preguntan y las de abajo responden.
+
 - kubushka :: un dado
-- quine :: un programa que se escribe a sí mismo",
+- quine :: un programa que se escribe a sí mismo
+
+los tres primeros números primos ::
+2
+3
+5",
         formulas: "## Fórmulas y código
 Entre signos de dólar va una fórmula, escrita como en TeX: `$a^2 + b^2 = c^2$` dentro de una línea, `$$…$$` en una línea propia. Un bloque de código que nombra su lenguaje se colorea.",
         finding: "## Reencontrar
@@ -362,6 +371,8 @@ Cada hoja tiene un dado bajo su centro. Se deja ver al entrar en él.",
         zoom_in: "Acércate — **Ctrl + rueda**, o un pellizco — y entras directamente en él. Lleva una nota: [[Dentro]].",
         spin: "**Ctrl + arrastrar** gira el dado que esté bajo el puntero: aquel en el que estás, o el pequeño del centro mientras se ve. Sus caras siempre quedan derechas.",
         zoom_out: "*Aléjate*, y este dado también descansa bajo una hoja.",
+        levels: "## Niveles
+El dado con el que empieza un cuaderno es el **nivel 0**: cada paso hacia dentro cuenta uno más, cada paso hacia fuera uno menos. El número está en un pequeño marco en la esquina de cada hoja. Púlsalo para ver los niveles en el camino que atraviesa esa hoja, y para pasar el dado un nivel hacia dentro o hacia fuera: nunca se coloca sobre otro dado, queda debajo de él.",
         inside: "# Dentro
 Estás en un dado que descansa bajo una hoja del dado del que vienes. Bajo sus seis hojas también hay dados.
 

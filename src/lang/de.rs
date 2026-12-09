@@ -89,6 +89,8 @@ pub static LANG: Lang = Lang {
         the_die: "der Würfel",
         die_beneath: "Würfel darunter",
         die_above: "Würfel darüber",
+        level_n: "Ebene {}",
+        die_to_level: "Würfel auf Ebene {} legen",
         print: "Vortrag drucken",
         original: "wie es zuerst war",
         lock: "abschließen",
@@ -247,8 +249,15 @@ Mit einer Notiz, die `#template/day` trägt, beginnt die Notiz eines Tages: **he
         cards: "## Karten
 Eine Zeile `Frage :: Antwort` ist eine Karte. **abfragen** (**R**) fragt die Karten ab, die fällig sind: **Enter** zeigt die Antwort, **1** bis **4** sagen, wie es ging — nochmal, schwer, gut, leicht —, und die Karte kommt nach einer Zeit wieder, die mit jeder guten Antwort wächst.
 
+Eine Karte kann über mehrere Zeilen gehen und alles enthalten, was eine Notiz enthält — ein Bild, einen Film, einen Ton, eine Formel. Auf eine Zeile, die mit `::` endet, antworten die Zeilen darunter, bis zur nächsten leeren Zeile; und um eine Zeile, die nur aus `::` besteht, fragen die Zeilen darüber und antworten die Zeilen darunter.
+
 - kubushka :: ein Würfel
-- quine :: ein Programm, das sich selbst ausgibt",
+- quine :: ein Programm, das sich selbst ausgibt
+
+die ersten drei Primzahlen ::
+2
+3
+5",
         formulas: "## Formeln und Code
 Zwischen Dollarzeichen steht eine Formel, geschrieben wie in TeX: `$a^2 + b^2 = c^2$` in einer Zeile, `$$…$$` auf einer Zeile für sich. Ein Codeblock, der seine Sprache nennt, wird eingefärbt.",
         finding: "## Wiederfinden
@@ -362,6 +371,8 @@ Unter der Mitte jedes Blattes liegt ein Würfel. Er zeigt sich auf dem Weg hinei
         zoom_in: "Zoom hinein — **Strg + Mausrad** oder Spreizgeste —, und du bist sofort auf ihm. Er trägt eine Notiz: [[Innen]].",
         spin: "**Strg + Ziehen** dreht den Würfel unter dem Zeiger: den, auf dem du bist, oder den kleinen in der Mitte, solange er zu sehen ist. Seine Seiten kommen immer aufrecht zur Ruhe.",
         zoom_out: "Zoom *hinaus*, und auch dieser Würfel liegt unter einem Blatt.",
+        levels: "## Ebenen
+Der Würfel, mit dem ein Notizbuch beginnt, ist **Ebene 0**: Jeder Schritt hinein zählt eins hinauf, jeder Schritt hinaus eins hinunter. Die Zahl steht in einem kleinen Rahmen in der Ecke jedes Blattes. Ein Druck darauf zeigt die Ebenen auf dem Weg durch dieses Blatt – und verlegt den Würfel eine Ebene hinein oder hinaus: Er wird nie über einen anderen Würfel gelegt, er kommt unter ihn zu liegen.",
         inside: "# Innen
 Du bist auf einem Würfel, der unter einem Blatt des Würfels liegt, von dem du kommst. Auch unter seinen sechs Blättern liegen Würfel.
 

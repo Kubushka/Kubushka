@@ -31,7 +31,8 @@ by anything that is a browser.
   named and linked to like a note.
 - **Lists that keep themselves**: `{{list: is:todo #urgent}}` shows what the
   filter lets through, always up to date; boards to move cards on, sums and
-  counts, cards to review, talks made of notes.
+  counts, cards to review — of one line or many, with pictures, films and
+  sound on them —, talks made of notes.
 - **Its own history**, a lock with a password, copies for readers, Markdown in
   and out; pictures, films and files kept inside the file.
 - **Fourteen languages**, three of them written from the right; light and dark
@@ -83,6 +84,7 @@ sheets make a die; the pips in the corner say which one you are on.
 | **Ctrl + drag**, or two fingers | turn the die, squarely, to a neighbouring sheet |
 | **Ctrl + arrow keys** | the same, by keys |
 | **Ctrl + wheel**, or a deep pinch on the middle | into the die under the middle of the sheet — it shows on the way, under what is written there — or out, to the die this one lies under |
+| The number in a frame beside a sheet's pips | the level of the die: 0 where the notebook began, counting up on the way in and down on the way out. Press it to jump to another level on the way through this sheet, or to move the die a level in or out — it is never laid over another die, it comes to lie beneath it |
 | **PageDown**, **PageUp** (touch: **⋯ → the die beneath / above**) | down a column of dice and up: beneath a die lies another, as large as it, with six sheets more — and so on down |
 | **Alt + wheel**, or a pinch | a magnifying glass for small print; a phone shows a sheet as large as it is read, and one finger slides to the rest |
 | **overview** (`M`) | every die that carries something; click to go there |
