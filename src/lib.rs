@@ -383,6 +383,28 @@ pub unsafe extern "C" fn attached(p: *mut u8, n: usize, x: f64, y: f64, ok: u32,
     });
 }
 
+/// Words were dropped on the paper.
+/// # Safety
+/// The string must come from `alloc` and be fully written.
+#[no_mangle]
+pub unsafe extern "C" fn dropped(p: *mut u8, n: usize, x: f64, y: f64, now: f64) {
+    let text = take(p, n);
+    with(now, |app| app.dropped_text(&text, Some((x, y))));
+}
+
+/// Words were pasted while no note was being written in.
+/// # Safety
+/// The string must come from `alloc` and be fully written.
+#[no_mangle]
+pub unsafe extern "C" fn pasted(p: *mut u8, n: usize, now: f64) {
+    let text = take(p, n);
+    // (where the pointer is - if it has been anywhere)
+    with(now, |app| {
+        let at = Some(app.hover).filter(|h| h.0 >= 0.0 && h.1 >= 0.0);
+        app.pasted(&text, at);
+    });
+}
+
 /// Counts changes of content, so the host can keep a draft.
 #[no_mangle]
 pub extern "C" fn rev() -> u32 {

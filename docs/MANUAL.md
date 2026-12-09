@@ -23,9 +23,14 @@ itself included. An untouched copy saves itself byte for byte.
 | Drag inside the note you are writing in | select words |
 | A second click at the same place, in the note you are writing in | selects the word there; a third click, all that the note says |
 | Drag on empty paper, or the **lasso** tool | throw a lasso around notes and ink |
+| The right mouse button on a note, or a finger resting on it | chooses the note |
+| **Ctrl + C**, **Ctrl + X**, with notes or words chosen | copy them, or cut them out of their sheet |
+| **Ctrl + V**, while no note is written in | puts them down where the pointer is — on this sheet or another |
+| Words marked on another page, dragged onto the paper | a note of them, where they are let go |
 | **Ctrl + drag**, or two fingers moving together | turn the die: always squarely, about one axis |
 | **Ctrl + arrow keys** | turn to the neighbouring sheet |
 | **Ctrl + wheel** | zoom straight into the die under the middle of the sheet, or out to the one this die lies under. On the way the die shows, under what is written over it |
+| **PageDown**, **PageUp** (or **Ctrl + Shift + ↓ ↑**; under fingers: **⋯ → the die beneath**, **the die above**) | down the column of dice: to the die *beneath* this one - as large as it, with six sheets of its own; it comes to be when it is gone to - and up again. See [Dice beneath dice](#dice-beneath-dice) |
 | **Alt + wheel** | a magnifying glass for small print: it looks at the sheet, however close, and never ends up on the die under it |
 | A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. When it has brought the middle of the sheet so close that the die there — it comes into sight under the fingers — nearly fills the window, it goes into that die; pinched together on a whole sheet, out to the die this one lies under |
 | One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, or throws a lasso |
@@ -36,7 +41,7 @@ itself included. An untouched copy saves itself byte for byte.
 | Click the pips in the corner of a sheet, or `#` | give the sheet tags |
 | **overview** | every die that carries something, and of it the sheets that do; click to go there |
 | **3D**, in the corner of the overview | the same in space, with the threads between the notes: see [The overview in space](#the-overview-in-space) |
-| **Ctrl + F** (or `/`) | the search panel: it lists what it finds, and marks it on the sheet in front. **↑ ↓** go through the list — the notes found, and the new note offered after them —, round and round; the one in full ink is where **Enter** goes: before the arrows are used, the note of exactly that name, or else the first |
+| **Ctrl + F** (or `/`) | the search panel: it lists what it finds - notes, and sheets by their tags (`#song`, `death song`) -, and marks it on the sheet in front. **↑ ↓** go through the list — the notes found, and the new note offered after them —, round and round; the one in full ink is where **Enter** goes: before the arrows are used, the note of exactly that name, or else the first |
 | **today** | opens the daily note |
 | **Ctrl + Z** / **Ctrl + Shift + Z** | undo, redo (under fingers: the two arrows among the buttons) |
 | **Ctrl + S** | save the notebook (the whole file), over itself where the browser allows |
@@ -49,6 +54,31 @@ lines would run into the writing of a note further down ends above that one in
 the same way. Only writing does that: the bare paper beside a note's lines is
 in the way of nothing.
 
+**Taking notes along.** Choose a note — the right mouse button on it, a
+finger resting on it, or a lasso around several — and **Ctrl + C** copies it,
+**Ctrl + X** cuts it out of its sheet; **copy** and **cut** stand in the row of
+things to do with what is chosen. Turn to another sheet, go into another die,
+and **Ctrl + V** puts it down where the pointer is: as wide and as large as it
+was, several notes lying to each other as they lay. **paste**, under **⋯**,
+does the same for hands that have no keys, on a free place of the sheet in
+view. A note that was cut is the same note where it is put down: what refers
+to it — `((b12))` — still does. A note that was copied is put down as a new
+one, as often as wanted. What goes to the clipboard of the device is the
+words, so they can be pasted into anything else as well; and words that come
+from anything else — copied there and pasted here, or marked on a web page
+and dragged onto the paper — are a note of their own where they are put. Put
+down over a note, they lie below it and not across it. Words chosen out of a
+note are taken along as words. Ink is not taken along: it stays where it is.
+
+In a narrow window the things to do with what is chosen stand in as many rows
+as it takes.
+
+**Esc** does what is nearest, and no more: it sends away the names offered for
+a link, or leaves the note that is being written in, or closes a list or the
+map. Only an Esc with nothing of that to do takes back the choice of notes and
+puts away the pages laid open on the paper — so a film goes on playing while
+the note beside it is left.
+
 **The pen beside a note.** A click into a note does not always write: on a link
 it follows the link, on a box it ticks the box, on a film it plays. So every
 note has a small pen, faint until the pointer is on it, at a corner that is
@@ -60,6 +90,45 @@ it puts the caret at the end of the note. The pens are there while a click
 would write: not with the drawing pen or the lasso in hand, not in a talk, not
 in a copy for readers, and not beside the note that is being written in or
 beside notes shown too small to read.
+
+### Dice beneath dice
+
+Under the middle of every sheet lies a smaller die: that is how a notebook
+goes inward. It also goes *down*. Beneath any die that carries something lies
+another die, as large as it, with six sheets of its own - and beneath that one
+another: a column of dice, for more sheets on the same level.
+
+**PageDown** (or **Ctrl + Shift + ↓**) goes to the die beneath the one in
+view; the first time, that die comes to be. **PageUp** (**Ctrl + Shift + ↑**)
+goes up again. Under fingers both stand under **⋯**: **the die beneath**, **the
+die above**. Beneath a die that has nothing on it there is nothing yet, so a
+column ends with at most one empty die - which is not kept when the notebook
+is saved.
+
+While a die of a column is in view, the column shows at the edge of the
+window: a small square for each of its dice, the one in view in full ink. A
+click or a tap on a square goes to that die.
+
+A column goes straight down under the paper: each of its dice lies exactly
+beneath the one above. So a column takes no room on the sheet it lies under,
+however long it is - in the middle of that sheet there is one die to be seen,
+as under every sheet, and going down or up the one die slides out of the
+window and the other in. Zoom out of any die of a column (**Ctrl + wheel**)
+and you are on that sheet; zoom in again and you are on the die you came out
+of - in a notebook that has just been opened, on the topmost. Each die of a
+column is turned by itself, and each has its own smaller dice under its
+sheets - which may have columns of their own.
+
+A column may be as long as it likes. Of a long one the edge of the window
+shows the fifteen squares around the die in view, and the overview in space
+steps back until the whole column is in the window.
+
+Everything that goes through the notebook goes down its columns: the overview
+names the dice of a column one after the other, the overview in space hangs
+them beneath each other on a dotted line, a talk shows their sheets in turn,
+and a die that is exported takes the columns in its wells along. A notebook
+with columns that is merged by a Kubushka from before there were columns
+loses their order: merge with the newer one.
 
 ### The overview in space
 
@@ -74,7 +143,10 @@ nothing that come to be around a notebook when it is left outward make the
 room no larger and what is in it no smaller. Where it holds several, the
 dotted lines simply meet. What connects the
 notes is drawn through the room from note to note: a link as a thread with an
-arrow where it arrives, a transclusion as a dashed one.
+arrow where it arrives, a transclusion as a dashed one. The tags of a sheet
+are written on it, after its pips: as large as reads well from where the
+camera is, and not at all on a sheet that is too far away or seen from its
+edge.
 
 A die on a sheet is three tenths the size of the die of that sheet, so one
 that lies five dice deep is a speck when the whole room is in the window. The
@@ -82,17 +154,27 @@ wheel upon the speck comes close to it, however small it is.
 
 | | |
 |---|---|
-| Drag, or one finger | turns the room - all the way round, as often as you like, and up as far as straight above |
+| Drag, or one finger | turns the room - all the way round, as often as you like, and up as far as straight above. It turns about a die, and that die stays where it is in the window: the die that was chosen, or else the one the drag begins on |
 | Wheel, or a pinch | closer and further away; what the pointer is on stays under it - a sheet, or a die that is still too small to show its sheets |
 | **Shift + drag**, the middle button, or two fingers | moves the room |
 | Click on a sheet | the camera flies there: the sheet stands in the window, square and upright, and is *in hand* |
 | Click on it again, **Enter**, or its name | opens it in the notebook |
 | Click on a thread | flies along it to the sheet it leads to - and, from there, back to where it is written |
-| Click on the name of a die | the whole die |
+| Click on the name of a die | the whole die, in the middle of the window; it is the die that is chosen |
+| **C**, or the button with the die | the same for the die that is shown: the one the pointer is on, or the one of the sheet in hand, or the one nearest the middle of the window |
 | **Tab**, **Shift + Tab** | from sheet to sheet |
-| Arrow keys, **+**, **-** | turn, closer, further |
-| **Home**, or the button with the four corners | the whole room |
+| Arrow keys, **+**, **-** | turn - about the die that is chosen -, closer, further |
+| **Home**, or the button with the four corners | the whole room; no die is chosen any more |
 | **Esc**, or **3D** again | back to the overview that lies flat |
+
+**What the room turns about.** A die is *chosen* when a sheet of it is taken
+in hand, when its name is clicked, or with **C** or the button with the die.
+While its middle is in the window the room turns about it, wherever the drag
+begins, and a small point marks that middle while it turns: so a die deep
+inside another can be looked at from all sides without swinging out of the
+window. With no die chosen - in the whole room, or after a click on nothing -
+a drag turns the room about the die it begins on, and one that begins beside
+every die turns it about what the camera looks at.
 
 The sheet in hand has a heavy edge. Its threads stand out: dark where they
 leave it, rust-red where they arrive - those are its backlinks -, and the rest
@@ -727,6 +809,14 @@ A sheet carries tags of its own. Click the pips in its corner (or press `#`)
 and type them; they are written beside the pips. The search panel finds sheets
 by their tags, lists do (`is:sheet #tag`, `sheet:#tag`), and so do style sheets.
 
+In the search panel a sheet that is found stands marked ▢, with its tags and
+what it begins with, and **Enter** or a click shows that sheet whole. Type a
+tag or the beginning of one, with or without its `#`; type several - `death
+song`, `#death #song` - and the sheets that carry all of them are found, in
+whatever order they were given. Asked for with a `#`, the sheets stand first
+in the list; asked for in plain words, the notes of that name stand before
+them. A sheet with tags and nothing written on it is found, too.
+
 A sheet also knows four things of itself: when it was **created** — first
 written on —, when it was last **modified**, and by whom each time. They stand
 under the field for its tags, and the text mirror says them with the sheet's
@@ -933,7 +1023,8 @@ ground.
 a picture, a film, a sound, or a page in a frame (PDFs included). YouTube and
 Vimeo addresses are turned into their embeddable form. Local files are dropped
 onto the paper, pasted, or chosen with **attach**; they are kept inside the
-notebook file itself and travel with it.
+notebook file itself and travel with it. A picture dragged over from a web
+page is shown from its address; words dragged over are a note.
 
 **record**, under **⋯**, records what is said into the microphone; a sign at
 the top of the window shows that it is on, and a click on it ends the

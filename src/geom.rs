@@ -491,6 +491,20 @@ pub fn child_sim(slot: usize, rot: &Quat) -> Sim {
     Sim { m: face_basis(f).mul(&rot.m3()), k, t: face_point(f, a, b) - FN[f] * (k * 0.5) }
 }
 
+/// How far apart the dice of a column are, from middle to middle, in edges of a die.
+pub const COLUMN_STEP: f64 = 1.25;
+
+/// The transform that takes the space of a die that lies beneath the die of a well - the
+/// `n`th beneath it, as large as it - into the space of the die the well is in. A column
+/// goes straight down under the paper: each die lies exactly beneath the one above, so
+/// that from the sheet only one of them is ever to be seen, however many there are.
+pub fn column_sim(slot: usize, rot: &Quat, n: usize) -> Sim {
+    let mut s = child_sim(slot, rot);
+    let (f, _) = slot_face(slot);
+    s.t = s.t - FN[f] * (n as f64 * COLUMN_STEP * s.k);
+    s
+}
+
 /// How a die that nobody has touched yet lies in its well: flat, first sheet up,
 /// so that zooming in arrives on a sheet that already fits the window.
 pub fn default_rot(_slot: usize) -> Quat {

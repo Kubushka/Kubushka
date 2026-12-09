@@ -518,6 +518,7 @@ impl App {
         }
         // (what was drawn last lies on top: a list that has come up over the buttons is what a press there means)
         if let Some(i) = self.ui.iter().rposition(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+            self.pressed = Some(self.ui[i].id);
             self.drag = Drag::Press(i);
             return;
         }
@@ -1012,10 +1013,16 @@ impl App {
         }
         match drag {
             Drag::Press(i) => {
-                if let Some(b) = self.ui.get(i).cloned() {
-                    if x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h {
-                        self.activate(b.id);
-                    }
+                // (the button that was pressed, where it is now: it may have moved in the
+                // list since - what comes and goes with the pointer is drawn before it)
+                let inside = |b: &Btn| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+                let was = self.pressed.take();
+                let hit = match self.ui.get(i).filter(|b| inside(b) && was.is_none_or(|p| p == b.id)) {
+                    Some(b) => Some(b.id),
+                    None => was.filter(|p| self.ui.iter().any(|b| b.id == *p && inside(b))),
+                };
+                if let Some(id) = hit {
+                    self.activate(id);
                 }
             }
             Drag::Ink { die, face, pts, w, t, .. } => {
@@ -1702,7 +1709,7 @@ impl App {
                         self.store.recent.iter().position(|r| r == b).unwrap_or_else(|| near(die, face))
                     }
                     Target::Sketch { die, face, .. } => near(die, face),
-                    Target::Source(_) => continue,
+                    Target::Source(_) | Target::Face { .. } => continue,
                 };
                 (rank, 0)
             } else {
@@ -2124,10 +2131,6 @@ impl App {
             }
             return true;
         }
-        if key == "Escape" {
-            // pages laid open on the paper are put away
-            host::media_cmd(0, host::CLOSE_ALL, 0.0);
-        }
         if key == "Escape" && (self.connect.is_some() || self.lang_menu || self.map || self.backs.is_some() || self.more || self.leave_list || self.versions.is_some()) {
             self.more = false;
             self.leave_list = false;
@@ -2222,6 +2225,10 @@ impl App {
         let quarter = std::f64::consts::FRAC_PI_2;
         match key {
             "Escape" => {
+                // pages laid open on the paper are put away - by an Escape that has nothing
+                // nearer to do. One that leaves a note, a list or the map does that and no
+                // more: a film goes on playing while the note beside it is left.
+                host::media_cmd(0, host::CLOSE_ALL, 0.0);
                 self.sel = Sel::default();
                 true
             }
@@ -2238,7 +2245,10 @@ impl App {
                     "ArrowUp" => (0.0, -1.0),
                     _ => (0.0, 1.0),
                 };
-                if ctrl {
+                if ctrl && shift && dy != 0.0 {
+                    // down the column of dice, or up
+                    self.go_column(dy > 0.0);
+                } else if ctrl {
                     // turn the die a quarter, so that the sheet next door comes to the front
                     let d = self.die_in_view();
                     let fr = self.frame_of(d);
@@ -2248,6 +2258,11 @@ impl App {
                 } else {
                     self.pan(-dx * 70.0, -dy * 70.0);
                 }
+                true
+            }
+            "PageDown" | "PageUp" if !ctrl && !alt => {
+                // to the die beneath this one, or the one above
+                self.go_column(key == "PageDown");
                 true
             }
             "Home" => {
@@ -2262,11 +2277,11 @@ impl App {
                 self.open_prompt(PromptKind::Find, "");
                 true
             }
-            _ if ctrl && low == "c" => {
-                let t = self.sel_text();
-                if !t.is_empty() {
-                    host::copy(&t);
-                    self.toast(self.t().copied);
+            // (the notes or words chosen go along: copied, or cut out of their sheet - and
+            // Ctrl + V puts them down, on this sheet or another)
+            _ if ctrl && (low == "c" || low == "x") => {
+                if !self.sel.is_empty() {
+                    self.op(if low == "x" { Op::Cut } else { Op::Copy });
                 }
                 true
             }
@@ -2970,8 +2985,11 @@ impl App {
             if (d, f) == keep || !self.store.dice[d].faces[f].is_empty() {
                 out.push(Slide::Sheet(d, f));
             }
+            // (the die that lies on it, and those beneath that one)
             if let Some(k) = self.store.kid(d, slot_of(f, 0)) {
-                self.sheets_under(k, keep, out);
+                for c in self.store.column(k) {
+                    self.sheets_under(c, keep, out);
+                }
             }
         }
     }
@@ -3186,6 +3204,23 @@ impl App {
                 self.more = false;
                 self.roll("");
             }
+            BtnId::ColumnGo(c) => {
+                let d = self.die_in_view();
+                if c < self.store.dice.len() && c != d && self.anim.is_none() && self.store.top(c) == self.store.top(d) {
+                    self.blur();
+                    self.step_to(d, c);
+                }
+            }
+            BtnId::Beneath | BtnId::Above => {
+                self.more = false;
+                self.go_column(id == BtnId::Beneath);
+            }
+            BtnId::Paste => {
+                self.more = false;
+                if let Some(text) = self.clip.as_ref().map(|c| c.text.clone()) {
+                    self.pasted(&text, None);
+                }
+            }
             BtnId::Me => {
                 let me = self.me.clone();
                 self.open_prompt(PromptKind::Me, &me);
@@ -3264,7 +3299,7 @@ impl App {
                 self.blur();
                 self.go_face(d, f);
             }
-            BtnId::Space | BtnId::SpaceHome | BtnId::SpaceOpen | BtnId::SpaceGo(..) | BtnId::SpaceDie(_) => self.space_press(id),
+            BtnId::Space | BtnId::SpaceHome | BtnId::SpaceShown | BtnId::SpaceOpen | BtnId::SpaceGo(..) | BtnId::SpaceDie(_) => self.space_press(id),
             BtnId::Lang => self.lang_menu = !self.lang_menu,
             BtnId::SetLang(i) => self.set_lang(i),
             BtnId::Op(o) => self.op(o),
@@ -3575,6 +3610,83 @@ impl App {
         host::frame();
     }
 
+    /// Words have been dropped on the paper - marked on a page of the web, say, and
+    /// dragged here: they are a note where they were let go, as large and as wide as
+    /// one begun there by a click. Where no sheet is under them, on a free spot of the
+    /// sheet in front.
+    pub fn dropped_text(&mut self, text: &str, at: Option<(f64, f64)>) {
+        if self.store.ro {
+            self.toast(self.t().read_only);
+            return;
+        }
+        // (lines as the notebook keeps them, and no more empty ones than part paragraphs)
+        let mut words = String::new();
+        let mut gaps = 0;
+        for line in text.replace("\r\n", "\n").replace('\r', "\n").trim().lines() {
+            let line = line.trim_end();
+            gaps = if line.trim().is_empty() { gaps + 1 } else { 0 };
+            if gaps < 2 {
+                words.push_str(line);
+                words.push('\n');
+            }
+        }
+        let words = words.trim_end();
+        if words.is_empty() {
+            return;
+        }
+        self.blur();
+        self.sel = Sel::default();
+        // (begun as a click begins a note, whatever tool is in hand)
+        let mut spot = None;
+        if let Some(at) = at {
+            let p = self.pick(at.0, at.1);
+            spot = p.face;
+            let tool = std::mem::replace(&mut self.tool, Tool::Write);
+            self.click_paper(p);
+            self.tool = tool;
+        }
+        match self.edit.as_ref().map(|e| (e.die, e.face, e.id)) {
+            Some((d, f, id)) => {
+                // (let go over a note, they are not written across it: they lie below it,
+                // or as near to there as the sheet has room)
+                let mut under = None;
+                if let Some((_, a, b)) = spot.filter(|h| h.0 == f) {
+                    for bi in 0..self.store.dice[d].faces[f].blocks.len() {
+                        if self.store.dice[d].faces[f].blocks[bi].id == id {
+                            continue;
+                        }
+                        let r = self.block_box(d, f, bi);
+                        if a >= r.0 && a <= r.0 + r.2 && b >= r.1 && b <= r.1 + r.3 {
+                            under = Some(r);
+                            break;
+                        }
+                    }
+                }
+                if let (Some(r), Some((w, size))) = (under, self.store.block(d, f, id).map(|b| (b.w, b.size))) {
+                    let lines = words.lines().count() as f64 + 1.0;
+                    let (x, y) = self.free_spot(d, f, w.min(0.9), (lines * 1.5 * size).min(0.5), (r.0, r.1 + r.3 + 1.6 * size));
+                    if let Some(bl) = self.store.block_mut(d, f, id) {
+                        (bl.x, bl.y) = (x, y);
+                    }
+                }
+                self.store.set_text(d, f, id, words);
+                self.blur();
+            }
+            None => {
+                let d = self.die_in_view();
+                let fr = self.frame_of(d);
+                let f = Self::facing(&fr.m).0;
+                let size = self.usual_size().unwrap_or((17.0 / fr.k).clamp(1e-10, 0.09));
+                let w = 28.0 * size;
+                let (a, b) = self.free_spot(d, f, w, 6.0 * size, (0.08, 0.08));
+                self.checkpoint(0);
+                self.store.add_block(d, f, a.min(0.97 - w).max(0.0), b, w, size, words);
+            }
+        }
+        self.sync_index();
+        host::frame();
+    }
+
     /// A place on a sheet where a new note of the given size would not sit on anything.
     pub fn free_spot(&mut self, d: usize, f: usize, w: f64, h: f64, prefer: (f64, f64)) -> (f64, f64) {
         let _ = f;
@@ -3839,6 +3951,8 @@ impl App {
             Op::CopyRef => self.copy_ref(),
             Op::Pin => self.pin_sel(),
             Op::Delete => self.delete_sel(),
+            Op::Copy => self.copy_sel(false),
+            Op::Cut => self.copy_sel(true),
         }
         self.sync_index();
         host::frame();
@@ -4095,6 +4209,128 @@ impl App {
         let g = self.group(s.die, s.face, &s.strokes);
         let name = self.store.sketches.get(&g).map(|k| k.name.clone()).unwrap_or_default();
         self.open_prompt(PromptKind::Name(g), &name);
+    }
+
+    /// The notes or words chosen go to the clipboard, as words - and whole notes are
+    /// remembered here as they lie, to be put down again as they were. Cut, they leave
+    /// their sheet. (Ink stays where it is: it is not taken along.)
+    fn copy_sel(&mut self, cut: bool) {
+        let s = self.sel.clone();
+        let text = self.sel_text();
+        if text.trim().is_empty() || s.die >= self.store.dice.len() {
+            return;
+        }
+        if cut && self.store.ro {
+            self.toast(self.t().read_only);
+            return;
+        }
+        // (whole notes, and nothing but whole notes: they keep their shape. Words out of
+        // notes are words, and make a note of their own where they are put down)
+        let mut notes = Vec::new();
+        let mut bb: Option<(f64, f64, f64, f64)> = None;
+        if s.ranges.is_empty() {
+            for bi in 0..self.store.dice[s.die].faces[s.face].blocks.len() {
+                let b = &self.store.dice[s.die].faces[s.face].blocks[bi];
+                if !s.blocks.contains(&b.id) {
+                    continue;
+                }
+                notes.push((b.id, b.x, b.y, b.w, b.size, b.text.clone()));
+                let r = self.block_box(s.die, s.face, bi);
+                bb = Some(match bb {
+                    Some(o) => (o.0.min(r.0), o.1.min(r.1), o.2.max(r.0 + r.2), o.3.max(r.1 + r.3)),
+                    None => (r.0, r.1, r.0 + r.2, r.1 + r.3),
+                });
+            }
+        }
+        let bb = bb.unwrap_or_default();
+        for n in &mut notes {
+            n.1 -= bb.0;
+            n.2 -= bb.1;
+        }
+        host::copy(&text);
+        self.clip = Some(Clip { text, cut, notes, span: (bb.2 - bb.0, bb.3 - bb.1) });
+        if cut {
+            // (what goes is what was taken: the notes and the words)
+            self.sel.strokes.clear();
+            self.delete_sel();
+        } else {
+            self.toast(self.t().copied);
+        }
+    }
+
+    /// Words from the clipboard are put down - at `at` in the window, or without such
+    /// a place on a free spot of the sheet in front. If they
+    /// are what was last copied or cut here as whole notes, the notes are there again
+    /// as they were: as wide, as large, lying to each other as they lay. Notes that were
+    /// cut keep their numbers - what refers to them still does. Anything else is a new note.
+    pub fn pasted(&mut self, text: &str, at: Option<(f64, f64)>) {
+        if self.store.ro {
+            self.toast(self.t().read_only);
+            return;
+        }
+        let same = |a: &str, b: &str| a.replace("\r\n", "\n").trim() == b.replace("\r\n", "\n").trim();
+        let whole = self.clip.as_ref().is_some_and(|c| !c.notes.is_empty() && same(&c.text, text));
+        if !whole {
+            self.dropped_text(text, at);
+            return;
+        }
+        self.blur();
+        let Some(clip) = self.clip.take() else { return };
+        // on the sheet under the pointer, with the corner of them where the pointer is ...
+        let (mut d, mut f, mut spot) = (usize::MAX, 0, None);
+        if let Some(at) = at {
+            let p = self.pick(at.0, at.1);
+            if let Some((pf, a, b)) = p.face.filter(|_| !p.in_pip && !self.beside_the_sheet(&p)) {
+                (d, f, spot) = (self.realize(&p), pf, Some((a, b)));
+            }
+        }
+        // ... or on the sheet in front
+        if d == usize::MAX {
+            d = self.die_in_view();
+            f = Self::facing(&self.frame_of(d).m).0;
+        }
+        let (w, h) = clip.span;
+        let (x0, y0, x1, y1) = sheet();
+        let (mut x, mut y) = match spot {
+            // (not written across a note that lies there: below it, or as near as there is room)
+            Some((a, b)) => match self.note_at(d, f, a, b) {
+                Some(r) => self.free_spot(d, f, w.min(0.9), h.min(0.6), (r.0, r.1 + r.3 + 0.03)),
+                None => (a, b),
+            },
+            None => self.free_spot(d, f, w.min(0.9), h.min(0.6), (0.08, 0.08)),
+        };
+        // (and not off the sheet)
+        x = x.clamp(x0 + 0.004, (x1 - w - 0.004).max(x0 + 0.004));
+        y = y.clamp(y0 + 0.004, (y1 - h - 0.004).max(y0 + 0.004));
+        self.checkpoint(0);
+        let mut ids = Vec::new();
+        for (id, dx, dy, bw, size, words) in &clip.notes {
+            // (a note that was cut is the same note where it is put down)
+            let kept = clip.cut && self.store.find_block(*id).is_none();
+            let new = self.store.add_block(d, f, x + dx, y + dy, *bw, *size, words);
+            if kept {
+                if let Some(bl) = self.store.block_mut(d, f, new) {
+                    bl.id = *id;
+                }
+            }
+            ids.push(if kept { *id } else { new });
+        }
+        // (put down again, they are copies: the notes themselves are on a sheet now)
+        self.clip = Some(Clip { cut: false, ..clip });
+        self.sel = Sel { die: d, face: f, blocks: ids, ..Sel::default() };
+        self.sync_index();
+        host::frame();
+    }
+
+    /// The note that is written where `(a, b)` is on a sheet: its box.
+    fn note_at(&mut self, d: usize, f: usize, a: f64, b: f64) -> Option<(f64, f64, f64, f64)> {
+        for bi in 0..self.store.dice[d].faces[f].blocks.len() {
+            let r = self.block_box(d, f, bi);
+            if a >= r.0 && a <= r.0 + r.2 && b >= r.1 && b <= r.1 + r.3 {
+                return Some(r);
+            }
+        }
+        None
     }
 
     fn copy_ref(&mut self) {

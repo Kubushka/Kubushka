@@ -31,6 +31,9 @@ pub static LANG: Lang = Lang {
         name: "nommer",
         reference: "réf",
         delete: "supprimer",
+        copy: "copier",
+        cut: "couper",
+        paste: "coller",
         linked_from: "lié depuis",
         find_prompt: "chercher",
         name_prompt: "nom",
@@ -83,6 +86,9 @@ pub static LANG: Lang = Lang {
         merged: "fusionné : {}",
         not_a_notebook: "ce fichier n'est pas un carnet",
         export_die: "exporter ce dé",
+        the_die: "le dé",
+        die_beneath: "le dé du dessous",
+        die_above: "le dé du dessus",
         print: "imprimer l'exposé",
         original: "tel qu'il était d'abord",
         lock: "verrouiller",
@@ -139,9 +145,9 @@ Chaque face est une feuille de papier. **Cliquez n’importe où et écrivez.** 
 - ce qui a été écrit dans une fenêtre plus large se voit en entier dans une étroite, en plus petit
 - **recadrer** remet la feuille d’aplomb ; sur un téléphone, il montre la feuille entière",
         wells: "## Un dé par feuille
-Sous le milieu de chaque feuille se trouve un dé plus petit, avec six feuilles à lui. Il ne se montre qu’en chemin : **Ctrl + molette**, et vous êtes dessus. Dézoomez, et ce dé-ci se révèle posé sous une feuille lui aussi. Cela continue dans les deux sens.",
+Sous le milieu de chaque feuille se trouve un dé plus petit, avec six feuilles à lui. Il ne se montre qu’en chemin : **Ctrl + molette**, et vous êtes dessus. Dézoomez, et ce dé-ci se révèle posé sous une feuille lui aussi. Cela continue dans les deux sens. Et **Page suivante** mène à un dé *sous* celui-ci — aussi grand que lui, six feuilles de plus — et **Page précédente** en remonte (au doigt : sous **⋯**).",
         where_to: "## Où aller
-Les points dans le coin comptent les feuilles. [[Écrire]] est sur le deux, [[Liens]] sur le trois, [[Dessiner]] sur le quatre, [[Des dés dans les dés]] sur le cinq, et le [[Colophon]] — avec le code source du programme — sur le six. Cliquez sur un nom, ou sur le fil qui en part ; le **plan** montre tous les dés d’un coup — et, avec **3D**, dans l’espace : glissez pour tourner, cliquez sur une feuille ou un fil pour y voler.
+Les points dans le coin comptent les feuilles. [[Écrire]] est sur le deux, [[Liens]] sur le trois, [[Dessiner]] sur le quatre, [[Des dés dans les dés]] sur le cinq, et le [[Colophon]] — avec le code source du programme — sur le six. Cliquez sur un nom, ou sur le fil qui en part ; le **plan** montre tous les dés d’un coup — et, avec **3D**, dans l’espace : glissez pour tourner, cliquez sur une feuille ou un fil pour y voler. Les étiquettes d’une feuille y sont écrites sur la feuille. **C** amène au milieu le dé sous le pointeur, et l’espace tourne alors autour de lui.
 
 ![[Devise]]",
         writing: "# Écrire
@@ -159,7 +165,7 @@ Glissez sur des mots pour les sélectionner. Un double clic prend le mot, un tro
 
 Une rangée d’outils apparaît. **G** *I* ~~B~~ ==S== `code` font ce qu’ils disent, **[[ ]]** fait des mots un lien, **relier** demande vers quoi ils doivent pointer, **extraire** les déplace dans une note à eux.
 
-Fais glisser une note, une image ou un dessin : ils se déplacent. Dans la note où tu écris, glisser sélectionne des mots ; les deux poignées sur ses côtés la déplacent et règlent sa largeur. **Ctrl + Z** annule.",
+Fais glisser une note, une image ou un dessin : ils se déplacent. Dans la note où tu écris, glisser sélectionne des mots ; les deux poignées sur ses côtés la déplacent et règlent sa largeur. **Ctrl + Z** annule. **Ctrl + C** copie la sélection, **Ctrl + X** la coupe, et **Ctrl + V** la dépose là où se trouve le pointeur — sur une autre feuille aussi. Des mots sélectionnés sur une page web se glissent sur le papier : ils deviennent une note.",
         media_hint: "Images, son et film se posent aussi sur le papier — voir [[Images, son, film]], sur le dé posé sous cette feuille.",
         styles: "## Styles
 Un bloc entre trois accents graves suivi de `css` est une feuille de style pour tout le carnet. Elle atteint les notes par leurs étiquettes (`data-tag`), leurs titres (`data-title`), ou toutes à la fois (`.note`) :
@@ -194,7 +200,7 @@ Tant qu'on n'écrit dans aucune note — **Échap** la quitte — chaque outil a
 
 Un filtre se compose de `#étiquette`, `[[Nom]]` (y renvoie), un mot ou `\"quelques mots\"` (les contient), `sheet:here`, `die:here`, `sheet:#étiquette`, et `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Un espace veut dire *et*, `|` veut dire *ou*, `-` veut dire *sauf*, les parenthèses regroupent, `limit:5` raccourcit la liste. Sans `is:`, une liste contient des notes — et les feuilles qui portent l’étiquette demandée, ou qui ont été commencées ou modifiées quand, ou par qui, elle le demande.",
         sheets: "## Feuilles
-Une feuille porte ses propres étiquettes : cliquez sur les points dans son coin, ou appuyez sur **#**. Celle-ci porte *nuit*, et la feuille de style ci-dessous l'atteint par `.sheet` :
+Une feuille porte ses propres étiquettes : cliquez sur les points dans son coin, ou appuyez sur **#**. **Ctrl + F** trouve une feuille par ses étiquettes : `#nuit`, ou plusieurs à la fois. Celle-ci porte *nuit*, et la feuille de style ci-dessous l'atteint par `.sheet` :
 
 ```css
 .sheet[data-tag=\"nuit\"] {

@@ -31,6 +31,9 @@ pub static LANG: Lang = Lang {
         name: "nomear",
         reference: "ref",
         delete: "apagar",
+        copy: "copiar",
+        cut: "cortar",
+        paste: "colar",
         linked_from: "links vindos de",
         find_prompt: "procurar",
         name_prompt: "nome",
@@ -83,6 +86,9 @@ pub static LANG: Lang = Lang {
         merged: "fundido: {}",
         not_a_notebook: "esse arquivo não é um caderno",
         export_die: "exportar este dado",
+        the_die: "o dado",
+        die_beneath: "o dado de baixo",
+        die_above: "o dado de cima",
         print: "imprimir a palestra",
         original: "como era no início",
         lock: "trancar",
@@ -139,9 +145,9 @@ Cada face é uma folha de papel. **Clique em qualquer lugar e escreva.** Markdow
 - o que foi escrito numa janela mais larga aparece inteiro numa estreita, e menor
 - **início** volta a endireitar a folha; num telemóvel mostra a folha inteira",
         wells: "## Um dado por folha
-Sob o meio de cada folha repousa um dado menor, com seis folhas próprias. Só se vê a caminho dele: **Ctrl + roda**, e está-se nele. Ao afastar-se, vê-se que este dado também repousa sob uma folha. E assim continua, nos dois sentidos.",
+Sob o meio de cada folha repousa um dado menor, com seis folhas próprias. Só se vê a caminho dele: **Ctrl + roda**, e está-se nele. Ao afastar-se, vê-se que este dado também repousa sob uma folha. E assim continua, nos dois sentidos. E **Page Down** leva a um dado *por baixo* deste — do mesmo tamanho, mais seis folhas — e **Page Up** volta a subir (com os dedos: em **⋯**).",
         where_to: "## Para onde ir
-As pintas no canto contam as folhas. [[Escrever]] está na dois, [[Links]] na três, [[Desenhar]] na quatro, [[Dados dentro de dados]] na cinco, e o [[Colofão]] — com o código-fonte do próprio programa — na seis. Clique num nome, ou no fio que sai dele; o **mapa** mostra todos os dados de uma só vez — e, com **3D**, no espaço: arraste para girar, clique numa folha ou num fio para voar até lá.
+As pintas no canto contam as folhas. [[Escrever]] está na dois, [[Links]] na três, [[Desenhar]] na quatro, [[Dados dentro de dados]] na cinco, e o [[Colofão]] — com o código-fonte do próprio programa — na seis. Clique num nome, ou no fio que sai dele; o **mapa** mostra todos os dados de uma só vez — e, com **3D**, no espaço: arraste para girar, clique numa folha ou num fio para voar até lá. Ali as etiquetas de uma folha aparecem escritas na própria folha. **C** traz para o meio o dado sob o ponteiro, e o espaço passa a girar à volta dele.
 
 ![[Lema]]",
         writing: "# Escrever
@@ -159,7 +165,7 @@ Arraste sobre as palavras para selecioná-las. Um duplo clique apanha a palavra,
 
 Aparece uma fileira de ferramentas. **N** *I* ~~R~~ ==M== `código` fazem o que dizem, **[[ ]]** transforma as palavras num link, **conectar** pede um clique naquilo para onde elas devem apontar, **extrair** transfere tudo para uma nota própria.
 
-Arraste uma nota, uma imagem ou um desenho para mudá-lo de lugar. Na nota em que se escreve, arrastar seleciona palavras; as duas alças nas laterais servem para movê-la e ajustar a largura. **Ctrl + Z** desfaz.",
+Arraste uma nota, uma imagem ou um desenho para mudá-lo de lugar. Na nota em que se escreve, arrastar seleciona palavras; as duas alças nas laterais servem para movê-la e ajustar a largura. **Ctrl + Z** desfaz. **Ctrl + C** copia o que está selecionado, **Ctrl + X** recorta e **Ctrl + V** coloca onde está o ponteiro — em outra folha também. Palavras marcadas em uma página da web podem ser arrastadas para o papel: viram uma nota.",
         media_hint: "Imagens, som e filme também cabem no papel — veja [[Imagens, som, filme]], no dado que repousa sob esta folha.",
         styles: "## Estilos
 Um bloco delimitado por três acentos graves, com `css`, é uma folha de estilo para o caderno inteiro. Ela chega às notas pelas etiquetas (`data-tag`), pelos títulos (`data-title`) ou a todas de uma vez (`.note`):
@@ -194,7 +200,7 @@ Quando nenhuma nota está em edição — **Esc** sai da nota — cada ferrament
 
 Um filtro é feito de `#etiqueta`, `[[Nome]]` (com link para lá), uma palavra ou `\"algumas palavras\"` (contém essas palavras), `sheet:here`, `die:here`, `sheet:#etiqueta`, e `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Um espaço significa *e*, `|` significa *ou*, `-` significa *não*, parênteses agrupam, `limit:5` encurta a lista. Sem `is:`, uma lista contém notas — e as folhas que têm a etiqueta pedida, ou que foram começadas ou alteradas quando, ou por quem, ela pergunta.",
         sheets: "## Folhas
-Uma folha tem etiquetas próprias: clique nas pintas do canto, ou pressione **#**. Esta leva a etiqueta *noite*, e a folha de estilo abaixo chega até ela como `.sheet`:
+Uma folha tem etiquetas próprias: clique nas pintas do canto, ou pressione **#**. **Ctrl + F** encontra uma folha pelas suas etiquetas: `#noite`, ou várias de uma vez. Esta leva a etiqueta *noite*, e a folha de estilo abaixo chega até ela como `.sheet`:
 
 ```css
 .sheet[data-tag=\"noite\"] {

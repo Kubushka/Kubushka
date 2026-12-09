@@ -103,7 +103,14 @@ async function launch(url, { width = 1280, height = 800, phone = false, scheme =
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   // (a phone: fingers on glass, and no pointer)
   if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  const fingers = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 6, radiusY: 6, force: 0.5 })) });
+  // (after two fingers this browser, having no window, now and then stops giving the page frames - and then
+  // holds every touch back for a second, so that a swipe reaches the page as a finger that rests. Before
+  // a finger comes down the page is asked whether it still gets frames, and if not it is brought to the front)
+  const frames = async () => (await send('Runtime.evaluate', { expression: 'new Promise((r) => { requestAnimationFrame(() => r(1)); setTimeout(() => r(0), 150); })', awaitPromise: true, returnByValue: true })).result.value;
+  const fingers = async (type, pts) => {
+    if (type === 'touchStart' && !(await frames())) await send('Page.bringToFront');
+    return send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 6, radiusY: 6, force: 0.5 })) });
+  };
   const p = {
     logs,
     send,
@@ -1329,7 +1336,7 @@ try {
     const framed = await p.eval('kubushka.htmlPicture("<b>bold</b> words", 200, 80, 1).then((c) => c ? c.width + "x" + c.height : "none")');
     check('a talk is printed, a slide a page', printed === 2 && sheets === 2 && pdf.length > 20000 && new Set(pictures).size === 2 && !after.talk && after.buttons === first.buttons && !(await p.eval('!!document.getElementById("print")')), `${printed} pictures (${pictures.join(' ')}), ${sheets} pages of PDF (${pdf.length} bytes), ${after.buttons} buttons, talk ${JSON.stringify(after.talk)}`);
     check('HTML in a note can be drawn for the print', framed === '200x80', framed);
-    check('what is done less often is on a menu of its own', menu.buttons === first.buttons + 12 && !!menu.history_btn && !!menu.lock_btn && !!menu.paper_btn && !menu.share_btn, `${menu.buttons} buttons`);
+    check('what is done less often is on a menu of its own', menu.buttons === first.buttons + 13 && !!menu.beneath_btn && !menu.above_btn && !!menu.history_btn && !!menu.lock_btn && !!menu.paper_btn && !menu.share_btn, `${menu.buttons} buttons`);
     await p.close();
   }
   // what a notebook does besides: days that come again and the month they fall in, a chart,
@@ -1775,6 +1782,396 @@ try {
     await pull(gap + 22, 0);
     const over = [await cut(), ...(await p.probe()).long.map((l) => l[3]), (await p.loc('Aside'))[1]];
     check('… and where its lines would run into the other note it ends above that one, with a bar to wind it by', over[0] === 1 && over[1] < over[2] && over[1] > over[2] - 40 && p.logs.length === 0, JSON.stringify(over) + p.logs.join(' | '));
+    await p.close();
+
+    // a note with nothing in it is no note: nothing shows of it, and it must not be there
+    // (a notebook saved with the caret in a note just begun holds one - here right under the lines of the tall note)
+    const held = { ...store, dice: [{ f: [{ b: [[1, 0.3, 0.1, 0.595, 0.0178, tall], [2, 0.32, 0.4, 0.3, 0.0178, '']] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/unwritten.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(held) + b)));
+    p = await launch(origin + '/unwritten.html');
+    await p.settle();
+    const opened = [(await p.probe()).blocks, await cut()];
+    check('a notebook that was saved with an empty note opens without it, and nothing unseen cuts the note above it short', opened[0] === 1 && opened[1] === 0, JSON.stringify(opened));
+    // ... and undo leaves none behind: a note is moved, another begun, written and left
+    const was = (await p.loc('Tall')).slice(0, 2);
+    await pull(-150, 60);
+    const moved = (await p.loc('Tall')).slice(0, 2);
+    await p.click(900, 520);
+    await p.type('soon gone');
+    await p.key('Escape');
+    await p.tick(2);
+    const written = (await p.probe()).blocks;
+    // (one step back is the moment before its first letter: the note was there then, with nothing in it)
+    await p.key('z', CTRL);
+    await p.tick(2);
+    const unwritten = [(await p.probe()).blocks, ...(await p.loc('Tall')).slice(0, 2)];
+    // (and the step before that is the move, not the beginning of a note that is gone already)
+    await p.key('z', CTRL);
+    await p.tick(2);
+    const unmoved = [(await p.probe()).blocks, ...(await p.loc('Tall')).slice(0, 2)];
+    await p.key('y', CTRL);
+    await p.key('y', CTRL);
+    await p.tick(2);
+    const redone = (await p.probe()).blocks;
+    check('to undo the writing of a new note takes the note away, and leaves no empty one that nobody sees; the step before it is what was done before, and both are done again',
+      written === 2 && unwritten[0] === 1 && near(unwritten[1], moved[0], 1) && near(moved[0], was[0] - 150, 2) && unmoved[0] === 1 && near(unmoved[1], was[0], 1) && near(unmoved[2], was[1], 1) && redone === 2 && p.logs.length === 0,
+      JSON.stringify([was, moved, written, unwritten, unmoved, redone]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // words dropped on the paper; Escape and a page laid open; a chosen note copied, cut and put down
+  {
+    pages.set('/laid.html', Buffer.from('a page of the test, laid open on the paper'));
+    const carried = '# Carried\nThis note is taken along.\n- one\n- two';
+    const notes = [[1, 0.05, 0.06, 0.4, 0.0178, carried], [2, 0.05, 0.4, 0.45, 0.0178, '# Showing\n![a page|300x160](' + origin + '/laid.html)\nwords after it']];
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 20, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [{ b: notes }, {}, {}, {}, {}, {}] }] };
+    const page = Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b));
+    pages.set('/carry.html', page);
+    p = await launch(origin + '/carry.html');
+    await p.settle();
+    // (the notes of the first die, sheet by sheet: number, first line, where)
+    const lie = async () => JSON.parse(await p.eval('kubushka.notes()')).dice[0].f.map((f) => (f && f.b ? f.b.map((b) => [b[0], b[5].split('\n')[0], +b[1].toFixed(3), +b[2].toFixed(3), +b[3].toFixed(3), +b[4].toFixed(4)]) : []));
+    const let_fall = (x, y, kinds) => p.eval(`(() => { const dt = new DataTransfer(); for (const [k, v] of ${JSON.stringify(kinds)}) dt.setData(k, v); window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: ${x}, clientY: ${y}, bubbles: true, cancelable: true })); })()`);
+    await let_fall(820, 150, [['text/plain', 'Words marked on a page\r\nand a second line\r\n\r\n\r\n\r\nand a paragraph after a wide gap  '], ['text/html', 'Words']]);
+    await p.tick(3);
+    const fell = (await lie())[0];
+    const whole = JSON.parse(await p.eval('kubushka.notes()')).dice[0].f[0].b[2][5];
+    const car = await p.loc('Carried');
+    await let_fall(car[0] + 30, car[1] + 30, [['text/plain', 'let go over a note']]);
+    await p.tick(3);
+    const onto = (await lie())[0];
+    check('words marked on another page and dragged onto the paper are a note where they are let go - and let go over a note, they lie below it, not across it',
+      fell.length === 3 && fell[2][1] === 'Words marked on a page' && whole === 'Words marked on a page\nand a second line\n\nand a paragraph after a wide gap' && near(fell[2][2], 820 / 800 - 0.3, 0.01) && fell[2][3] > 0.1 && fell[2][3] < 0.25
+      && onto.length === 4 && onto[3][1] === 'let go over a note' && near(onto[3][2], 0.05, 0.03) && onto[3][3] > 0.15 && onto[3][3] < 0.4 && (await p.probe()).sel.blocks === 0 && p.logs.length === 0, JSON.stringify([fell, whole, onto]) + p.logs.join(' | '));
+
+    // Escape does what is nearest, and no more: it leaves the note - the page laid open stays
+    const open = () => p.eval(`[...document.querySelectorAll('#frames iframe')].filter((f) => f.style.visibility !== 'hidden').length`);
+    const sh = await p.loc('Showing');
+    await p.click(sh[0] + 100, sh[1] + 90);
+    await p.tick(5);
+    await sleep(300);
+    await p.tick(3);
+    const laid = await open();
+    await p.click(sh[0] + 30, sh[1] + sh[3] - 8);
+    await p.tick(3);
+    const writing = (await p.eval('document.activeElement && document.activeElement.id')) === 'quill';
+    await p.key('Escape');
+    await p.tick(3);
+    const left = [(await p.eval('document.activeElement && document.activeElement.id')) === 'quill', await open()];
+    await p.key('Escape');
+    await p.tick(3);
+    const away = await open();
+    check('Escape leaves the note that is written in and no more: a page laid open on the paper - a film that plays - stays; an Escape with nothing nearer to do puts it away',
+      laid === 1 && writing && left[0] === false && left[1] === 1 && away === 0 && p.logs.length === 0, JSON.stringify([laid, writing, left, away]) + p.logs.join(' | '));
+
+    // a note chosen with the right button goes along with Ctrl + C or Ctrl + X, and Ctrl + V puts it down
+    const right = async (x, y) => {
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 });
+      await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 });
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', buttons: 0, clickCount: 1 });
+      await p.tick(3);
+    };
+    const point = (x, y) => p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 });
+    // (what the keys Ctrl + V bring: the words on the clipboard of the device)
+    const put_down = (text) => p.eval(`(() => { const dt = new DataTransfer(); dt.setData('text/plain', ${JSON.stringify(text)}); const e = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }); document.dispatchEvent(e); return e.defaultPrevented; })()`);
+    await right(car[0] + 30, car[1] + 30);
+    const chosen = (await p.probe()).sel.blocks;
+    await p.key('c', CTRL);
+    await p.tick(2);
+    await point(800, 520);
+    const took = await put_down(carried);
+    await p.tick(3);
+    const twice = (await lie())[0];
+    const copy = twice[4] || [];
+    check('a note chosen with the right button is copied with Ctrl + C, and Ctrl + V puts a copy of it down where the pointer is: as wide and as large as it is, and chosen, to be dragged on',
+      chosen === 1 && took === true && twice.length === 5 && twice[0][0] === 1 && copy[0] !== 1 && copy[1] === '# Carried' && near(copy[2], 0.7, 0.01) && near(copy[3], 0.65, 0.01) && copy[4] === 0.4 && copy[5] === 0.0178 && (await p.probe()).sel.blocks === 1 && p.logs.length === 0,
+      JSON.stringify([chosen, took, twice]) + p.logs.join(' | '));
+    await p.key('Escape');
+    await p.tick(2);
+    await right(car[0] + 30, car[1] + 30);
+    await p.key('x', CTRL);
+    await p.tick(3);
+    const gone = (await lie())[0];
+    await p.key('ArrowRight', CTRL);
+    await p.settle();
+    await point(500, 300);
+    await put_down(carried);
+    await p.tick(3);
+    const there = await lie();
+    // (words that were not copied here are a note of their own - below the one the pointer is on)
+    await put_down('words from somewhere else');
+    await p.tick(3);
+    const more = (await lie())[1];
+    for (let i = 0; i < 3; i++) await p.key('z', CTRL);
+    await p.tick(3);
+    const back = await lie();
+    check('… cut with Ctrl + X it leaves its sheet, and put down on another it is the same note, by its number; words from elsewhere are put down as a note of their own; and each step is taken back',
+      gone.length === 4 && !gone.some((b) => b[0] === 1) && there[0].length === 4 && there[1].length === 1 && there[1][0][0] === 1 && there[1][0][1] === '# Carried' && there[1][0][4] === 0.4
+      && more.length === 2 && more[1][1] === 'words from somewhere else' && more[1][3] > there[1][0][3] + 0.05 && back[0].length === 5 && back[0].some((b) => b[0] === 1) && back[1].length === 0 && p.logs.length === 0,
+      JSON.stringify([gone, there, more, back]) + p.logs.join(' | '));
+    await p.close();
+
+    // ... and by touch: what can be done with what is chosen stands in as many rows as it takes
+    pages.set('/carry.html', Buffer.from(String(page).replace(JSON.stringify(store), JSON.stringify({ ...store, dice: [{ f: [{ b: [[1, 0.05, 0.3, 0.4, 0.0178, carried]] }, {}, {}, {}, {}, {}] }] }))));
+    p = await launch(origin + '/carry.html', { width: 412, height: 915, phone: true });
+    await p.settle();
+    const held = await p.loc('Carried');
+    await p.swipe([[held[0] + 40, held[1] + 40]], 700);
+    await p.tick(3);
+    let ph = await p.probe();
+    const row = [ph.sel.blocks, ph.copy_btn, ph.cut_btn, ph.delete_btn, ph.pin_btn];
+    if (ph.cut_btn) await p.tap(...ph.cut_btn);
+    await p.tick(3);
+    const taken = (await p.probe()).blocks;
+    await p.tap(...(await p.probe()).more_btn);
+    await p.tick(3);
+    ph = await p.probe();
+    const offered = ph.paste_btn;
+    if (offered) await p.tap(...offered);
+    await p.tick(3);
+    const down = (await lie())[0];
+    check('on a phone the things to do with what is chosen stand in as many rows as it takes, none beyond the edge of the window; cut is among them, and paste under the three dots puts the note down again',
+      row[0] === 1 && [row[1], row[2], row[3], row[4]].every((b) => b && b[0] > 0 && b[0] < 400) && taken === 0 && !!offered && down.length === 1 && down[0][0] === 1 && down[0][1] === '# Carried' && down[0][4] === 0.4 && p.logs.length === 0,
+      JSON.stringify([row, taken, offered, down]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // the overview in space writes the tags of a sheet on the sheet
+  {
+    const face = (t, b) => ({ t, b });
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 40, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [
+      face('Death Song', [[1, 0.05, 0.2, 0.5, 0.0178, '# A song\nfirst line\nsecond line']]),
+      face('Love', [[3, 0.1, 0.2, 0.5, 0.0178, '# Another\nlines\nand lines']]),
+      { b: [[5, 0.1, 0.2, 0.5, 0.0178, '# No tags here\nwords']] }, {}, {}, {}] }] };
+    pages.set('/tagged.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/tagged.html');
+    await p.settle();
+    const room = async () => { for (let i = 0; i < 150; i++) { await sleep(30); await p.tick(); const s = (await p.probe()).space; if (!s || !s.busy) break; } await p.tick(3); return (await p.probe()).space; };
+    await p.key('m');
+    await p.tick(3);
+    const at3 = await p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === '3D'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await p.click(...at3);
+    // (the camera stands before the first sheet, then before the second, then before the one without tags)
+    const first = await room();
+    await p.key('Tab');
+    const second = await room();
+    await p.key('Tab');
+    const third = await room();
+    const on = (s, f) => s.tagged.find((t) => t[0] === 0 && t[1] === f);
+    check('in the overview in space the tags of a sheet are written on the sheet, after its pips, as large as reads from where the camera is - and a sheet without tags has none',
+      JSON.stringify(first.focus) === '[0,0]' && !!on(first, 0) && on(first, 0)[2] >= 9 && JSON.stringify(second.focus) === '[0,1]' && !!on(second, 1) && on(second, 1)[2] >= 9
+      && JSON.stringify(third.focus) === '[0,2]' && !on(third, 2) && third.tagged.every((t) => t[1] < 2 && t[2] >= 7) && p.logs.length === 0, JSON.stringify([first.focus, first.tagged, second.focus, second.tagged, third.focus, third.tagged]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // the room of the overview turns about the die that was chosen
+  {
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 40, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [
+      { f: [{ b: [[1, 0.05, 0.2, 0.4, 0.0178, '# Outer one\nfirst line']] }, { b: [[2, 0.1, 0.2, 0.4, 0.0178, '# Outer two\nlines']] }, {}, {}, {}, {}] },
+      { p: [0, 1], f: [{ b: [[3, 0.05, 0.2, 0.4, 0.0178, '# Inner one\nwords']] }, { b: [[4, 0.1, 0.2, 0.4, 0.0178, '# Inner two\nwords']] }, {}, {}, {}, {}] }] };
+    pages.set('/about.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/about.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    const room = async () => { for (let i = 0; i < 150; i++) { await sleep(30); await p.tick(); const s = (await p.probe()).space; if (!s || !s.busy) break; } await p.tick(3); return (await p.probe()).space; };
+    const named = (label) => p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const turn = async (from, by) => { const pts = []; for (let i = 0; i <= 8; i++) pts.push([from[0] + by[0] * i / 8, from[1] + by[1] * i / 8]); await p.drag(pts); return room(); };
+    const of = (s, d, f) => s.seen.find((l) => l[0] === d && l[1] === f);
+    await p.key('m');
+    await p.tick(3);
+    await p.click(...(await named('3D')));
+    const open = await room();
+    // (begun beside every die, with none chosen: about what the camera looks at, as ever)
+    const beside = await turn([60, 200], [80, 0]);
+    // (begun on a die: about that die)
+    const held = await turn([of(beside, 0, 0)[2], of(beside, 0, 0)[3]], [-120, 30]);
+    // a sheet of the small die in hand: the small die is chosen
+    let hand = held;
+    for (let i = 0; i < 6 && !(hand.focus && hand.focus[0] === 1); i++) { await p.key('Tab'); hand = await room(); }
+    const far = await turn([80, 150], [300, 60]);
+    const again = await turn([900, 600], [-200, -100]);
+    check('in the overview in space the room turns about a die, and that die stays where it is in the window: the die of the sheet in hand, wherever the drag begins - or, with none chosen, the die the drag begins on; begun beside them all it turns about what the camera looks at',
+      open.chosen === null && beside.about === null && JSON.stringify(beside.t) === JSON.stringify(open.t) && held.about && held.about[0] === 0 && held.chosen === null
+      && hand.focus[0] === 1 && hand.chosen === 1 && far.about && far.about[0] === 1 && Math.abs(far.yaw - hand.yaw) > 0.5 && JSON.stringify(far.t) !== JSON.stringify(hand.t)
+      && Math.abs(far.about[1] - 640) < 1.5 && again.about[0] === 1 && Math.abs(again.about[1] - far.about[1]) < 0.6 && Math.abs(again.about[2] - far.about[2]) < 0.6 && p.logs.length === 0,
+      JSON.stringify([open.chosen, beside.about, held.about, hand.focus, hand.chosen, hand.t, far.about, far.t, again.about]) + p.logs.join(' | '));
+    // the whole room: none is chosen; the button, and C, bring the die that is shown
+    await p.key('Home');
+    const home = await room();
+    await p.click(...(await named('the die')));
+    const whole = await room();
+    await p.key('Home');
+    await room();
+    // (the pointer rests on the large die)
+    const at = of(await room(), 0, 0);
+    await turn([at[2], at[3]], [8, 0]);
+    await p.key('c');
+    const keyed = await room();
+    const then = await turn([60, 120], [90, 20]);
+    check('the whole room has no die chosen; the button with the die brings the die of the sheet in hand into the middle of the window, whole, and C the die the pointer is on - and that one is then what the room turns about',
+      home.chosen === null && whole.chosen === 1 && whole.focus === null && whole.r < home.r * 0.6 && keyed.chosen === 0 && keyed.r > whole.r * 1.5 && then.about && then.about[0] === 0 && Math.abs(then.about[1] - 640) < 1.5 && p.logs.length === 0,
+      JSON.stringify([home.chosen, home.r, whole.chosen, whole.focus, whole.r, keyed.chosen, keyed.r, then.about]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // a tap on a row under the three dots does what the row says, whatever lies under the row on the paper
+  {
+    p = await launch(origin + '/kubushka.html?lang=de', { width: 412, height: 915, phone: true });
+    await p.settle();
+    await p.tap(...(await p.probe()).more_btn);
+    const rows = await p.probe();
+    await p.tap(...rows.lock_btn);
+    for (let i = 0; i < 40 && !(await p.eval('!!document.getElementById("lock")')); i++) await sleep(50);
+    const asked = await p.eval('!!document.getElementById("lock")');
+    check('on a phone held upright a tap on a row under the three dots does what the row says, though the row lies over a note - the buttons that come with the finger on the note do not get in its way',
+      !!rows.lock_btn && asked && p.logs.length === 0, JSON.stringify([rows.lock_btn, asked]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // dice lie beneath dice: a column of dice that are equally large
+  {
+    const settle = async () => { for (let i = 0; i < 80; i++) { await sleep(50); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(3); };
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 40, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [
+      { f: [{ b: [[1, 0.1, 0.15, 0.4, 0.03, '# The top die\nfirst line']] }, { b: [[2, 0.1, 0.2, 0.4, 0.03, '# Top, sheet two\nlines']] }, {}, {}, {}, {}] }] };
+    pages.set('/column.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/column.html?lang=en', { width: 1280, height: 800 });
+    await settle();
+    const now = async () => { const pr = await p.probe(); return { front: pr.front, column: pr.column, k: pr.k, blocks: pr.blocks }; };
+    const named = (label) => p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const seek = async (words) => { await p.key('f'); await settle(); await p.type(words); await p.key('Enter'); await settle(); return now(); };
+    const top = await now();
+    await p.key('PageDown');
+    await settle();
+    const second = await now();
+    await p.click(300, 250);
+    await p.tick(2);
+    await p.type('# Beneath\nwritten on the second die');
+    await p.key('Escape');
+    await settle();
+    const wrote = await now();
+    await p.key('PageDown');
+    await settle();
+    const third = await now();
+    // (beneath a die that has nothing on it there is nothing yet)
+    await p.key('PageDown');
+    await settle();
+    const foot = await now();
+    await p.key('PageUp');
+    await settle();
+    const up = await now();
+    check('PageDown goes to the die beneath the one in view - there is one as soon as it is gone to -, as large as it and with six sheets of its own; what is written there is on that die; beneath an empty die there is none yet; PageUp goes up again',
+      JSON.stringify(top.column) === '[0,1]' && JSON.stringify(second.column) === '[1,2]' && second.front[0] !== top.front[0] && Math.abs(second.k / top.k - 1) < 0.01
+      && wrote.blocks === top.blocks + 1 && JSON.stringify(wrote.front) === JSON.stringify(second.front) && JSON.stringify(third.column) === '[2,3]'
+      && JSON.stringify(foot.column) === '[2,3]' && JSON.stringify(foot.front) === JSON.stringify(third.front) && JSON.stringify(up.column) === '[1,3]' && JSON.stringify(up.front) === JSON.stringify(second.front) && p.logs.length === 0,
+      JSON.stringify([top, second, wrote, third, foot, up]) + p.logs.join(' | '));
+    // the squares at the edge of the window: one for each die of the column, and a click goes there
+    const first = await named('the die 1');
+    const all = await p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].map((b) => b.textContent.trim()).filter((t) => /^the die \\d+$/.test(t)).length; })()`);
+    if (first) await p.click(...first);
+    await settle();
+    const clicked = await now();
+    // out to the sheet the column lies under, and in again: into the topmost die
+    for (let i = 0; i < 3; i++) { await p.wheel(640, 400, 120, CTRL); await p.tick(2); }
+    await settle();
+    const out = await now();
+    // saved and opened again: the column is there, without the empty die at its foot
+    const home = await seek('The top die');
+    const html = await p.eval('kubushka.serialize().html');
+    await p.close();
+    pages.set('/column2.html', Buffer.from(html));
+    p = await launch(origin + '/column2.html?lang=en', { width: 1280, height: 800 });
+    await settle();
+    const opened = await now();
+    // (what was written on the second die is found on the second die)
+    const found = await seek('Beneath');
+    await p.key('PageUp');
+    await settle();
+    const above = await now();
+    check('a column shows at the edge of the window, a square to each die, and a click on one goes to that die; zoomed out of, it lies on the sheet its topmost die lies under; and a notebook that is saved keeps its columns - without the empty die at the foot',
+      all === 3 && !!first && JSON.stringify(clicked.column) === '[0,3]' && JSON.stringify(clicked.front) === JSON.stringify(top.front) && JSON.stringify(out.column) === '[0,1]' && out.front[0] !== top.front[0]
+      && JSON.stringify(home.front) === JSON.stringify(top.front) && JSON.stringify(opened.column) === '[0,2]' && JSON.stringify(opened.front) === JSON.stringify(top.front)
+      && JSON.stringify(found.column) === '[1,2]' && found.front[0] !== top.front[0] && JSON.stringify(above.column) === '[0,2]' && JSON.stringify(above.front) === JSON.stringify(top.front) && p.logs.length === 0,
+      JSON.stringify([all, first, clicked, out, home, opened, found, above]) + p.logs.join(' | '));
+    // the overview names the dice of the column one after the other, and the room hangs them beneath each other
+    const room = async () => { for (let i = 0; i < 150; i++) { await sleep(30); await p.tick(); const s = (await p.probe()).space; if (!s || !s.busy) break; } await p.tick(3); return (await p.probe()).space; };
+    await p.key('m');
+    await p.tick(3);
+    await p.click(...(await named('3D')));
+    const sp = await room();
+    const ys = (d) => sp.seen.filter((l) => l[0] === d).map((l) => l[3]);
+    const dice = [...new Set(sp.seen.map((l) => l[0]))];
+    const mid = (d) => ys(d).reduce((a, y) => a + y, 0) / ys(d).length;
+    check('in the overview in space the dice of a column hang one beneath the other, equally large',
+      sp.dice === 2 && dice.length === 2 && mid(dice[1]) > mid(dice[0]) + 60 && p.logs.length === 0, JSON.stringify([sp.dice, dice, dice.map(mid)]) + p.logs.join(' | '));
+    await p.close();
+    // by touch alone: the rows under the three dots, and the squares
+    p = await launch(origin + '/column2.html?lang=en', { width: 412, height: 915, phone: true });
+    await settle();
+    await p.tap(...(await p.probe()).more_btn);
+    await p.tick(3);
+    const rows = await p.probe();
+    if (rows.beneath_btn) await p.tap(...rows.beneath_btn);
+    await settle();
+    const down = await now();
+    await p.tap(...(await p.probe()).more_btn);
+    await p.tick(3);
+    const rows2 = await p.probe();
+    if (rows2.above_btn) await p.tap(...rows2.above_btn);
+    await settle();
+    const back = await now();
+    check('on a phone the die beneath and the die above are under the three dots: a tap goes down the column and up again',
+      !!rows.beneath_btn && !rows.above_btn && JSON.stringify(down.column) === '[1,2]' && !!rows2.above_btn && JSON.stringify(back.column) === '[0,2]' && p.logs.length === 0,
+      JSON.stringify([rows.beneath_btn, rows.above_btn, down, rows2.above_btn, back]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // a long column: the dice lie exactly beneath each other, so many of them are in the way of nothing
+  {
+    const settle = async () => { for (let i = 0; i < 80; i++) { await sleep(50); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(3); };
+    const N = 12;
+    const dice = [{ f: [{ b: [[1, 0.1, 0.1, 0.3, 0.03, '# The sheet above']] }, {}, {}, {}, {}, {}] }];
+    for (let i = 0; i < N; i++) { const d = { p: [0, 0], f: [{ b: [[10 + i, 0.1, 0.15, 0.4, 0.03, '# Storey ' + (i + 1) + '\nline']] }, {}, {}, {}, {}, {}] }; if (i > 0) d.a = i; dice.push(d); }
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 100, cam: { base: 1, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice };
+    pages.set('/storeys.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/storeys.html?lang=en', { width: 1280, height: 800 });
+    await settle();
+    const at = async (w) => { const l = await p.loc(w); return l ? [Math.round(l[0]), Math.round(l[1]), l[4]] : null; };
+    const named = (label) => p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const first = await at('Storey 1');
+    const down = [];
+    for (let i = 1; i < N; i++) {
+      await p.key('PageDown');
+      await settle();
+      down.push([(await p.probe()).column[0], await at('Storey ' + (i + 1))]);
+    }
+    const squares = await p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].map((b) => b.textContent.trim()).filter((t) => /^the die \\d+$/.test(t)).length; })()`);
+    // by a square: many dice up in one step
+    const third = await named('the die 3');
+    if (third) await p.click(...third);
+    await settle();
+    const jumped = (await p.probe()).column;
+    // out to the sheet the column lies under, to rest there: its dice lie in one place of it
+    for (let i = 0; i < 3; i++) { await p.wheel(640, 400, 120, CTRL); await p.tick(2); }
+    await p.key('h');
+    await settle();
+    const out = await p.probe();
+    const [a1, a3, a12] = [await at('Storey 1'), await at('Storey 3'), await at('Storey 12')];
+    // and in again: to the die the view came out of
+    await p.key('f'); await settle(); await p.type('Storey 12'); await p.key('Enter'); await settle();
+    const found = (await p.probe()).column;
+    check('a column of twelve dice goes straight down under the paper: each die comes to lie in the window where the one above lay, the squares at the edge show them all and one of them goes many dice up in a step; on the sheet the column lies under, its dice lie in one place; and what is searched for at its foot is gone to',
+      !!first && down.length === N - 1 && down.every(([rank, l], i) => rank === i + 1 && !!l && l[0] === first[0] && l[1] === first[1]) && squares === N && !!third && JSON.stringify(jumped) === '[2,12]'
+      && JSON.stringify(out.column) === '[0,1]' && !!a1 && !!a3 && !!a12 && a1[0] === a3[0] && a1[1] === a3[1] && a3[0] === a12[0] && a3[1] === a12[1] && JSON.stringify(found) === '[11,12]' && p.logs.length === 0,
+      JSON.stringify([first, down, squares, third, jumped, out.column, a1, a3, a12, found]) + p.logs.join(' | '));
+    // the room steps back until the whole column is in the window
+    const room = async () => { for (let i = 0; i < 150; i++) { await sleep(30); await p.tick(); const s = (await p.probe()).space; if (!s || !s.busy) break; } await p.tick(3); return (await p.probe()).space; };
+    await p.key('m');
+    await p.tick(3);
+    await p.click(...(await named('3D')));
+    const sp = await room();
+    const ys = sp.seen.filter((l) => l[0] >= 1).map((l) => l[3]);
+    const seenDice = new Set(sp.seen.map((l) => l[0])).size;
+    check('in the overview in space a long column hangs whole in the window',
+      seenDice === N + 1 && Math.min(...ys) > 0 && Math.max(...ys) < 760 && p.logs.length === 0, JSON.stringify([sp.dice, seenDice, Math.round(Math.min(...ys)), Math.round(Math.max(...ys))]) + p.logs.join(' | '));
     await p.close();
   }
 
@@ -3339,6 +3736,49 @@ try {
     check('the note of exactly the name asked for is the one marked; other words set the mark to the first again; and the new note, chosen with the arrows, is begun by Enter',
       exact.picked !== null && idOf(exact.finds[exact.picked]) === 4 && !exact.make && reset.prompt === 'beta x' && reset.picked === 0 && two.picked === 0 && two.make && last.picked === two.finds.length && made.blocks === went.blocks + 1,
       JSON.stringify([exact, reset, two, last, made]));
+    await p.close();
+  }
+  // the search finds sheets by the tags they carry
+  {
+    const settle = async () => { for (let i = 0; i < 60; i++) { await sleep(50); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(2); };
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 40, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [
+      { t: 'Death Song', b: [[1, 0.05, 0.2, 0.5, 0.0178, '# A song\nfirst line']] },
+      { t: 'Love Song', b: [[3, 0.1, 0.2, 0.5, 0.0178, '# Another\nlines']] },
+      { t: 'death' },
+      { b: [[5, 0.1, 0.2, 0.5, 0.0178, '# Of the sea\nwords that say #song in passing']] }, {}, {}] }] };
+    pages.set('/bytag.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/bytag.html?lang=en', { width: 1400, height: 900 });
+    await settle();
+    const ask = async (q, keys = []) => {
+      await p.key('f');
+      await settle();
+      await p.type(q);
+      await p.tick(2);
+      const finds = (await p.probe()).finds;
+      for (const k of keys) await p.key(k);
+      await p.key('Enter');
+      await settle();
+      const pr = await p.probe();
+      return { finds, front: pr.front, prompt: pr.prompt };
+    };
+    const sheets = (r) => r.finds.filter((f) => f.startsWith('\u25a2'));
+    const love = await ask('#love');
+    const both = await ask('death song');
+    const hash = await ask('#song');
+    const plain = await ask('song');
+    const bare = await ask('death', ['ArrowDown']);
+    const turned = await ask('#SONG #death');
+    const none = await ask('#nowhere');
+    check('the search finds a sheet by its tags and shows it whole: by one tag, with its # or without, or by several in any order - then by the sheets that carry them all; a sheet with tags and nothing on it is found as well',
+      sheets(love).length === 1 && love.finds[0].includes('#Love') && JSON.stringify(love.front) === '[0,1]' && love.prompt === undefined
+      && sheets(both).length === 1 && both.finds[0].includes('#Death #Song') && both.finds[0].includes('A song') && JSON.stringify(both.front) === '[0,0]'
+      && sheets(bare).length === 2 && bare.finds[1].includes('sheet 3') && JSON.stringify(bare.front) === '[0,2]'
+      && sheets(turned).length === 1 && turned.finds[0].includes('#Death #Song') && JSON.stringify(turned.front) === '[0,0]' && sheets(none).length === 0 && p.logs.length === 0,
+      JSON.stringify([love, both, bare, turned, none]) + p.logs.join(' | '));
+    check('asked for with a #, the sheets that carry the tag stand first in the list, before the notes that say it; asked for in plain words, the note of that name stands before them',
+      sheets(hash).length === 2 && hash.finds[0].startsWith('\u25a2') && hash.finds[1].startsWith('\u25a2') && hash.finds.some((f) => f.includes('in passing'))
+      && plain.finds[0] === 'A song' && sheets(plain).length === 2 && plain.finds.indexOf(sheets(plain)[0]) === 1,
+      JSON.stringify([hash, plain]));
     await p.close();
   }
   p = null;

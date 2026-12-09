@@ -31,6 +31,9 @@ pub static LANG: Lang = Lang {
         name: "benennen",
         reference: "Ref",
         delete: "löschen",
+        copy: "kopieren",
+        cut: "ausschneiden",
+        paste: "einfügen",
         linked_from: "verwiesen von",
         find_prompt: "suchen",
         name_prompt: "Name",
@@ -83,6 +86,9 @@ pub static LANG: Lang = Lang {
         merged: "zusammengeführt: {}",
         not_a_notebook: "diese Datei ist kein Notizbuch",
         export_die: "diesen Würfel ausgeben",
+        the_die: "der Würfel",
+        die_beneath: "Würfel darunter",
+        die_above: "Würfel darüber",
         print: "Vortrag drucken",
         original: "wie es zuerst war",
         lock: "abschließen",
@@ -139,9 +145,9 @@ Jede Seite ist ein Blatt Papier. **Klick irgendwohin und schreib.** Markdown fun
 - was in einem breiteren Fenster geschrieben wurde, zeigt ein schmales ganz, und dafür kleiner
 - **ausrichten** stellt das Blatt wieder gerade; auf dem Handy zeigt es das ganze Blatt",
         wells: "## Ein Würfel je Blatt
-Unter der Mitte jedes Blattes liegt ein kleinerer Würfel mit sechs eigenen Blättern. Zu sehen ist er nur auf dem Weg hinein: **Strg + Mausrad**, und du bist auf ihm. Zoom hinaus, und dieser Würfel liegt selbst unter einem Blatt. So geht es in beide Richtungen weiter.",
+Unter der Mitte jedes Blattes liegt ein kleinerer Würfel mit sechs eigenen Blättern. Zu sehen ist er nur auf dem Weg hinein: **Strg + Mausrad**, und du bist auf ihm. Zoom hinaus, und dieser Würfel liegt selbst unter einem Blatt. So geht es in beide Richtungen weiter. Und **Bild ↓** geht zu einem Würfel *unter* diesem – so groß wie er, sechs Blätter mehr – und **Bild ↑** wieder hinauf (für Finger: unter **⋯**).",
         where_to: "## Wohin
-Die Augen in der Ecke zählen die Blätter. [[Schreiben]] steht auf der Zwei, [[Verweise]] auf der Drei, [[Zeichnen]] auf der Vier, [[Würfel in Würfeln]] auf der Fünf und der [[Kolophon]] — mit dem Quelltext des Programms — auf der Sechs. Klick auf einen Namen oder auf den Faden, der von ihm ausgeht; die **Übersicht** zeigt alle Würfel auf einmal — und mit **3D** im Raum: Ziehen dreht ihn, ein Klick auf ein Blatt oder einen Faden fliegt hin.
+Die Augen in der Ecke zählen die Blätter. [[Schreiben]] steht auf der Zwei, [[Verweise]] auf der Drei, [[Zeichnen]] auf der Vier, [[Würfel in Würfeln]] auf der Fünf und der [[Kolophon]] — mit dem Quelltext des Programms — auf der Sechs. Klick auf einen Namen oder auf den Faden, der von ihm ausgeht; die **Übersicht** zeigt alle Würfel auf einmal — und mit **3D** im Raum: Ziehen dreht ihn, ein Klick auf ein Blatt oder einen Faden fliegt hin. Die Schlagwörter eines Blattes stehen dort auf dem Blatt. **C** holt den Würfel unter dem Zeiger in die Mitte, und der Raum dreht sich dann um ihn.
 
 ![[Motto]]",
         writing: "# Schreiben
@@ -159,7 +165,7 @@ Zieh über Wörter, um sie auszuwählen. Ein Doppelklick nimmt das Wort, ein dri
 
 Eine Reihe von Werkzeugen erscheint. **F** *K* ~~D~~ ==M== `Code` tun, was sie sagen, **[[ ]]** macht die Wörter zum Verweis, **verbinden** fragt, worauf sie zeigen sollen, **auslagern** gibt ihnen eine eigene Notiz.
 
-Zieh an einer Notiz, einem Bild oder einer Zeichnung, und sie wandert mit. In der Notiz, in der du gerade schreibst, wählt Ziehen Wörter aus; die beiden Griffe an ihren Seiten verschieben sie und stellen ihre Breite ein. **Strg + Z** nimmt es zurück.",
+Zieh an einer Notiz, einem Bild oder einer Zeichnung, und sie wandert mit. In der Notiz, in der du gerade schreibst, wählt Ziehen Wörter aus; die beiden Griffe an ihren Seiten verschieben sie und stellen ihre Breite ein. **Strg + Z** nimmt es zurück. **Strg + C** kopiert das Ausgewählte, **Strg + X** schneidet es aus, und **Strg + V** legt es dort ab, wo der Zeiger steht — auch auf einem anderen Blatt. Auf einer Webseite markierte Wörter lassen sich aufs Papier ziehen: Sie werden zu einer Notiz.",
         media_hint: "Auch Bilder, Ton und Film lassen sich aufs Papier bringen — siehe [[Bilder, Ton, Film]], auf dem Würfel unter diesem Blatt.",
         styles: "## Stile
 Ein Block zwischen drei Backticks mit `css` ist ein Stylesheet für das ganze Notizbuch. Es erreicht Notizen über ihre Schlagwörter (`data-tag`), ihre Überschriften (`data-title`) oder alle zugleich (`.note`):
@@ -194,7 +200,7 @@ Solange in keiner Notiz geschrieben wird — **Esc** verlässt sie — hat jedes
 
 Ein Filter besteht aus `#Schlagwort`, `[[Name]]` (verweist dorthin), einem Wort oder `\"mehreren Wörtern\"` (enthält sie), `sheet:here`, `die:here`, `sheet:#Schlagwort` und `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Ein Leerzeichen heißt *und*, `|` heißt *oder*, `-` heißt *nicht*, Klammern fassen zusammen, `limit:5` kürzt die Liste. Ohne `is:` enthält eine Liste Notizen — und die Blätter, die das gefragte Schlagwort tragen oder dann, oder von dem, begonnen oder geändert wurden, wonach sie fragt.",
         sheets: "## Blätter
-Ein Blatt trägt eigene Schlagwörter: klick auf die Augen in seiner Ecke oder drück **#**. Dieses hier trägt *nacht*, und das Stylesheet darunter erreicht es als `.sheet`:
+Ein Blatt trägt eigene Schlagwörter: klick auf die Augen in seiner Ecke oder drück **#**. **Strg + F** findet ein Blatt über seine Schlagwörter: `#nacht`, oder mehrere auf einmal. Dieses hier trägt *nacht*, und das Stylesheet darunter erreicht es als `.sheet`:
 
 ```css
 .sheet[data-tag=\"nacht\"] {

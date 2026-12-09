@@ -83,9 +83,10 @@ sheets make a die; the pips in the corner say which one you are on.
 | **Ctrl + drag**, or two fingers | turn the die, squarely, to a neighbouring sheet |
 | **Ctrl + arrow keys** | the same, by keys |
 | **Ctrl + wheel**, or a deep pinch on the middle | into the die under the middle of the sheet — it shows on the way, under what is written there — or out, to the die this one lies under |
+| **PageDown**, **PageUp** (touch: **⋯ → the die beneath / above**) | down a column of dice and up: beneath a die lies another, as large as it, with six sheets more — and so on down |
 | **Alt + wheel**, or a pinch | a magnifying glass for small print; a phone shows a sheet as large as it is read, and one finger slides to the rest |
 | **overview** (`M`) | every die that carries something; click to go there |
-| **3D**, in the corner of the overview | the whole notebook in space: drag to turn it, wheel to come closer, click a sheet or a thread to fly there |
+| **3D**, in the corner of the overview | the whole notebook in space: drag to turn it - about the die that was chosen (a sheet of it in hand, or **C**), or the one the drag begins on -, wheel to come closer, click a sheet or a thread to fly there; the tags of a sheet are written on it |
 
 ### Notes
 
@@ -93,7 +94,10 @@ Click on empty paper and write. A note is Markdown; while the caret is in it
 the markup shows, when you leave it turns into type. Click into a note to change
 it — or on the **small pen** beside it, which also works where a click on the
 note itself would follow a link or tick a box. Drag a note to move it; throw a
-lasso around notes and ink to move, link or extract them together.
+lasso around notes and ink to move, link or extract them together. Notes that
+are chosen are copied or cut with **Ctrl + C** and **Ctrl + X**, and put down
+with **Ctrl + V** — on another sheet, too; words dragged over from a web page
+become a note.
 
 ### Links, threads, backlinks, transclusion
 
@@ -111,7 +115,8 @@ listed at its corner — below or above it where a narrow screen leaves no room
 beside it. Rename a heading and the links to it follow.
 
 **find** (`Ctrl + F`) lists what it finds and marks it on the sheet; `↑ ↓` go
-through the results, `Enter` opens the one that is marked.
+through the results, `Enter` opens the one that is marked. It finds sheets by
+their tags, too: `#song`, or several at once, `death song`.
 
 ### Ink
 

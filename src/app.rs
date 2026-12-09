@@ -121,7 +121,7 @@ impl<'a> Ctx for Cx<'a> {
                 None => Embed::None,
             },
             Some(Target::Source(i)) => Embed::Code(lines_of(&self.store.sources[i].1, split_range(name).1)),
-            None => Embed::None,
+            Some(Target::Face { .. }) | None => Embed::None,
         }
     }
     fn media(&mut self, src: &str, what: u8) -> mark::MediaBox {
@@ -137,6 +137,7 @@ impl<'a> Ctx for Cx<'a> {
                 Some(if n.is_empty() { "a sketch".to_string() } else { n })
             }
             Target::Source(i) => Some(self.store.sources[i].0.clone()),
+            Target::Face { .. } => None,
         }
     }
 }
@@ -300,6 +301,21 @@ pub enum Op {
     /// Tag a note `#pin` (or take the tag away): pinned notes are offered first when finding.
     Pin,
     Delete,
+    /// Take the notes or words chosen along, to be put down elsewhere: as they are, or leaving here.
+    Copy,
+    Cut,
+}
+
+/// What was last copied or cut here: the words as they went to the clipboard of the
+/// device - by which it is known again when it is put down - and, if whole notes were
+/// taken, each of them as it lay: its number, where it lay from the corner of them all,
+/// how wide, how large, what it says.
+pub struct Clip {
+    pub text: String,
+    pub cut: bool,
+    pub notes: Vec<(u32, f64, f64, f64, f64, String)>,
+    /// How wide and how high all of them together are.
+    pub span: (f64, f64),
 }
 
 /// An earlier version is being looked at: the notebook as it is now, put aside meanwhile.
@@ -383,6 +399,8 @@ pub enum BtnId {
     /// What a plugin of the notebook has put among the buttons; and the leave to run what waits.
     Module(usize),
     RunModules,
+    /// Put down here what was copied or cut.
+    Paste,
     /// Land on a note, whichever the die says.
     Roll,
     /// Put how the notebook works out of sight, or bring it back.
@@ -426,6 +444,12 @@ pub enum BtnId {
     /// along a thread (to where it leads, or back to where it is written); to a die.
     Space,
     SpaceHome,
+    SpaceShown,
+    /// Down the column of dice, and up.
+    Beneath,
+    Above,
+    /// To a die of the column in view.
+    ColumnGo(usize),
     SpaceOpen,
     SpaceGo(usize, bool),
     SpaceDie(usize),
@@ -688,6 +712,16 @@ pub struct App {
     pub toast: Option<(String, f64)>,
     pub flash: Option<(Target, f64)>,
     pub hover: (f64, f64),
+    pub clip: Option<Clip>,
+    /// The button a press began on. (Between press and lift the buttons are drawn anew,
+    /// and one that comes and goes with the pointer moves the others in their list.)
+    pub pressed: Option<BtnId>,
+    /// A step down a column of dice, or up, that is still to be seen: the die that was
+    /// left, where it stood in the window, when, and whether the step went down.
+    pub stepping: Option<(usize, Sim, f64, bool)>,
+    /// Of the columns of dice the view has been in, by their topmost die: the die it was
+    /// on last. (Out of a column and in again is in again where it was.)
+    pub stood: HashMap<usize, usize>,
     /// The link whose thread the pointer is on.
     pub hot: Option<usize>,
     /// The pen beside a note that the pointer is on: die, side, note.
@@ -864,6 +898,10 @@ impl App {
             toast: None,
             flash: None,
             hover: (-1.0, -1.0),
+            clip: None,
+            pressed: None,
+            stepping: None,
+            stood: HashMap::new(),
             hot: None,
             pen_hot: None,
             clicks: (0, 0.0, 0.0, 0.0, 0),
@@ -1357,7 +1395,12 @@ impl App {
 
     /// Is `c` the die the view rests on, or one that it lies in?
     pub fn leads_here(&self, c: usize) -> bool {
-        let mut d = self.here;
+        self.leads(self.here, c)
+    }
+
+    /// Does the way out of the die `d` lead through the die `c` (or is it that one)?
+    pub fn leads(&self, d: usize, c: usize) -> bool {
+        let mut d = d;
         for _ in 0..=64 {
             if d == c {
                 return true;
@@ -1816,8 +1859,11 @@ impl App {
         // empty paper is in the way of nothing - so it is the lines that would pass the
         // other note's head that count, and the other note as far as it is written.)
         if whole * unit > 3.0 * size {
+            let writing = self.edit.as_ref().map(|e| e.id);
             let mut below: Vec<(usize, f64)> = self.store.dice[d].faces[f].blocks.iter().enumerate()
                 .filter(|(_, o)| o.id != id && o.y > by + 3.0 * size && o.y < end && o.x < bx + bw && o.x + o.w > bx)
+                // (a note with nothing in it is in the way only while it is being written in)
+                .filter(|(_, o)| !o.text.trim().is_empty() || writing == Some(o.id))
                 .map(|(oi, o)| (oi, o.y))
                 .collect();
             if !below.is_empty() {
@@ -2333,6 +2379,89 @@ impl App {
         })
     }
 
+    /// Down the column of the die in view, or up: to the die that lies beneath it - which
+    /// comes to be if there is none, unless this one is empty itself - or to the one it
+    /// lies beneath. False: there is no such way.
+    pub fn go_column(&mut self, down: bool) -> bool {
+        if self.anim.is_some() {
+            return false;
+        }
+        self.blur();
+        let d = self.die_in_view();
+        if d >= self.store.dice.len() || self.store.closed(d) {
+            return false;
+        }
+        let to = if down {
+            if self.store.below(d).is_none() && (self.store.dice[d].bare() || self.store.ro) {
+                return false;
+            }
+            self.store.ensure_below(d)
+        } else {
+            match self.store.above(d) {
+                Some(a) => a,
+                None => return false,
+            }
+        };
+        self.step_to(d, to);
+        true
+    }
+
+    /// From a die to another of its column. The view hangs on that die now: it lies where
+    /// this one does, exactly beneath it (or above) - so there is no way between them to
+    /// be flown, and for a moment the one slides out of the window and the other in.
+    pub fn step_to(&mut self, d: usize, to: usize) {
+        let down = self.store.rank(to) > self.store.rank(d);
+        let was = self.frame_of(d);
+        self.history.push((self.base, self.cam, self.store.dice[self.base].rot, self.here));
+        if self.history.len() > 60 {
+            self.history.remove(0);
+        }
+        self.cam = self.frame_of(to);
+        self.cam.t.z = 0.0;
+        self.base = to;
+        (self.here, self.diving) = (to, false);
+        self.stand(to);
+        self.stepping = Some((d, was, self.now, down));
+        // (the sheet of it that faces us, as this one's does: upright, and filling the window)
+        let f = Self::facing(&self.cam.m).0;
+        let fit = self.show(to, f);
+        self.fly(to, fit, v3(0.0, 0.0, 0.0), None);
+    }
+
+    /// Of the dice of a column one is to be seen, for they lie exactly beneath each
+    /// other: the one a flight is on its way to, or the one the view lies in - or else
+    /// the topmost, which is `k`.
+    pub fn shown(&self, k: usize) -> usize {
+        if self.store.below(k).is_none() {
+            return k;
+        }
+        let col = self.store.column(k);
+        let ends = [self.goal, self.anim.as_ref().map(|a| a.die), Some(self.here)];
+        for e in ends.into_iter().flatten() {
+            if let Some(c) = col.iter().find(|c| self.leads(e, **c)) {
+                return *c;
+            }
+        }
+        // (nor in it, nor on the way there: the one the view was on last)
+        self.stood.get(&k).copied().filter(|c| col.contains(c)).unwrap_or(k)
+    }
+
+    /// The view has come to rest in the die `d`: of the columns on the way out of it,
+    /// these are the dice it was on last.
+    pub fn stand(&mut self, d: usize) {
+        let mut d = d;
+        for _ in 0..=64 {
+            let Some(die) = self.store.dice.get(d) else { return };
+            if die.above != NONE || die.below != NONE {
+                self.stood.insert(self.store.top(d), d);
+            }
+            match die.parent {
+                Some((p, _)) => d = p,
+                None => return,
+            }
+        }
+    }
+
     /// The outermost die that has to be drawn. Creates it if the world ends too early.
     pub fn top_die(&mut self) -> (usize, Sim) {
         let (mut d, mut fr) = (self.base, self.cam);
@@ -2384,14 +2513,16 @@ impl App {
             }
             if let Some(slot) = self.enclosing_pip() {
                 // (into a closed well there is no way: the paper of its lid is all there is to see)
-                if self.store.kid(self.base, slot).is_some_and(|c| self.store.closed(c)) {
+                // (of a column of dice it is the one the view lies in, or else the topmost)
+                let kid = self.store.kid(self.base, slot).map(|k| self.shown(k));
+                if kid.is_some_and(|c| self.store.closed(c)) {
                     break;
                 }
                 // (nor into one that is shut: a view that rests on a sheet looks at the sheet, however close)
-                if !self.way_in(self.store.kid(self.base, slot)) {
+                if !self.way_in(kid) {
                     break;
                 }
-                let c = self.store.ensure_child(self.base, slot);
+                let c = kid.unwrap_or_else(|| self.store.ensure_child(self.base, slot));
                 self.cam = self.cam.mul(&self.store.up(c));
                 self.base = c;
                 continue;
@@ -2537,6 +2668,8 @@ impl App {
             // rests, the middle of a sheet is paper like the rest of it
             let slot = slot_of(f, 0);
             let kid = if virt.is_empty() { self.store.kid(real, slot) } else { None };
+            // (of a column of dice it is the one the view lies in, or else the topmost)
+            let kid = kid.map(|k| self.shown(k));
             if a >= lair.0 && a <= lair.2 && b >= lair.1 && b <= lair.3 && self.way_in(kid) {
                 if child_k() * fr.k < 14.0 {
                     return Some(Pick { real, virt: virt.clone(), fr: *fr, face: Some((f, a, b)), in_pip: true });
@@ -2546,7 +2679,7 @@ impl App {
                     return Some(Pick { real, virt: virt.clone(), fr: *fr, face: Some((f, a, b)), in_pip: true });
                 }
                 let rot = kid.map(|c| self.store.dice[c].rot).unwrap_or_else(|| default_rot(slot));
-                let cfr = fr.mul(&child_sim(slot, &rot));
+                let cfr = fr.mul(&column_sim(slot, &rot, kid.map(|c| self.store.rank(c)).unwrap_or(0)));
                 let (creal, depth) = match kid {
                     Some(c) => (c, virt.len()),
                     None => {
@@ -2740,11 +2873,21 @@ impl App {
                     _ => None,
                 }
             }
+            // (a sheet as a whole is not a spot on a sheet: it is gone to as a sheet)
+            Target::Face { .. } => None,
         }
     }
 
     pub fn go_to(&mut self, t: &Target) -> bool {
         self.backs = None;
+        // (a sheet as a whole: it is shown whole)
+        if let Target::Face { die, face } = *t {
+            if die >= self.store.dice.len() || face >= 6 {
+                return false;
+            }
+            self.go_face(die, face);
+            return true;
+        }
         // (a line far down a long note: the note is wound on to it)
         if let Target::Block { die, face, id, off } = *t {
             if let Some(bi) = self.store.block_at(die, face, id) {
@@ -2923,6 +3066,7 @@ impl App {
             let goal = self.goal.take().filter(|g| *g < self.store.dice.len());
             if goal.is_some() || self.frame_of(die).k >= 0.29 * self.fit_k() {
                 (self.here, self.landed) = (goal.unwrap_or(die), true);
+                self.stand(self.here);
             }
             self.dive_check();
             return false;
@@ -2967,7 +3111,7 @@ impl App {
             self.index.links.len(),
             self.index.links.iter().filter(|l| l.to.is_none() && !mark::marker_tag(&l.name)).count(),
             self.tool as u32,
-            self.anim.is_some(),
+            self.anim.is_some() || self.stepping.is_some(),
             self.threads.len(),
             self.ui.len(),
             self.history.len(),
@@ -3031,6 +3175,8 @@ impl App {
         at("more_btn", BtnId::More);
         at("history_btn", BtnId::History);
         at("export_btn", BtnId::ExportDie);
+        at("beneath_btn", BtnId::Beneath);
+        at("above_btn", BtnId::Above);
         at("version_btn", BtnId::Version(0));
         at("restore_btn", BtnId::Restore);
         at("look_end_btn", BtnId::LookEnd);
@@ -3066,6 +3212,9 @@ impl App {
         at("find_btn", BtnId::Find);
         at("lasso_btn", BtnId::Tool(Tool::Lasso));
         at("delete_btn", BtnId::Op(Op::Delete));
+        at("copy_btn", BtnId::Op(Op::Copy));
+        at("cut_btn", BtnId::Op(Op::Cut));
+        at("paste_btn", BtnId::Paste);
         o.push_str(&format!(",\"fingers\":{},\"cover\":{},\"raise\":{},\"bar_h\":{},\"night\":{},\"room\":{},\"sheet\":[{},{}],\"fit\":{}", self.fingers, self.cover, self.raise, self.bar_h, crate::view::night(), room(), shape().0, shape().1, self.fit_k()));
         if let Some(b) = self.back_at {
             o.push_str(&format!(",\"back_at\":[{}]", b.iter().map(|v| format!("{v:.1}")).collect::<Vec<_>>().join(",")));
@@ -3075,6 +3224,8 @@ impl App {
             let d = self.die_in_view();
             let f = Self::facing(&self.frame_of(d).m).0;
             o.push_str(&format!(",\"front\":[{d},{f}]"));
+            // (where the die in front is in its column, and how many dice the column has)
+            o.push_str(&format!(",\"column\":[{},{}]", self.store.rank(d), self.store.column(d).len()));
         }
         if let Some(b) = self.ui.iter().find(|b| matches!(b.id, BtnId::Mention(_))) {
             o.push_str(&format!(",\"mention_btn\":[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0));
@@ -3348,7 +3499,11 @@ impl App {
         self.cp_key = 0;
     }
 
-    fn after_restore(&mut self) {
+    /// What undo or redo has brought back is settled in. Says whether a note went that
+    /// had come back empty, with nobody writing in it.
+    fn after_restore(&mut self) -> bool {
+        // (a note that comes back as it was before its first letter is no note)
+        let gone = self.store.drop_empty(self.edit.as_ref().map(|e| e.id)) > 0;
         // (what undo brings back is as it was then, with what was known of it then)
         self.store.settle();
         self.cache.clear();
@@ -3376,6 +3531,7 @@ impl App {
                 }
             }
         }
+        gone
     }
 
     pub fn undo(&mut self) {
@@ -3383,7 +3539,11 @@ impl App {
             Some(s) => {
                 self.redo.push(self.store.snapshot(Some(&s)));
                 self.store.restore(&s);
-                self.after_restore();
+                // (without the empty note the notebook may be as it was a step earlier,
+                // before the note was begun: that step is taken with this one)
+                if self.after_restore() && self.undo.last().is_some_and(|prev| self.store.is_as(prev)) {
+                    self.undo.pop();
+                }
             }
             None => self.toast(self.t().nothing_undo),
         }

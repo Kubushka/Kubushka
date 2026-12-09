@@ -31,6 +31,9 @@ pub static LANG: Lang = Lang {
         name: "nome",
         reference: "rif",
         delete: "elimina",
+        copy: "copia",
+        cut: "taglia",
+        paste: "incolla",
         linked_from: "collegata da",
         find_prompt: "cerca",
         name_prompt: "nome",
@@ -83,6 +86,9 @@ pub static LANG: Lang = Lang {
         merged: "unito: {}",
         not_a_notebook: "quel file non è un taccuino",
         export_die: "esporta questo dado",
+        the_die: "il dado",
+        die_beneath: "il dado sotto",
+        die_above: "il dado sopra",
         print: "stampa la presentazione",
         original: "com'era all'inizio",
         lock: "chiudi a chiave",
@@ -139,9 +145,9 @@ Ogni faccia è un foglio di carta. **Fai clic dove vuoi e scrivi.** Il Markdown 
 - ciò che è stato scritto in una finestra più larga si vede intero in una stretta, e più piccolo
 - **centra** rimette il foglio dritto; su un telefono mostra il foglio intero",
         wells: "## Un dado per foglio
-Sotto il centro di ogni foglio sta un dado più piccolo, con sei fogli tutti suoi. Si vede solo entrando: **Ctrl + rotellina**, e ci sei sopra. Allontanati, e si scopre che anche questo dado sta sotto un foglio. E così via, in entrambe le direzioni.",
+Sotto il centro di ogni foglio sta un dado più piccolo, con sei fogli tutti suoi. Si vede solo entrando: **Ctrl + rotellina**, e ci sei sopra. Allontanati, e si scopre che anche questo dado sta sotto un foglio. E così via, in entrambe le direzioni. E **Pag ↓** porta a un dado *sotto* questo — grande quanto lui, sei fogli in più — e **Pag ↑** risale (con le dita: sotto **⋯**).",
         where_to: "## Dove andare
-I puntini nell’angolo contano i fogli. [[Scrivere]] è sul due, [[Link]] sul tre, [[Disegnare]] sul quattro, [[Dadi nei dadi]] sul cinque, e il [[Colophon]] — con il codice sorgente del programma — sul sei. Fai clic su un nome, o sul filo che ne parte; **mappa** mostra tutti i dadi in una volta — e, con **3D**, nello spazio: trascina per ruotare, fai clic su un foglio o su un filo per volarci.
+I puntini nell’angolo contano i fogli. [[Scrivere]] è sul due, [[Link]] sul tre, [[Disegnare]] sul quattro, [[Dadi nei dadi]] sul cinque, e il [[Colophon]] — con il codice sorgente del programma — sul sei. Fai clic su un nome, o sul filo che ne parte; **mappa** mostra tutti i dadi in una volta — e, con **3D**, nello spazio: trascina per ruotare, fai clic su un foglio o su un filo per volarci. Lì le etichette di un foglio sono scritte sul foglio. **C** porta al centro il dado sotto il puntatore, e lo spazio ruota poi intorno a esso.
 
 ![[Motto]]",
         writing: "# Scrivere
@@ -159,7 +165,7 @@ Trascina sulle parole per selezionarle. Un doppio clic prende la parola, un terz
 
 Compare una fila di strumenti. **G** *C* ~~B~~ ==E== `codice` fanno quello che dicono, **[[ ]]** trasforma le parole in un link, **collega** ti chiede di fare clic su ciò a cui devono rimandare, **estrai** le sposta in una nota tutta loro.
 
-Trascina una nota, un’immagine o un disegno e si sposta. Nella nota in cui stai scrivendo, trascinare seleziona le parole; le due maniglie ai lati la spostano e ne regolano la larghezza. **Ctrl + Z** annulla.",
+Trascina una nota, un’immagine o un disegno e si sposta. Nella nota in cui stai scrivendo, trascinare seleziona le parole; le due maniglie ai lati la spostano e ne regolano la larghezza. **Ctrl + Z** annulla. **Ctrl + C** copia ciò che è selezionato, **Ctrl + X** lo taglia e **Ctrl + V** lo posa dove si trova il puntatore, anche su un altro foglio. Le parole selezionate in una pagina web si possono trascinare sulla carta: diventano una nota.",
         media_hint: "Sulla carta si possono mettere anche immagini, suoni e filmati — vedi [[Immagini, suoni, filmati]], sul dado che sta sotto questo foglio.",
         styles: "## Stili
 Un blocco delimitato da tre apici inversi, con `css` in apertura, è un foglio di stile per tutto il taccuino. Raggiunge le note tramite le loro etichette (`data-tag`), i loro titoli (`data-title`), oppure tutte quante (`.note`):
@@ -194,7 +200,7 @@ Quando non stai scrivendo in nessuna nota — **Esc** ti fa uscire — ogni stru
 
 Un filtro è fatto di `#etichetta`, `[[Nome]]` (rimanda lì), una parola o `\"alcune parole\"` (le contiene), `sheet:here`, `die:here`, `sheet:#etichetta`, e `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Uno spazio significa *e*, `|` significa *o*, `-` significa *non*, le parentesi raggruppano, `limit:5` tronca l’elenco. Senza `is:` un elenco contiene note — e i fogli che portano l’etichetta richiesta, o che sono stati iniziati o modificati quando, o da chi, esso chiede.",
         sheets: "## Fogli
-Un foglio porta etichette proprie: fai clic sui puntini nel suo angolo, oppure premi **#**. Questo ha l’etichetta *notte*, e il foglio di stile qui sotto lo raggiunge come `.sheet`:
+Un foglio porta etichette proprie: fai clic sui puntini nel suo angolo, oppure premi **#**. **Ctrl + F** trova un foglio dalle sue etichette: `#notte`, o più d’una insieme. Questo ha l’etichetta *notte*, e il foglio di stile qui sotto lo raggiunge come `.sheet`:
 
 ```css
 .sheet[data-tag=\"notte\"] {

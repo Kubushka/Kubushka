@@ -313,6 +313,20 @@ impl App {
         self.threads.clear();
         self.ui.clear();
         self.card_said.clear();
+        // down a column of dice, or up: the dice lie exactly beneath each other, so there is
+        // no way between them to be flown - for a moment the die that was left is drawn
+        // sliding out of the window, and the one that was gone to sliding in
+        const STEP_MS: f64 = 300.0;
+        self.stepping = self.stepping.filter(|s| self.now - s.2 < STEP_MS && !self.map && s.0 < self.store.dice.len());
+        let stepping = self.stepping;
+        // (how far the die gone to still is from its place, and how far the one left has gone)
+        let slid = stepping.map(|s| {
+            let u = ((self.now - s.2) / STEP_MS).clamp(0.0, 1.0);
+            let e = u * u * (3.0 - 2.0 * u);
+            let far = self.h / self.stretch().1.max(1e-9) * if s.3 { 1.0 } else { -1.0 };
+            self.cam.t.y -= (1.0 - e) * far;
+            ((1.0 - e) * far, e * far)
+        });
         let (top, tf) = self.top_die();
         // is the view on the move? (pictures of sheets may be a little soft while it is)
         let view = (top, tf, self.w, self.h, self.map);
@@ -335,6 +349,16 @@ impl App {
         // (the overview covers everything: what lies under it need not be painted)
         if !self.map {
             self.draw_die(Some(top), 0, tf);
+            if let (Some(s), Some((_, by))) = (stepping, slid) {
+                let mut fr = s.1;
+                fr.t.y += by;
+                host::xf_id();
+                // (a picture of it: nothing of it is there to be taken hold of)
+                let (frames, ui) = (self.frames.len(), self.ui.len());
+                self.draw_die(Some(s.0), 0, fr);
+                self.frames.truncate(frames);
+                self.ui.truncate(ui);
+            }
             self.frames_ok = false;
             // (a talk shows the sheets without their threads)
             if self.talk.is_none() {
@@ -372,6 +396,11 @@ impl App {
             } else {
                 host::frame();
             }
+        }
+        // (the step is a matter of what is drawn: the view itself is where it was)
+        if let Some((off, _)) = slid {
+            self.cam.t.y += off;
+            host::frame();
         }
     }
 
@@ -474,86 +503,97 @@ impl App {
             }
             let slot = slot_of(f, 0);
             let kid = real.and_then(|d| self.store.kid(d, slot));
-            let shows = if kid.is_some_and(|c| self.leads_here(c)) { 1.0 } else { self.dive };
-            if shows <= 0.003 {
-                continue;
-            }
-            let q = [aff.apply(lair.0, lair.1), aff.apply(lair.2, lair.1), aff.apply(lair.2, lair.3), aff.apply(lair.0, lair.3)];
-            let hole = clip_poly_rect(&q, -3.0, -3.0, w + 3.0, h + 3.0);
-            if hole.len() < 3 {
-                continue;
-            }
-            host::save();
-            if shows < 0.997 {
-                host::alpha(shows);
-            }
-            // (a die that is out of sight with how the notebook works: its well is closed - paper, and a faint line around it)
-            if kid.is_some_and(|c| self.store.closed(c)) {
+            // (beneath the die in the well lie the others of its column, each exactly under
+            // the one above: one of them shows - the one the view lies in, or else the topmost)
+            let kid = kid.map(|k| self.shown(k));
+            let rank = kid.map(|k| self.store.rank(k)).unwrap_or(0);
+            for (n, kid) in [(rank, kid)] {
+                let shows = if kid.is_some_and(|c| self.leads_here(c)) { 1.0 } else { self.dive };
+                if shows <= 0.003 {
+                    continue;
+                }
+                let q = [aff.apply(lair.0, lair.1), aff.apply(lair.2, lair.1), aff.apply(lair.2, lair.3), aff.apply(lair.0, lair.3)];
+                let hole = clip_poly_rect(&q, -3.0, -3.0, w + 3.0, h + 3.0);
+                if hole.len() < 3 {
+                    continue;
+                }
+                host::save();
+                if shows < 0.997 {
+                    host::alpha(shows);
+                }
+                // (a die that is out of sight with how the notebook works: its well is closed - paper, and a faint line around it)
+                if kid.is_some_and(|c| self.store.closed(c)) {
+                    for i in 0..4 {
+                        if let Some((p0, p1)) = clip_seg(q[i], q[(i + 1) % 4], -8.0, -8.0, w + 8.0, h + 8.0) {
+                            host::xf_id();
+                            host::begin();
+                            host::move_to(p0.0, p0.1);
+                            host::line_to(p1.0, p1.1);
+                            host::stroke(ink(0.16), 1.0);
+                        }
+                    }
+                    host::restore();
+                    continue;
+                }
+                if size >= 9.0 {
+                    let rot = kid.map(|c| self.store.dice[c].rot).unwrap_or_else(|| default_rot(slot));
+                    let cfr = fr.mul(&column_sim(slot, &rot, n));
+                    host::xf_id();
+                    poly_path(&hole);
+                    host::save();
+                    host::clip();
+                    self.draw_die(kid, hash(seed, slot as u32, 1, 2), cfr);
+                    host::restore();
+                }
+                // a thin line frames it
                 for i in 0..4 {
                     if let Some((p0, p1)) = clip_seg(q[i], q[(i + 1) % 4], -8.0, -8.0, w + 8.0, h + 8.0) {
                         host::xf_id();
                         host::begin();
                         host::move_to(p0.0, p0.1);
                         host::line_to(p1.0, p1.1);
-                        host::stroke(ink(0.16), 1.0);
+                        host::stroke(ink(0.55), 1.0);
                     }
                 }
                 host::restore();
-                continue;
-            }
-            if size >= 9.0 {
-                let rot = kid.map(|c| self.store.dice[c].rot).unwrap_or_else(|| default_rot(slot));
-                let cfr = fr.mul(&child_sim(slot, &rot));
-                host::xf_id();
-                poly_path(&hole);
-                host::save();
-                host::clip();
-                self.draw_die(kid, hash(seed, slot as u32, 1, 2), cfr);
-                host::restore();
-            }
-            // a thin line frames it
-            for i in 0..4 {
-                if let Some((p0, p1)) = clip_seg(q[i], q[(i + 1) % 4], -8.0, -8.0, w + 8.0, h + 8.0) {
-                    host::xf_id();
-                    host::begin();
-                    host::move_to(p0.0, p0.1);
-                    host::line_to(p1.0, p1.1);
-                    host::stroke(ink(0.55), 1.0);
-                }
-            }
-            host::restore();
-            // what is written and drawn over it lies on top of it: all of it while the die
-            // is small, and less and less as it comes to fill the window
-            let over = written * (1.0 - smooth(size / self.fit_k().max(1e-9), 0.3, 0.75));
-            if let (Some(d), true) = (real, over > 0.003 && fr.k > 20.0) {
-                if self.writing_over(d, f, lair) {
-                    let inv = aff.inv();
-                    let mut vb = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-                    for &(x, y) in &hole {
-                        let (a, b) = inv.apply(x, y);
-                        vb = (vb.0.min(a), vb.1.min(b), vb.2.max(a), vb.3.max(b));
+                // what is written and drawn over it lies on top of it: all of it while the die
+                // is small, and less and less as it comes to fill the window
+                let over = written * (1.0 - smooth(size / self.fit_k().max(1e-9), 0.3, 0.75));
+                if let (Some(d), true) = (real, over > 0.003 && fr.k > 20.0) {
+                    if self.writing_over(d, f, lair) {
+                        let inv = aff.inv();
+                        let mut vb = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+                        for &(x, y) in &hole {
+                            let (a, b) = inv.apply(x, y);
+                            vb = (vb.0.min(a), vb.1.min(b), vb.2.max(a), vb.3.max(b));
+                        }
+                        host::save();
+                        host::xf_id();
+                        poly_path(&hole);
+                        host::clip();
+                        if over < 0.997 {
+                            host::alpha(over);
+                        }
+                        // (in the ink of its sheet, where the notebook's own style gives it one)
+                        let style = self.sheet_style(d, f);
+                        if style != 0 {
+                            let c = host::style_color(style);
+                            SHEET_INK.store(c, Ordering::Relaxed);
+                            INK.store(c, Ordering::Relaxed);
+                            host::style_on(style);
+                        }
+                        self.draw_content(d, f, &aff, vb);
+                        Self::sheet_off(style);
+                        host::restore();
                     }
-                    host::save();
-                    host::xf_id();
-                    poly_path(&hole);
-                    host::clip();
-                    if over < 0.997 {
-                        host::alpha(over);
-                    }
-                    // (in the ink of its sheet, where the notebook's own style gives it one)
-                    let style = self.sheet_style(d, f);
-                    if style != 0 {
-                        let c = host::style_color(style);
-                        SHEET_INK.store(c, Ordering::Relaxed);
-                        INK.store(c, Ordering::Relaxed);
-                        host::style_on(style);
-                    }
-                    self.draw_content(d, f, &aff, vb);
-                    Self::sheet_off(style);
-                    host::restore();
                 }
             }
         }
+    }
+
+    /// Is it the paper that is in the window - not the overview, a talk or the cards?
+    fn map_off(&self) -> bool {
+        !self.map && self.talk.is_none() && self.review.is_none()
     }
 
     /// Is anything written or drawn on a sheet where the die in its middle lies?
@@ -1353,7 +1393,7 @@ impl App {
                 let bb = self.store.sketch_bbox(die, face, g)?;
                 Some((die, face, (bb.0 + bb.2) / 2.0, bb.1))
             }
-            Target::Source(_) => None,
+            Target::Source(_) | Target::Face { .. } => None,
         }
     }
 
@@ -1525,7 +1565,7 @@ impl App {
             }
             let (tdie, tface) = match to {
                 Target::Block { die, face, .. } | Target::Sketch { die, face, .. } => (die, face),
-                Target::Source(_) => continue,
+                Target::Source(_) | Target::Face { .. } => continue,
             };
             if ldie >= nd || tdie >= nd {
                 continue;
@@ -1864,7 +1904,7 @@ impl App {
                 }
             }
             Target::Sketch { die, face, g } => (die, face, self.store.sketch_bbox(die, face, g)?),
-            Target::Source(_) => return None,
+            Target::Source(_) | Target::Face { .. } => return None,
         };
         let aff = self.face_aff(&self.frame_of(die), face);
         let (p, q) = (aff.apply(bb.0, bb.1), aff.apply(bb.2, bb.3));
@@ -2047,30 +2087,56 @@ impl App {
             }
             return out;
         }
-        for (name, t) in &self.index.titles {
-            if name.to_lowercase().contains(&q) {
-                out.push((name.clone(), *t));
-                if out.len() >= 8 {
-                    return out;
+        // sheets, by the tags they carry: every word that is asked for is in one of them
+        // (`death song`, `#death #song`: the sheets tagged with both)
+        let words: Vec<&str> = q.split_whitespace().map(|w| w.trim_start_matches('#')).filter(|w| !w.is_empty()).collect();
+        let mut sheets: Vec<(String, Target)> = Vec::new();
+        if !words.is_empty() {
+            for (di, d) in self.store.dice.iter().enumerate() {
+                for (fi, f) in d.faces.iter().enumerate() {
+                    if f.tags.is_empty() {
+                        continue;
+                    }
+                    let tags: Vec<String> = f.tags.split_whitespace().map(|t| t.to_lowercase()).collect();
+                    if !words.iter().all(|w| tags.iter().any(|t| t.contains(w))) {
+                        continue;
+                    }
+                    // (called by its tags and by what it begins with - or, with no note on it, by its number)
+                    let about = match f.blocks.iter().find(|b| b.text.starts_with('#')).or(f.blocks.first()) {
+                        Some(b) => first_shown(&b.text, 30),
+                        None => fill(self.t().sheet_n, &(fi + 1).to_string()),
+                    };
+                    if sheets.len() < 8 {
+                        sheets.push((format!("▢ {} · {}", tag_label(&f.tags), about), Target::Face { die: di, face: fi }));
+                    }
                 }
             }
         }
-        // sheets, by the tags they carry
-        let tag = q.trim_start_matches('#');
-        for (di, d) in self.store.dice.iter().enumerate() {
-            for (fi, f) in d.faces.iter().enumerate() {
-                if tag.is_empty() || !f.tags.split_whitespace().any(|t| t.to_lowercase().contains(tag)) {
-                    continue;
-                }
-                let Some(b) = f.blocks.iter().find(|b| b.text.starts_with('#')).or(f.blocks.first()) else { continue };
-                let t = Target::Block { die: di, face: fi, id: b.id, off: 0 };
-                if !out.iter().any(|o| o.1.same(&t)) {
-                    out.push((format!("▢ {} · {}", tag_label(&f.tags), first_shown(&b.text, 30)), t));
-                }
-                if out.len() >= 8 {
-                    return out;
-                }
+        // (asked for with a #, it is tags that are meant: the sheets come first. Asked for in
+        // plain words, the notes of that name do - and leave room for some sheets)
+        let by_tag = q.contains('#');
+        if by_tag {
+            out.append(&mut sheets);
+            if out.len() >= 8 {
+                return out;
             }
+        }
+        let room = 8 - sheets.len().min(3);
+        for (name, t) in &self.index.titles {
+            if out.len() >= room {
+                break;
+            }
+            if name.to_lowercase().contains(&q) {
+                out.push((name.clone(), *t));
+            }
+        }
+        for s in sheets {
+            if out.len() < 8 {
+                out.push(s);
+            }
+        }
+        if out.len() >= 8 {
+            return out;
         }
         for (di, d) in self.store.dice.iter().enumerate() {
             for (fi, f) in d.faces.iter().enumerate() {
@@ -2293,10 +2359,9 @@ impl App {
             if has {
                 out.push((d, depth));
             }
-            for slot in 0..SLOTS {
-                if let Some(k) = s.kid(d, slot) {
-                    walk(s, k, depth + has as usize, out);
-                }
+            // (the dice in its wells - and after each, those that lie beneath it)
+            for k in s.inner(d) {
+                walk(s, k, depth + has as usize, out);
             }
         }
         let mut out = Vec::new();
@@ -2343,7 +2408,7 @@ impl App {
             let (die, face, y) = match *t {
                 Target::Block { die, face, id, .. } => (die, face, self.store.block(die, face, id).map(|b| b.y).unwrap_or(0.0)),
                 Target::Sketch { die, face, g } => (die, face, self.store.sketch_bbox(die, face, g).map(|b| b.1).unwrap_or(0.0)),
-                Target::Source(_) => continue,
+                Target::Source(_) | Target::Face { .. } => continue,
             };
             names.push((die, face, y, ti));
         }
@@ -2840,6 +2905,22 @@ impl App {
                 (u.print, BtnId::Print, false, "^P"),
                 (if night() { u.light_paper } else { u.dark_paper }, BtnId::Paper, false, ""),
             ];
+            // (down the column of dice, and up - where there is a way)
+            {
+                let d = self.die_in_view();
+                if d < self.store.dice.len() && self.map_off() {
+                    if self.store.above(d).is_some() {
+                        rows.insert(0, (u.die_above, BtnId::Above, false, "PgUp"));
+                    }
+                    if self.store.below(d).is_some() || !(self.store.dice[d].bare() || self.store.ro) {
+                        rows.insert(0, (u.die_beneath, BtnId::Beneath, false, "PgDn"));
+                    }
+                }
+            }
+            // (what was copied or cut here is put down here: for hands that have no keys)
+            if self.clip.is_some() {
+                rows.insert(0, (u.paste, BtnId::Paste, false, "^V"));
+            }
             // what the plugins of the notebook have put here; and the leave to run what waits
             for (i, c) in commands.iter().enumerate() {
                 rows.push((c.as_str(), BtnId::Module(i), false, ""));
@@ -2945,6 +3026,35 @@ impl App {
 
     fn draw_overlay(&mut self) {
         let (w, h) = (self.w, self.h);
+
+        // the column the die in view is one of: a small square for each of its dice at the
+        // edge of the window, the one in view in full ink - and a click on one goes there
+        // (not while a note is written in: nothing lies over what is being written)
+        if self.map_off() && self.edit.is_none() && (self.anim.is_none() || self.stepping.is_some()) && self.here < self.store.dice.len() {
+            let d = self.here;
+            if self.store.dice[d].above != NONE || self.store.dice[d].below != NONE {
+                let col = self.store.column(d);
+                let at = col.iter().position(|c| *c == d).unwrap_or(0);
+                let lo = at.saturating_sub(7).min(col.len().saturating_sub(15));
+                let hi = (lo + 15).min(col.len());
+                let (s, gap) = (9.0, 6.0);
+                let x = if self.rtl() { 7.0 } else { w - 7.0 - s };
+                let mut y = (h - self.bar_h) / 2.0 - ((hi - lo) as f64 * (s + gap) - gap) / 2.0;
+                let name = self.t().the_die;
+                host::xf_id();
+                for (i, &c) in col.iter().enumerate().take(hi).skip(lo) {
+                    rrect(x, y, s, s, 2.0);
+                    if i == at {
+                        host::fill(ink(0.8));
+                    } else {
+                        host::fill(ground(0.9));
+                        host::stroke(ink(0.5), 1.0);
+                    }
+                    self.ui.push(Btn { x: x - 9.0, y: y - gap / 2.0, w: s + 18.0, h: s + gap, id: BtnId::ColumnGo(c), label: format!("{} {}", name, i + 1), on: i == at });
+                    y += s + gap;
+                }
+            }
+        }
 
         // the pen the pointer is on, in full ink
         if let Some((d, f, id)) = self.pen_hot.filter(|_| self.pens()) {
@@ -3053,20 +3163,41 @@ impl App {
                 if !ed_sel && !s.blocks.is_empty() {
                     ops.push(("★", Op::Pin, 0));
                 }
+                // (whole notes, or words of them: taken along to be put down elsewhere)
+                if !ed_sel && (!s.blocks.is_empty() || !s.ranges.is_empty()) {
+                    ops.extend([(u.copy, Op::Copy, 0), (u.cut, Op::Cut, 0)]);
+                }
                 if !ed_sel {
                     ops.push((u.delete, Op::Delete, 0));
                 }
                 let (px, pad) = if self.fingers { (14.5, 10.0) } else { (12.5, 8.0) };
-                let tw: f64 = ops.iter().map(|o| self.chip_w(o.0, o.2, px, pad) + 4.0).sum();
+                // (in one row where the window is wide enough for them, and else in as many as it takes:
+                // none of them lies beyond the edge of a narrow window)
+                let wide: Vec<f64> = ops.iter().map(|o| self.chip_w(o.0, o.2, px, pad) + 4.0).collect();
+                let mut rows: Vec<(usize, usize, f64)> = Vec::new();
+                let (mut from, mut tw) = (0, 0.0);
+                for (i, cw) in wide.iter().enumerate() {
+                    if i > from && tw + cw > w - 12.0 {
+                        rows.push((from, i, tw));
+                        (from, tw) = (i, 0.0);
+                    }
+                    tw += cw;
+                }
+                rows.push((from, ops.len(), tw));
+                let step = px * 2.2 + 6.0;
+                let more = (rows.len() - 1) as f64 * step;
                 let mid = (bb.0 + bb.2) / 2.0;
                 let mid = if self.rtl() { w - mid } else { mid };
-                let mut x = (mid - tw / 2.0).clamp(6.0, (w - tw - 6.0).max(6.0));
-                let mut y = bb.1 - px * 2.2 - 12.0;
+                let mut y = bb.1 - px * 2.2 - 12.0 - more;
                 if y < 6.0 {
-                    y = (bb.3 + 12.0).min(h - 90.0);
+                    y = (bb.3 + 12.0).min(h - 90.0 - more);
                 }
-                for o in ops {
-                    x += self.chip(x, y, o.0, false, Some(BtnId::Op(o.1)), o.2, px, pad) + 4.0;
+                for (a, z, tw) in rows {
+                    let mut x = (mid - tw / 2.0).clamp(6.0, (w - tw - 6.0).max(6.0));
+                    for o in &ops[a..z] {
+                        x += self.chip(x, y, o.0, false, Some(BtnId::Op(o.1)), o.2, px, pad) + 4.0;
+                    }
+                    y += step;
                 }
             }
         }

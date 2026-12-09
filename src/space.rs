@@ -19,7 +19,7 @@
 use crate::app::{App, Btn, BtnId, Layer};
 use crate::geom::*;
 use crate::host::{self, rgba};
-use crate::mark::{BOLD, ITAL};
+use crate::mark::{BOLD, EM, ITAL};
 use crate::model::{Origin, Store, Target};
 use crate::view::{ground, ink, night, paper, poly_path, rrect};
 use std::collections::{HashMap, HashSet};
@@ -37,6 +37,8 @@ const GAP: f64 = 0.09;
 /// (Small enough for no die ever to hang inside another: KID < 1/3.)
 const EDGE: f64 = 1.15;
 const KID: f64 = 0.3;
+/// How far beneath a die the next die of its column hangs, from middle to middle, in dice.
+const DROP: f64 = 2.4;
 /// Which way off its sheet (in die space) the die of sheet `f` hangs.
 fn hang(f: usize) -> V3 {
     FN[f] + FU[f] * if f == 3 { -1.0 } else { 1.0 }
@@ -66,6 +68,17 @@ impl Cam {
     }
     fn up(&self) -> V3 {
         self.back().cross(self.right())
+    }
+    /// Turned to another yaw and pitch - about a point of the room, which then stays where
+    /// it is in the window; or about what the camera looks at.
+    fn turned(&self, about: Option<V3>, yaw: f64, pitch: f64) -> Cam {
+        let mut c = Cam { yaw: wrap(yaw), pitch: pitch.clamp(-FRAC_PI_2, FRAC_PI_2), ..*self };
+        if let Some(p) = about {
+            let off = self.t - p;
+            let (a, b, d) = (off.dot(self.right()), off.dot(self.up()), off.dot(self.back()));
+            c.t = p + c.right() * a + c.up() * b + c.back() * d;
+        }
+        c
     }
 }
 
@@ -153,6 +166,12 @@ pub struct Space {
     pub zoom: Option<(f64, V3)>,
     pub last: f64,
     pub focus: Option<usize>,
+    /// The die that was chosen to turn the room about (as the notebook numbers its dice): a
+    /// sheet of it was taken in hand, or it was gone to by its name, by its key or its button.
+    pub chosen: Option<usize>,
+    /// What the room turns about while it is turned by hand: a die, and where its middle is.
+    /// (None: about what the camera looks at.)
+    pub about: Option<(usize, V3)>,
     pub over: Over,
     pub hold: Hold,
     pub ptrs: Vec<(i32, f64, f64)>,
@@ -171,6 +190,8 @@ pub struct Space {
     pub seen_leaves: Vec<(usize, Vec<(f64, f64)>, bool)>,
     pub seen_strands: Vec<(usize, Vec<(f64, f64)>)>,
     pub pieces: u32,
+    /// The sheets whose tags were written on them when the room was last drawn: die, sheet, how high the letters stood.
+    pub tagged: Vec<(usize, usize, f64)>,
 }
 
 /// The camera's eye: where it is, its three axes, and how it lays the room onto the window.
@@ -305,6 +326,21 @@ impl App {
         Cam { t: mid, yaw, pitch, r: rad * f / (0.6 * self.w.min(h)) }
     }
 
+    /// The camera the whole room is seen from. (A ball is fitted to the smaller side of
+    /// the window - and a long column of dice is no ball: every die is to be in the window.)
+    fn space_home(&self, sp: &Space) -> Cam {
+        let mut cam = self.space_fit(sp.mid, sp.rad, -0.62, 0.34);
+        let (f, _, _) = self.space_lens();
+        let h = (self.h - self.bar_h).max(120.0);
+        let (right, up, back) = (cam.right(), cam.up(), cam.back());
+        for k in &sp.knots {
+            let q = k.c - sp.mid;
+            let (x, y) = (q.dot(right).abs() + k.s, q.dot(up).abs() + k.s);
+            cam.r = cam.r.max(q.dot(back) + f * x / (0.5 * self.w)).max(q.dot(back) + f * y / (0.5 * h));
+        }
+        cam
+    }
+
     /// The camera that has a sheet before it, squarely and upright.
     fn space_pose(&self, l: &Leaf) -> Cam {
         let (f, _, _) = self.space_lens();
@@ -325,10 +361,8 @@ impl App {
         // the dice that carry something, or hold one that does
         fn carries(s: &Store, d: usize, keep: &mut Vec<bool>) -> bool {
             let mut any = s.dice[d].faces.iter().any(|f| !f.is_empty());
-            for slot in 0..SLOTS {
-                if let Some(k) = s.kid(d, slot) {
-                    any |= carries(s, k, keep);
-                }
+            for k in s.inner(d) {
+                any |= carries(s, k, keep);
             }
             keep[d] = any;
             any
@@ -344,7 +378,7 @@ impl App {
             let (die, face, y) = match *t {
                 Target::Block { die, face, id, .. } => (die, face, self.store.block(die, face, id).map(|b| b.y).unwrap_or(0.0)),
                 Target::Sketch { die, face, g } => (die, face, self.store.sketch_bbox(die, face, g).map(|b| b.1).unwrap_or(0.0)),
-                Target::Source(_) => continue,
+                Target::Source(_) | Target::Face { .. } => continue,
             };
             if die < nd && named[die].as_ref().map(|n| (face, y) < (n.0, n.1)).unwrap_or(true) {
                 named[die] = Some((face, y, name.clone()));
@@ -380,6 +414,16 @@ impl App {
             };
             sp.knots.push(Knot { d, c, s, stem, name, bare });
             let out = |f: usize| if FN[f].y.abs() > 0.5 { hh + GAP } else { hw + GAP };
+            // the dice that lie beneath it hang beneath it, one under the other, as large as it
+            if self.store.above(d).is_none() && self.store.below(d).is_some() {
+                let down = v3(0.0, -1.0, 0.0);
+                for (n, b) in self.store.column(d).into_iter().enumerate().skip(1) {
+                    if keep[b] {
+                        let at = c + down * (DROP * s * n as f64);
+                        todo.push((b, at, s, Some(at - down * ((DROP - hh - GAP) * s))));
+                    }
+                }
+            }
             if !bare {
                 for f in 0..6 {
                     sp.at.insert((d, f), sp.leaves.len());
@@ -406,7 +450,7 @@ impl App {
             let (tk, tv, td, tf) = match to {
                 Target::Block { die, face, id, .. } => (0u8, id, die, face),
                 Target::Sketch { die, face, g } => (1u8, g, die, face),
-                Target::Source(_) => continue,
+                Target::Source(_) | Target::Face { .. } => continue,
             };
             if (ok, ov) == (tk, tv) || !had.insert((ok, ov, tk, tv, l.embed)) {
                 continue;
@@ -488,10 +532,13 @@ impl App {
             seen_leaves: Vec::new(),
             seen_strands: Vec::new(),
             pieces: 0,
+            tagged: Vec::new(),
+            about: None,
+            chosen: None,
         };
         self.space_build(&mut sp);
         sp.focus = sp.at.get(&here).copied();
-        let home = self.space_fit(sp.mid, sp.rad, -0.62, 0.34);
+        let home = self.space_home(&sp);
         sp.cam = Cam { yaw: home.yaw - 1.1, pitch: 0.75, r: home.r * 2.1, ..home };
         sp.flight = Some(Flight { from: sp.cam, to: home, t0: self.now, dur: 950.0, lift: 0.0 });
         self.space = Some(Box::new(sp));
@@ -520,6 +567,7 @@ impl App {
 
     fn space_to_leaf(&mut self, sp: &mut Space, i: usize) {
         sp.focus = Some(i);
+        sp.chosen = Some(sp.leaves[i].d);
         let to = self.space_pose(&sp.leaves[i]);
         self.space_fly(sp, to);
     }
@@ -572,13 +620,67 @@ impl App {
                     self.space_to_leaf(sp, i);
                 }
             }
-            Over::None => sp.focus = None,
+            Over::None => {
+                sp.focus = None;
+                sp.chosen = None;
+            }
         }
     }
 
     fn space_orbit(sp: &mut Space, dx: f64, dy: f64) {
-        sp.cam.yaw = wrap(sp.cam.yaw - dx * 0.0085);
-        sp.cam.pitch = (sp.cam.pitch + dy * 0.0085).clamp(-FRAC_PI_2, FRAC_PI_2);
+        sp.cam = sp.cam.turned(sp.about.map(|a| a.1), sp.cam.yaw - dx * 0.0085, sp.cam.pitch + dy * 0.0085);
+    }
+
+    /// The die a sheet belongs to, as the room knows it: which of its dice, and where its middle is.
+    fn space_die_of(sp: &Space, leaf: usize) -> Option<(usize, V3)> {
+        let d = sp.leaves.get(leaf)?.d;
+        sp.knots.iter().position(|k| k.d == d).map(|ki| (ki, sp.knots[ki].c))
+    }
+
+    /// The die that was chosen to turn the room about - while its middle is in the window.
+    fn space_chosen(&self, sp: &Space) -> Option<(usize, V3)> {
+        let d = sp.chosen?;
+        let ki = sp.knots.iter().position(|k| k.d == d)?;
+        let (f, cx, cy) = self.space_lens();
+        let (x, y, _) = Eye::of(&sp.cam, f, cx, cy).spot(sp.knots[ki].c)?;
+        (x >= 0.0 && x <= self.w && y >= 0.0 && y <= self.h - self.bar_h).then_some((ki, sp.knots[ki].c))
+    }
+
+    /// What a drag that begins here turns the room about: the die that was chosen, while
+    /// it is in the window; or else the die that is taken hold of. (Neither: what the
+    /// camera looks at.)
+    fn space_about(&self, sp: &Space, x: f64, y: f64) -> Option<(usize, V3)> {
+        self.space_chosen(sp).or_else(|| sp.seen_leaves.iter().find(|(_, poly, _)| point_in_poly(x, y, poly)).and_then(|(i, _, _)| Self::space_die_of(sp, *i)))
+    }
+
+    /// The die that is shown: the one the pointer is on; or the one of the sheet in hand; or
+    /// the one that is nearest the middle of the window, for its size.
+    fn space_shown(&self, sp: &Space, at: Option<(f64, f64)>) -> Option<usize> {
+        if let Some(a) = at.and_then(|(x, y)| sp.seen_leaves.iter().find(|(_, poly, _)| point_in_poly(x, y, poly))).and_then(|(i, _, _)| Self::space_die_of(sp, *i)) {
+            return Some(a.0);
+        }
+        if let Some(a) = sp.focus.and_then(|i| Self::space_die_of(sp, i)) {
+            return Some(a.0);
+        }
+        let (f, cx, cy) = self.space_lens();
+        let eye = Eye::of(&sp.cam, f, cx, cy);
+        sp.knots
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| !k.bare)
+            .filter_map(|(ki, k)| eye.spot(k.c).map(|(x, y, z)| (ki, (x - cx).hypot(y - cy) - f * k.s / z.max(1e-9))))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|a| a.0)
+    }
+
+    /// The camera goes to a die: the whole of it, in the middle of the window.
+    fn space_to_die(&mut self, sp: &mut Space, ki: usize) {
+        if let Some(k) = sp.knots.get(ki).cloned() {
+            let to = self.space_fit(k.c, 1.05 * k.s, sp.cam.yaw, sp.cam.pitch);
+            sp.focus = None;
+            sp.chosen = Some(k.d);
+            self.space_fly(sp, to);
+        }
     }
 
     fn space_pan(&self, sp: &mut Space, dx: f64, dy: f64) {
@@ -658,6 +760,7 @@ impl App {
                 } else if !touch && (button == 1 || button == 2 || mods & crate::act::SHIFT != 0) {
                     Hold::Pan { x, y }
                 } else {
+                    sp.about = self.space_about(&sp, x, y);
                     Hold::Orbit { x, y, moved: false, t: self.now, vy: 0.0, vp: 0.0 }
                 };
             }
@@ -719,6 +822,7 @@ impl App {
                     }
                     Hold::Pinch { .. } => {
                         // one finger stays: it goes on turning the room, and is no tap
+                        sp.about = sp.ptrs.first().and_then(|p| self.space_about(&sp, p.1, p.2));
                         sp.hold = match sp.ptrs.first() {
                             Some(p) => Hold::Orbit { x: p.1, y: p.2, moved: true, t: self.now, vy: 0.0, vp: 0.0 },
                             None => Hold::None,
@@ -767,18 +871,31 @@ impl App {
                 host::frame();
                 return true;
             }
+            // (the arrows turn the room about the die that was chosen)
             "arrowleft" | "arrowright" => {
                 let by = if low == "arrowleft" { -1.0 } else { 1.0 };
-                self.space_fly(&mut sp, Cam { yaw: c.yaw + by * PI / 8.0, ..c });
+                let about = self.space_chosen(&sp).map(|a| a.1);
+                let to = c.turned(about, c.yaw + by * PI / 8.0, c.pitch);
+                self.space_fly(&mut sp, Cam { yaw: c.yaw + by * PI / 8.0, ..to });
             }
             "arrowup" | "arrowdown" => {
                 let by = if low == "arrowup" { 1.0 } else { -1.0 };
-                self.space_fly(&mut sp, Cam { pitch: (c.pitch + by * PI / 10.0).clamp(-FRAC_PI_2, FRAC_PI_2), ..c });
+                let about = self.space_chosen(&sp).map(|a| a.1);
+                let to = c.turned(about, c.yaw, c.pitch + by * PI / 10.0);
+                self.space_fly(&mut sp, Cam { yaw: c.yaw, ..to });
+            }
+            "c" => {
+                // the die that is shown: the whole of it, in the middle
+                let at = Some(self.hover).filter(|h| h.0 >= 0.0 && h.1 >= 0.0);
+                if let Some(ki) = self.space_shown(&sp, at) {
+                    self.space_to_die(&mut sp, ki);
+                }
             }
             "+" | "=" => self.space_fly(&mut sp, Cam { r: (c.r / 1.5).clamp(lo, hi), ..c }),
             "-" | "_" => self.space_fly(&mut sp, Cam { r: (c.r * 1.5).clamp(lo, hi), ..c }),
             "home" | "0" => {
-                let home = self.space_fit(sp.mid, sp.rad, -0.62, 0.34);
+                sp.chosen = None;
+                let home = self.space_home(&sp);
                 self.space_fly(&mut sp, home);
             }
             "tab" => {
@@ -823,7 +940,8 @@ impl App {
             }
             BtnId::SpaceHome => {
                 if let Some(mut sp) = self.space.take() {
-                    let home = self.space_fit(sp.mid, sp.rad, -0.62, 0.34);
+                    sp.chosen = None;
+                    let home = self.space_home(&sp);
                     self.space_fly(&mut sp, home);
                     self.space = Some(sp);
                 }
@@ -843,10 +961,14 @@ impl App {
             }
             BtnId::SpaceDie(ki) => {
                 if let Some(mut sp) = self.space.take() {
-                    if let Some(k) = sp.knots.get(ki).cloned() {
-                        let to = self.space_fit(k.c, 1.05 * k.s, sp.cam.yaw, sp.cam.pitch);
-                        sp.focus = None;
-                        self.space_fly(&mut sp, to);
+                    self.space_to_die(&mut sp, ki);
+                    self.space = Some(sp);
+                }
+            }
+            BtnId::SpaceShown => {
+                if let Some(mut sp) = self.space.take() {
+                    if let Some(ki) = self.space_shown(&sp, None) {
+                        self.space_to_die(&mut sp, ki);
                     }
                     self.space = Some(sp);
                 }
@@ -948,8 +1070,7 @@ impl App {
             }
         } else {
             if sp.spin != (0.0, 0.0) && sp.hold == Hold::None {
-                sp.cam.yaw = wrap(sp.cam.yaw + sp.spin.0 * dt);
-                sp.cam.pitch = (sp.cam.pitch + sp.spin.1 * dt).clamp(-FRAC_PI_2, FRAC_PI_2);
+                sp.cam = sp.cam.turned(sp.about.map(|a| a.1), sp.cam.yaw + sp.spin.0 * dt, sp.cam.pitch + sp.spin.1 * dt);
                 let k = (-dt / 240.0).exp();
                 sp.spin = (sp.spin.0 * k, sp.spin.1 * k);
                 if sp.spin.0.hypot(sp.spin.1) < 0.00004 {
@@ -1012,6 +1133,7 @@ impl App {
         let mut waiting = false;
         let mut pieces = 0u32;
         let mut seen: Vec<(usize, Vec<(f64, f64)>, bool)> = Vec::new();
+        let mut tagged: Vec<(usize, usize, f64)> = Vec::new();
         let over_leaf = if let Over::Leaf(i) = sp.over { Some(i) } else { None };
         for (dist, thing) in &order {
             match *thing {
@@ -1078,6 +1200,44 @@ impl App {
                         if dim > 0.01 {
                             host::fill(if day { rgba(120, 108, 88, dim) } else { rgba(8, 9, 12, dim * 1.3) });
                         }
+                        // the tags of the sheet, after its pips: they lie on the paper, and are as
+                        // large as reads well from where the camera is - within what suits a sheet
+                        let tags = crate::app::tag_label(&self.store.dice[l.d].faces[l.f].tags);
+                        if !tags.is_empty() {
+                            let (sx0, sy0, sx1, _) = sheet();
+                            let (mx, my, ms) = MARK_AT;
+                            let pm = pa.max(pb);
+                            let high = (13.0 * pm / size.max(1.0)).clamp(0.03, 0.085) * pa.min(pb);
+                            let (a0, b0) = (sx0 + mx + ms * 1.4, sy0 + my + ms * 0.5 - high * 0.62);
+                            let (o, ex, ey) = (l.point(a0, b0), l.u * (2.0 / pa), l.v * (2.0 / pb));
+                            if let (Some(s0), Some(s1), Some(s2)) = (eye.spot(o), eye.spot(o + ex * high), eye.spot(o + ey * high)) {
+                                let (along, down) = ((s1.0 - s0.0).hypot(s1.1 - s0.1), (s2.0 - s0.0).hypot(s2.1 - s0.1));
+                                // (how high the letters stand above their line on the window, and how
+                                // wide they are for their height: not where they would be too small to
+                                // read, or the sheet is seen so much from its edge that they are squashed)
+                                let area = ((s1.0 - s0.0) * (s2.1 - s0.1) - (s1.1 - s0.1) * (s2.0 - s0.0)).abs();
+                                let (tall, broad) = (area / along.max(1e-9), area / down.max(1e-9));
+                                if tall >= 7.0 && broad >= 0.45 * down {
+                                    let unit = high / EM;
+                                    // (no further than the sheet is wide)
+                                    let room = (sx1 - a0 - 0.03).max(0.05) / unit;
+                                    let mut label = tags.clone();
+                                    while label.chars().count() > 4 && self.meas.width(ITAL, EM, &label) > room {
+                                        let keep = label.chars().count() * room as usize / (self.meas.width(ITAL, EM, &label) as usize).max(1);
+                                        label = format!("{}…", label.chars().take(keep.clamp(3, label.chars().count() - 1) - 1).collect::<String>().trim_end());
+                                    }
+                                    let tw = self.meas.width(ITAL, EM, &label);
+                                    host::xf(&Aff { a: (s1.0 - s0.0) / EM, b: (s1.1 - s0.1) / EM, c: (s2.0 - s0.0) / EM, d: (s2.1 - s0.1) / EM, e: s0.0, f: s0.1 });
+                                    rrect(-EM * 0.3, -EM * 0.08, tw + EM * 0.6, EM * 1.3, EM * 0.3);
+                                    host::fill(ground(0.78));
+                                    host::font(ITAL | self.dir(&label), EM);
+                                    host::text(&label, 0.0, EM * 0.92, ink(0.9));
+                                    tagged.push((l.d, l.f, tall));
+                                    host::xf_id();
+                                    poly_path(&poly);
+                                }
+                            }
+                        }
                     } else {
                         // from behind: paper, and nothing to read
                         host::fill(if day { rgba(214, 205, 184, 0.6) } else { rgba(52, 56, 66, 0.6) });
@@ -1090,6 +1250,7 @@ impl App {
         seen.reverse();
         sp.seen_leaves = seen;
         sp.pieces = pieces;
+        sp.tagged = tagged;
 
         // -- what holds the dice together: from the middle of a sheet to the die that lies on it
         let hidden = |p: V3| sp.leaves.iter().any(|l| !l.empty && l.hides(eye.o, p));
@@ -1350,6 +1511,38 @@ impl App {
             }
             host::stroke(ink(0.9), 1.5);
             self.ui.push(Btn { x: bx, y, w: hh, h: hh, id: BtnId::SpaceHome, label: u.overview.to_string(), on: false });
+            // -- and beside it: the die that is shown, whole and in the middle
+            let x = x - hh - 8.0;
+            let bx = if rtl { w - x - hh } else { x };
+            rrect(bx, y, hh, hh, hh * 0.28);
+            host::fill(ground(0.95));
+            host::stroke(ink(0.35), 1.0);
+            // (a die, seen from a corner)
+            let (mx, my, r) = (bx + hh / 2.0, y + hh / 2.0, hh * 0.27);
+            let at = |i: usize| { let a = PI / 3.0 * i as f64 - FRAC_PI_2; (mx + r * a.cos(), my + r * a.sin()) };
+            host::begin();
+            host::move_to(at(0).0, at(0).1);
+            for i in 1..6 {
+                host::line_to(at(i).0, at(i).1);
+            }
+            host::line_to(at(0).0, at(0).1);
+            for i in [1, 3, 5] {
+                host::move_to(mx, my);
+                host::line_to(at(i).0, at(i).1);
+            }
+            host::stroke(ink(0.9), 1.5);
+            self.ui.push(Btn { x: bx, y, w: hh, h: hh, id: BtnId::SpaceShown, label: u.the_die.to_string(), on: false });
+        }
+        // -- what the room is turned about just now: a point in the middle of that die
+        if let Some((_, p)) = sp.about.filter(|_| matches!(sp.hold, Hold::Orbit { moved: true, .. }) || sp.spin != (0.0, 0.0)) {
+            if let Some((x, y, _)) = eye.spot(p) {
+                host::begin();
+                host::circle(x, y, 3.0);
+                host::fill(ink(0.55));
+                host::begin();
+                host::circle(x, y, 8.0);
+                host::stroke(ink(0.3), 1.2);
+            }
         }
         self.space_button(true);
 
@@ -1394,7 +1587,7 @@ impl App {
             })
             .collect();
         format!(
-            "{{\"yaw\":{:.4},\"pitch\":{:.4},\"r\":{:.4},\"t\":[{:.4},{:.4},{:.4}],\"flying\":{},\"busy\":{},\"focus\":{},\"dice\":{},\"sheets\":{},\"threads\":{},\"pieces\":{},\"seen\":[{}],\"lines\":[{}]}}",
+            "{{\"yaw\":{:.4},\"pitch\":{:.4},\"r\":{:.4},\"t\":[{:.4},{:.4},{:.4}],\"flying\":{},\"busy\":{},\"focus\":{},\"dice\":{},\"sheets\":{},\"threads\":{},\"pieces\":{},\"tagged\":[{}],\"about\":{},\"chosen\":{},\"seen\":[{}],\"lines\":[{}]}}",
             c.yaw,
             c.pitch,
             c.r,
@@ -1408,6 +1601,16 @@ impl App {
             sp.leaves.iter().filter(|l| !l.empty).count(),
             sp.strands.len(),
             sp.pieces,
+            sp.tagged.iter().map(|t| format!("[{},{},{:.1}]", t.0, t.1, t.2)).collect::<Vec<_>>().join(","),
+            // (the die the room was last turned about by hand, and where its middle is in the window)
+            sp.about
+                .and_then(|(ki, p)| {
+                    let (f, cx, cy) = self.space_lens();
+                    let at = Eye::of(c, f, cx, cy).spot(p).map(|s| (s.0, s.1)).unwrap_or((-1.0, -1.0));
+                    sp.knots.get(ki).map(|k| format!("[{},{:.2},{:.2}]", k.d, at.0, at.1))
+                })
+                .unwrap_or("null".to_string()),
+            sp.chosen.map(|d| d.to_string()).unwrap_or("null".to_string()),
             leaves.join(","),
             strands.join(",")
         )

@@ -31,6 +31,9 @@ pub static LANG: Lang = Lang {
         name: "nombrar",
         reference: "ref",
         delete: "borrar",
+        copy: "copiar",
+        cut: "cortar",
+        paste: "pegar",
         linked_from: "enlazado desde",
         find_prompt: "buscar",
         name_prompt: "nombre",
@@ -83,6 +86,9 @@ pub static LANG: Lang = Lang {
         merged: "fusionado: {}",
         not_a_notebook: "ese archivo no es un cuaderno",
         export_die: "exportar este dado",
+        the_die: "el dado",
+        die_beneath: "el dado de abajo",
+        die_above: "el dado de arriba",
         print: "imprimir la charla",
         original: "como era al principio",
         lock: "cerrar con llave",
@@ -139,9 +145,9 @@ Cada cara es una hoja de papel. **Haz clic en cualquier parte y escribe.** Markd
 - lo escrito en una ventana más ancha se ve entero en una estrecha, y más pequeño
 - **encuadrar** vuelve a enderezar la hoja; en un móvil muestra la hoja entera",
         wells: "## Un dado por hoja
-Bajo el centro de cada hoja descansa un dado más pequeño con seis hojas propias. Solo se ve al entrar: **Ctrl + rueda**, y ya estás en él. Aléjate y resulta que este dado también descansa bajo una hoja. Sigue así en ambas direcciones.",
+Bajo el centro de cada hoja descansa un dado más pequeño con seis hojas propias. Solo se ve al entrar: **Ctrl + rueda**, y ya estás en él. Aléjate y resulta que este dado también descansa bajo una hoja. Sigue así en ambas direcciones. Y **Av Pág** lleva a un dado *debajo* de este —igual de grande, seis hojas más— y **Re Pág** vuelve a subir (con los dedos: bajo **⋯**).",
         where_to: "## Adónde ir
-Los puntos de la esquina cuentan las hojas. [[Escribir]] está en la dos, [[Enlaces]] en la tres, [[Dibujar]] en la cuatro, [[Dados dentro de dados]] en la cinco, y el [[Colofón]] — con el código fuente del programa — en la seis. Haz clic en un nombre, o en el hilo que sale de él; el **mapa** muestra todos los dados a la vez — y, con **3D**, en el espacio: arrastra para girar, haz clic en una hoja o en un hilo para volar hasta allí.
+Los puntos de la esquina cuentan las hojas. [[Escribir]] está en la dos, [[Enlaces]] en la tres, [[Dibujar]] en la cuatro, [[Dados dentro de dados]] en la cinco, y el [[Colofón]] — con el código fuente del programa — en la seis. Haz clic en un nombre, o en el hilo que sale de él; el **mapa** muestra todos los dados a la vez — y, con **3D**, en el espacio: arrastra para girar, haz clic en una hoja o en un hilo para volar hasta allí. Allí las etiquetas de una hoja están escritas sobre la hoja. **C** trae al centro el dado bajo el puntero, y el espacio gira entonces a su alrededor.
 
 ![[Lema]]",
         writing: "# Escribir
@@ -159,7 +165,7 @@ Arrastra sobre las palabras para seleccionarlas. Un doble clic toma la palabra, 
 
 Aparece una fila de herramientas. **N** *K* ~~T~~ ==R== `código` hacen lo que dicen, **[[ ]]** convierte las palabras en un enlace, **conectar** pregunta a qué deben apuntar, **extraer** las lleva a una nota propia.
 
-Arrastra una nota, una imagen o un dibujo y se mueve. En la nota en la que escribes, arrastrar selecciona palabras; los dos tiradores de sus lados la mueven y ajustan su anchura. **Ctrl + Z** lo deshace.",
+Arrastra una nota, una imagen o un dibujo y se mueve. En la nota en la que escribes, arrastrar selecciona palabras; los dos tiradores de sus lados la mueven y ajustan su anchura. **Ctrl + Z** lo deshace. **Ctrl + C** copia lo seleccionado, **Ctrl + X** lo corta y **Ctrl + V** lo deja donde está el puntero, también en otra hoja. Las palabras marcadas en una página web se pueden arrastrar al papel: se convierten en una nota.",
         media_hint: "También se pueden poner en el papel imágenes, sonido y vídeo — mira [[Imágenes, sonido, cine]], en el dado que descansa bajo esta hoja.",
         styles: "## Estilos
 Un bloque entre tres acentos graves con `css` es una hoja de estilo para todo el cuaderno. Alcanza las notas por sus etiquetas (`data-tag`), sus títulos (`data-title`) o todas a la vez (`.note`):
@@ -194,7 +200,7 @@ Mientras no se escribe en ninguna nota — **Esc** sale de ella — cada herrami
 
 Un filtro se compone de `#etiqueta`, `[[Nombre]]` (enlaza allí), una palabra o `\"varias palabras\"` (las contiene), `sheet:here`, `die:here`, `sheet:#etiqueta`, y `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Un espacio significa *y*, `|` significa *o*, `-` significa *no*, los paréntesis agrupan, `limit:5` acorta la lista. Sin `is:`, una lista contiene notas — y las hojas que llevan la etiqueta pedida, o que se empezaron o cambiaron cuando, o por quien, ella pregunta.",
         sheets: "## Hojas
-Una hoja lleva etiquetas propias: haz clic en los puntos de su esquina o pulsa **#**. Esta lleva *noche*, y la hoja de estilo de abajo la alcanza como `.sheet`:
+Una hoja lleva etiquetas propias: haz clic en los puntos de su esquina o pulsa **#**. **Ctrl + F** encuentra una hoja por sus etiquetas: `#noche`, o varias a la vez. Esta lleva *noche*, y la hoja de estilo de abajo la alcanza como `.sheet`:
 
 ```css
 .sheet[data-tag=\"noche\"] {

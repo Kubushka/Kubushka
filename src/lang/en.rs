@@ -31,6 +31,9 @@ pub static LANG: Lang = Lang {
         name: "name",
         reference: "ref",
         delete: "delete",
+        copy: "copy",
+        cut: "cut",
+        paste: "paste",
         linked_from: "linked from",
         find_prompt: "find",
         name_prompt: "name",
@@ -83,6 +86,9 @@ pub static LANG: Lang = Lang {
         merged: "merged: {}",
         not_a_notebook: "that file is no notebook",
         export_die: "export this die",
+        the_die: "the die",
+        die_beneath: "the die beneath",
+        die_above: "the die above",
         print: "print the talk",
         original: "as it first was",
         lock: "lock",
@@ -139,9 +145,9 @@ Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and
 - what was written in a wider window is shown whole in a narrow one, and smaller for it
 - **home** sets the sheet straight again; on a phone it shows the whole sheet",
         wells: "## One die to a sheet
-Under the middle of every sheet lies a smaller die, with six sheets of its own. It shows only on the way in: **Ctrl + wheel**, and you are on it. Zoom out and this die turns out to lie under a sheet itself. It goes on in both directions.",
+Under the middle of every sheet lies a smaller die, with six sheets of its own. It shows only on the way in: **Ctrl + wheel**, and you are on it. Zoom out and this die turns out to lie under a sheet itself. It goes on in both directions. And **PageDown** goes to a die *beneath* this one — as large as it, six sheets more — and **PageUp** back up (for fingers: under **⋯**).",
         where_to: "## Where to go
-The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once — and, with **3D**, in space: drag to turn, click a sheet or a thread to fly there.
+The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once — and, with **3D**, in space: drag to turn, click a sheet or a thread to fly there. The tags of a sheet are written on it there. **C** brings the die the pointer is on into the middle, and the room then turns about it.
 
 ![[Motto]]",
         writing: "# Writing
@@ -159,7 +165,7 @@ Drag across words to select them. A second click takes the word, a third the who
 
 A row of tools appears. **B** *I* ~~S~~ ==H== `code` do what they say, **[[ ]]** makes the words a link, **connect** asks you to click what they should point to, **extract** moves them into a note of their own.
 
-Drag a note, a picture or a drawing and it moves. In the note you are writing in, dragging selects words; the two handles at its sides move it and set its width. **Ctrl + Z** takes it back.",
+Drag a note, a picture or a drawing and it moves. In the note you are writing in, dragging selects words; the two handles at its sides move it and set its width. **Ctrl + Z** takes it back. **Ctrl + C** copies what is selected, **Ctrl + X** cuts it out, and **Ctrl + V** puts it down where the pointer is — on another sheet, too. Words marked on a web page can be dragged onto the paper: they become a note.",
         media_hint: "Pictures, sound and film can be put on paper too — see [[Pictures, sound, film]], on the die under this sheet.",
         styles: "## Styles
 A block fenced with three backticks and `css` is a style sheet for the whole notebook. It reaches notes by their tags (`data-tag`), their headings (`data-title`), or all of them (`.note`):
@@ -194,7 +200,7 @@ When no note is being written in — **Esc** leaves one — every tool has its k
 
 A filter is made of `#tag`, `[[Name]]` (links there), a word or `\"some words\"` (contains them), `sheet:here`, `die:here`, `sheet:#tag`, and `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. A blank means *and*, `|` means *or*, `-` means *not*, brackets group, `limit:5` cuts the list short. Without `is:` a list holds notes — and the sheets that carry the tag asked for, or were begun or changed when, or by whom, it asks.",
         sheets: "## Sheets
-A sheet carries tags of its own: click the pips in its corner, or press **#**. This one is tagged *night*, and the style sheet below reaches it as `.sheet`:
+A sheet carries tags of its own: click the pips in its corner, or press **#**. **Ctrl + F** finds a sheet by its tags: `#night`, or several at once. This one is tagged *night*, and the style sheet below reaches it as `.sheet`:
 
 ```css
 .sheet[data-tag=\"night\"] {

@@ -21,6 +21,8 @@ pub fn fresh() -> u32 {
 pub type Scans = HashMap<u32, (u32, Rc<mark::Scan>)>;
 
 pub const NONE: u32 = u32::MAX;
+/// In the place of a die (see `Store::place`): one die down its column, not into a well.
+pub const BENEATH: u8 = 6;
 
 /// A piece of text, written somewhere on a sheet.
 #[derive(Clone, Debug, PartialEq)]
@@ -233,6 +235,11 @@ pub struct Die {
     /// How the die lies in its pip.
     pub rot: Quat,
     pub kids: [u32; SLOTS],
+    /// A column of dice: the die this one lies beneath, and the die that lies beneath this
+    /// one - as large as it, in the same well (`parent` is the same for all of a column,
+    /// and `kids` of that die names the topmost).
+    pub above: u32,
+    pub below: u32,
     pub faces: [Face; 6],
     /// What is out of sight (see `Store::hide`): sheet by sheet, where it belongs.
     pub aside: Option<Box<[Face; 6]>>,
@@ -240,7 +247,7 @@ pub struct Die {
 
 impl Die {
     fn new(parent: Option<(usize, usize)>, rot: Quat) -> Die {
-        Die { parent, rot, kids: [NONE; SLOTS], faces: Default::default(), aside: None }
+        Die { parent, rot, kids: [NONE; SLOTS], above: NONE, below: NONE, faces: Default::default(), aside: None }
     }
     pub fn is_empty(&self) -> bool {
         self.faces.iter().all(|f| f.is_empty())
@@ -467,15 +474,16 @@ impl Store {
         if !self.plain || self.dice[d].parent.is_none() {
             return false;
         }
+        // (a well is closed as a whole: the die in it, and those beneath that one)
         let mut hides = false;
-        let mut todo = vec![d];
+        let mut todo = self.column(d);
         while let Some(i) = todo.pop() {
             let die = &self.dice[i];
             if !die.is_empty() {
                 return false;
             }
             hides |= die.aside.as_ref().is_some_and(|a| a.iter().any(|f| !f.is_empty()));
-            todo.extend((0..SLOTS).filter_map(|s| self.kid(i, s)));
+            todo.extend(self.inner(i));
         }
         hides
     }
@@ -517,10 +525,10 @@ impl Store {
         };
         self.dice.len() == o.dice.len()
             && self.sketches == o.sketches
-            && self.dice.iter().zip(&o.dice).all(|(a, b)| a.parent == b.parent && a.kids == b.kids && a.faces.iter().zip(&b.faces).all(|(x, y)| face(x, y)))
+            && self.dice.iter().zip(&o.dice).all(|(a, b)| a.parent == b.parent && a.kids == b.kids && a.above == b.above && a.below == b.below && a.faces.iter().zip(&b.faces).all(|(x, y)| face(x, y)))
     }
     /// Where a die lies, told from the first die of the notebook: how many dice up
-    /// from it, and from there down through which wells.
+    /// from it, and from there down through which wells - and (`BENEATH`) down which columns.
     pub fn place(&self, d: usize) -> (usize, Vec<u8>) {
         let mut chain = vec![0usize];
         while let Some((p, _)) = self.dice[chain[chain.len() - 1]].parent {
@@ -531,6 +539,11 @@ impl Store {
             if let Some(k) = chain.iter().position(|c| *c == at) {
                 down.reverse();
                 return (k, down);
+            }
+            if let Some(a) = self.above(at) {
+                down.push(BENEATH);
+                at = a;
+                continue;
             }
             match self.dice[at].parent {
                 Some((p, s)) => {
@@ -548,7 +561,7 @@ impl Store {
             d = self.ensure_parent(d, Quat::I);
         }
         for s in &place.1 {
-            d = self.ensure_child(d, (*s as usize).min(SLOTS - 1));
+            d = if *s == BENEATH { self.ensure_below(d) } else { self.ensure_child(d, (*s as usize).min(SLOTS - 1)) };
         }
         d
     }
@@ -592,6 +605,14 @@ impl Store {
                     let n = out.ensure_child(to, s);
                     out.dice[n].rot = self.dice[k].rot;
                     todo.push((k, n));
+                    // (and the dice beneath the one in the well)
+                    let (mut k, mut n) = (k, n);
+                    while let Some(b) = self.below(k) {
+                        let nb = out.ensure_below(n);
+                        out.dice[nb].rot = self.dice[b].rot;
+                        todo.push((b, nb));
+                        (k, n) = (b, nb);
+                    }
                 }
             }
         }
@@ -820,6 +841,70 @@ impl Store {
         let k = self.dice[d].kids[slot];
         (k != NONE).then_some(k as usize)
     }
+    /// The die this one lies beneath, in a column of dice.
+    pub fn above(&self, d: usize) -> Option<usize> {
+        let a = self.dice[d].above;
+        (a != NONE).then_some(a as usize)
+    }
+    /// The die that lies beneath this one.
+    pub fn below(&self, d: usize) -> Option<usize> {
+        let b = self.dice[d].below;
+        (b != NONE).then_some(b as usize)
+    }
+    /// How many dice lie above this one in its column.
+    pub fn rank(&self, mut d: usize) -> usize {
+        let mut n = 0;
+        while let Some(a) = self.above(d) {
+            d = a;
+            n += 1;
+            if n > self.dice.len() {
+                break;
+            }
+        }
+        n
+    }
+    /// The topmost die of the column this one is in: the one that lies in the well.
+    pub fn top(&self, mut d: usize) -> usize {
+        for _ in 0..self.dice.len() {
+            match self.above(d) {
+                Some(a) => d = a,
+                None => break,
+            }
+        }
+        d
+    }
+    /// The dice of the column this one is in, from the top down.
+    pub fn column(&self, d: usize) -> Vec<usize> {
+        let mut v = vec![self.top(d)];
+        while let Some(b) = self.below(v[v.len() - 1]) {
+            if v.len() > self.dice.len() {
+                break;
+            }
+            v.push(b);
+        }
+        v
+    }
+    /// The dice that lie in the wells of this one: one to a sheet, and those beneath them.
+    pub fn inner(&self, d: usize) -> Vec<usize> {
+        (0..SLOTS).filter_map(|s| self.kid(d, s)).flat_map(|k| self.column(k)).collect()
+    }
+    /// The die beneath `d`, as large as it. If there is none yet, there is now. (A
+    /// column lies under a sheet: the outermost die of all has a die around it first.)
+    pub fn ensure_below(&mut self, d: usize) -> usize {
+        if let Some(b) = self.below(d) {
+            return b;
+        }
+        if self.dice[d].parent.is_none() {
+            let rot = self.dice[d].rot;
+            self.ensure_parent(d, rot);
+        }
+        let k = self.dice.len();
+        let mut die = Die::new(self.dice[d].parent, self.dice[d].rot);
+        die.above = d as u32;
+        self.dice.push(die);
+        self.dice[d].below = k as u32;
+        k
+    }
     pub fn ensure_child(&mut self, d: usize, slot: usize) -> usize {
         if let Some(k) = self.kid(d, slot) {
             return k;
@@ -846,7 +931,10 @@ impl Store {
     /// The transform from `d`'s own space into its parent's space.
     pub fn up(&self, d: usize) -> Sim {
         match self.dice[d].parent {
-            Some((_, slot)) => child_sim(slot, &self.dice[d].rot),
+            Some((_, slot)) => match self.rank(d) {
+                0 => child_sim(slot, &self.dice[d].rot),
+                n => column_sim(slot, &self.dice[d].rot, n),
+            },
             None => Sim::I,
         }
     }
@@ -1017,6 +1105,11 @@ impl Store {
         let meta = Meta { created: m.at(0).num(), modified: m.at(1).num(), creator: m.at(2).str().to_string(), modifier: m.at(3).str().to_string() };
         let mut f = Face { tags: j.get("t").str().to_string(), meta, ..Face::default() };
         for b in j.get("b").arr() {
+            // (a note with nothing in it is no note: one was kept when a notebook was saved
+            // with the caret in a note just begun, and it would lie there for good, unseen)
+            if b.at(5).str().trim().is_empty() {
+                continue;
+            }
             f.blocks.push(Block {
                 id: b.at(0).int(),
                 x: b.at(1).num(),
@@ -1088,14 +1181,22 @@ impl Store {
         let mut keep = vec![false; n];
         for i in 0..n {
             let d = &self.dice[i];
-            let turned = d.parent.map(|(_, s)| d.rot.angle_to(&default_rot(s)) > 1e-6).unwrap_or(false);
+            // (a die beneath another lies as that one does, until it is turned)
+            let turned = match self.above(i) {
+                Some(a) => d.rot.angle_to(&self.dice[a].rot) > 1e-6,
+                None => d.parent.map(|(_, s)| d.rot.angle_to(&default_rot(s)) > 1e-6).unwrap_or(false),
+            };
             if !d.bare() || i == cam.base || turned {
-                let mut j = i;
-                while !keep[j] {
-                    keep[j] = true;
-                    if let Some((p, _)) = self.dice[j].parent {
-                        j = p;
+                // (with it, the dice it lies beneath - it is the third of its column
+                // only while there is a second -, and the dice all of them lie in)
+                let mut todo = vec![i];
+                while let Some(j) = todo.pop() {
+                    if keep[j] {
+                        continue;
                     }
+                    keep[j] = true;
+                    todo.extend(self.above(j));
+                    todo.extend(self.dice[j].parent.map(|p| p.0));
                 }
             }
         }
@@ -1188,6 +1289,12 @@ impl Store {
                 }
                 o.push_str("],");
             }
+            // (the die it lies beneath, in a column)
+            if let Some(a) = self.above(i) {
+                o.push_str("\"a\":");
+                json::num(map[a] as f64, &mut o);
+                o.push(',');
+            }
             o.push_str("\"f\":[");
             for (k, f) in d.faces.iter().enumerate() {
                 if k > 0 {
@@ -1234,6 +1341,9 @@ impl Store {
                 Quat { w: q.at(0).num(), x: q.at(1).num(), y: q.at(2).num(), z: q.at(3).num() }.norm()
             };
             let mut die = Die::new(parent, rot);
+            if !d.get("a").is_null() {
+                die.above = d.get("a").int();
+            }
             for (k, f) in d.get("f").arr().iter().take(6).enumerate() {
                 die.faces[k] = Store::face_from(f);
             }
@@ -1249,10 +1359,29 @@ impl Store {
         }
         let n = s.dice.len();
         for i in 0..n {
+            // (a die beneath another: in the same well as that one, and the only one beneath it)
+            if let Some(a) = s.above(i) {
+                if a >= n || a == i || s.dice[a].below != NONE || s.dice[a].parent != s.dice[i].parent || s.dice[i].parent.is_none() {
+                    return None;
+                }
+                s.dice[a].below = i as u32;
+                continue;
+            }
             match s.dice[i].parent {
                 Some((p, slot)) if p < n && p != i && s.dice[p].kids[slot] == NONE => s.dice[p].kids[slot] = i as u32,
                 Some(_) => return None,
                 None => {}
+            }
+        }
+        // (no column goes round in a ring: each has a topmost die)
+        for i in 0..n {
+            let (mut d, mut steps) = (i, 0);
+            while let Some(a) = s.above(d) {
+                d = a;
+                steps += 1;
+                if steps > n {
+                    return None;
+                }
             }
         }
         // exactly one die may be without a parent, and there must be no loops
@@ -1336,6 +1465,34 @@ impl Store {
         Snap { next: self.next, dice, sketches, aside, plain: self.plain }
     }
 
+    /// Notes with nothing in them go - but for the one that is being written in. A
+    /// note is begun empty, and thrown away if it is left so; but going back to the
+    /// moment before its first letter, or opening what was saved at that moment, finds
+    /// it empty with nobody writing in it: nothing shows of it, and it would stay. How
+    /// many went.
+    pub fn drop_empty(&mut self, keep: Option<u32>) -> usize {
+        let mut n = 0;
+        for d in &mut self.dice {
+            for f in d.faces.iter_mut().chain(d.aside.iter_mut().flat_map(|a| a.iter_mut())) {
+                if f.blocks.iter().any(|b| Some(b.id) != keep && b.text.trim().is_empty()) {
+                    let was = f.blocks.len();
+                    f.blocks.retain(|b| Some(b.id) == keep || !b.text.trim().is_empty());
+                    n += was - f.blocks.len();
+                }
+            }
+        }
+        n
+    }
+
+    /// Is the notebook as it was then?
+    pub fn is_as(&self, snap: &Snap) -> bool {
+        self.dice.iter().enumerate().all(|(i, d)| match snap.dice.get(i).and_then(|x| x.as_ref()) {
+            Some(f) => **f == d.faces,
+            None => d.void(),
+        }) && *snap.sketches == self.sketches
+            && self.dice.iter().enumerate().all(|(i, d)| d.aside.as_ref() == snap.aside.get(i).and_then(|a| a.as_ref()))
+    }
+
     /// (Notes that come back carry the number their text had: what was worked out
     /// from it then still holds.)
     pub fn restore(&mut self, snap: &Snap) {
@@ -1378,6 +1535,8 @@ pub enum Target {
     Sketch { die: usize, face: usize, g: u32 },
     /// One of the program's own source files.
     Source(usize),
+    /// A sheet as a whole: what the search finds by the tags a sheet carries.
+    Face { die: usize, face: usize },
 }
 
 impl Target {
@@ -1387,6 +1546,7 @@ impl Target {
             (Target::Block { id: a, .. }, Target::Block { id: b, .. }) => a == b,
             (Target::Sketch { g: a, .. }, Target::Sketch { g: b, .. }) => a == b,
             (Target::Source(a), Target::Source(b)) => a == b,
+            (Target::Face { die: a, face: f }, Target::Face { die: b, face: g }) => a == b && f == g,
             _ => false,
         }
     }
@@ -1753,6 +1913,97 @@ mod tests {
         let (back, _) = Store::from_json(&json::parse(&text).unwrap()).unwrap();
         let got = &back.dice[0].faces[0].strokes[0];
         assert_eq!((got.a, got.b, got.c, &got.pts), (x, y, 0, &st.pts));
+    }
+
+    #[test]
+    fn dice_lie_beneath_dice_as_large_as_they_are() {
+        let cam = CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 };
+        let mut s = Store::new();
+        s.add_block(0, 0, 0.1, 0.1, 0.2, 0.02, "top");
+        // beneath the first die of all: a die comes to be around both
+        let b = s.ensure_below(0);
+        let c = s.ensure_below(b);
+        let d = s.ensure_below(c);
+        assert_eq!(s.ensure_below(0), b);
+        let p = s.dice[0].parent.unwrap();
+        assert!(s.dice[p.0].parent.is_none() && s.dice.iter().filter(|x| x.parent.is_none()).count() == 1);
+        assert_eq!((s.dice[b].parent, s.dice[c].parent, s.kid(p.0, p.1)), (Some(p), Some(p), Some(0)));
+        assert_eq!((s.rank(0), s.rank(b), s.rank(c), s.top(c), s.column(b)), (0, 1, 2, 0, vec![0, b, c, d]));
+        // as large as the one above, and a step further down under the paper: exactly beneath it
+        let (ab, ac) = (s.rel(b, 0), s.rel(c, 0));
+        assert!((ab.k - 1.0).abs() < 1e-9 && (ac.k - 1.0).abs() < 1e-9);
+        assert!((ab.t - v3(0.0, 0.0, -COLUMN_STEP)).len() < 1e-9 && (ac.t - v3(0.0, 0.0, -2.0 * COLUMN_STEP)).len() < 1e-9, "{:?} {:?}", ab.t, ac.t);
+        // the one above is turned in its well: the one beneath stays where it is, and as it lies
+        let before = s.rel(b, p.0);
+        s.dice[0].rot = Quat::from_m3(&M3::rot(v3(0.0, 1.0, 0.0), std::f64::consts::FRAC_PI_2));
+        let after = s.rel(b, p.0);
+        assert!((before.t - after.t).len() < 1e-9 && (before.m.mul_v(v3(1.0, 2.0, 3.0)) - after.m.mul_v(v3(1.0, 2.0, 3.0))).len() < 1e-9);
+        s.dice[0].rot = Quat::I;
+        // a place is told down the column, and found again
+        assert_eq!((s.place(b), s.place(c)), ((0, vec![BENEATH]), (0, vec![BENEATH, BENEATH])));
+        let inner = s.ensure_child(c, 2);
+        let under = s.ensure_below(inner);
+        assert_eq!(s.place(under), (0, vec![BENEATH, BENEATH, 2, BENEATH]));
+        let mut t = Store::new();
+        let there = t.die_at(&s.place(under));
+        assert_eq!(t.place(there), s.place(under));
+        assert_eq!(s.inner(c), vec![inner, under]);
+        // saved and opened: the column is there - the third die, which carries something,
+        // and the empty second it lies beneath; the empty one at its foot is not kept
+        s.add_block(c, 1, 0.1, 0.1, 0.2, 0.02, "third");
+        s.add_block(under, 0, 0.1, 0.1, 0.2, 0.02, "under");
+        let (back, _) = Store::from_json(&json::parse(&s.to_json(&cam, "")).unwrap()).unwrap();
+        let col = back.column(0);
+        assert_eq!(col.len(), 3, "{:?}", col);
+        assert!(back.dice[col[1]].is_empty() && back.dice[col[2]].faces[1].blocks[0].text == "third");
+        let deep = back.inner(col[2]);
+        assert_eq!(deep.len(), 2);
+        assert_eq!(back.dice[deep[1]].faces[0].blocks[0].text, "under");
+        assert!((back.rel(col[2], 0).t - v3(0.0, 0.0, -2.0 * COLUMN_STEP)).len() < 1e-9);
+        // a die taken out with all that lies in it takes the columns in its wells along
+        let part = s.subtree(c);
+        assert_eq!(part.inner(0).len(), 2);
+        assert_eq!(part.dice[part.inner(0)[1]].faces[0].blocks[0].text, "under");
+        // two dice in one well, and neither beneath the other: no notebook
+        let bad = s.to_json(&cam, "").replacen("\"a\":", "\"x\":", 1);
+        assert!(Store::from_json(&json::parse(&bad).unwrap()).is_none());
+    }
+
+    #[test]
+    fn a_note_with_nothing_in_it_is_no_note() {
+        let cam = CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 };
+        let mut s = Store::new();
+        let one = s.add_block(0, 0, 0.1, 0.1, 0.2, 0.02, "one");
+        let none = s.add_block(0, 0, 0.5, 0.4, 0.2, 0.02, "");
+        let blank = s.add_block(0, 2, 0.5, 0.4, 0.2, 0.02, " \n ");
+        // as it was before the note was begun, and with it: for undo
+        let before = { let mut t = Store::new(); t.add_block(0, 0, 0.1, 0.1, 0.2, 0.02, "one"); t };
+        // saved with the caret in a note just begun, and opened again: the note is not there
+        let (back, _) = Store::from_json(&json::parse(&s.to_json(&cam, "")).unwrap()).unwrap();
+        assert_eq!(back.dice[0].faces[0].blocks.iter().map(|b| b.id).collect::<Vec<_>>(), vec![one]);
+        assert!(back.dice[0].faces[2].blocks.is_empty());
+        // while it is written in it stays, whatever else goes
+        let mut t = Store::from_json(&json::parse(&before.to_json(&cam, "")).unwrap()).unwrap().0;
+        let kept = t.add_block(0, 0, 0.5, 0.4, 0.2, 0.02, "");
+        t.add_block(0, 1, 0.5, 0.4, 0.2, 0.02, "");
+        assert_eq!(t.drop_empty(Some(kept)), 1);
+        assert_eq!(t.dice[0].faces[0].blocks.len(), 2);
+        assert_eq!(t.drop_empty(None), 1);
+        assert_eq!(t.dice[0].faces[0].blocks.len(), 1);
+        // ... and here both go, and nothing else
+        assert_eq!(s.drop_empty(None), 2);
+        assert_eq!(s.drop_empty(None), 0);
+        assert_eq!(s.dice[0].faces[0].blocks.iter().map(|b| b.id).collect::<Vec<_>>(), vec![one]);
+        let _ = (none, blank);
+        // what is left is the notebook as it was before the empty note was begun
+        let mut u = Store::new();
+        u.add_block(0, 0, 0.1, 0.1, 0.2, 0.02, "one");
+        let snap = u.snapshot(None);
+        assert!(u.is_as(&snap));
+        u.add_block(0, 0, 0.5, 0.4, 0.2, 0.02, "");
+        assert!(!u.is_as(&snap));
+        u.drop_empty(None);
+        assert!(u.is_as(&snap));
     }
 
     #[test]

@@ -2105,6 +2105,10 @@
       });
       // (what is typed here is for here alone)
       box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape' && mayCancel) done(null); });
+      // (the tap that asked for this is followed by a click at the same place - where a
+      // button of this box may now lie: that click is not meant for it)
+      const born = performance.now();
+      box.addEventListener('click', (e) => { if (performance.now() - born < 450) { e.preventDefault(); e.stopPropagation(); } }, true);
       document.body.append(box);
       a.focus();
     });
@@ -3601,7 +3605,7 @@
   }, { passive: false });
   for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, (e) => e.preventDefault());
 
-  // Files and addresses can be dropped onto the paper, and files pasted.
+  // Files, addresses and words can be dropped onto the paper, and files pasted.
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => {
     e.preventDefault();
@@ -3609,13 +3613,22 @@
     if (!dt) return;
     if (dt.files && dt.files.length) { takeFiles([...dt.files], e.clientX, e.clientY); return; }
     const link = (dt.getData('text/uri-list') || '').split('\n').find((l) => l && l[0] !== '#');
-    if (link && /^https?:/i.test(link.trim())) ex.attached(...put(link.trim()), e.clientX, e.clientY, 1, now());
+    if (link && /^https?:/i.test(link.trim())) { ex.attached(...put(link.trim()), e.clientX, e.clientY, 1, now()); return; }
+    // (words marked on another page and dragged here: a note of them, where they are let go)
+    const words = dt.getData('text/plain');
+    if (words && words.trim()) ex.dropped(...put(words), e.clientX, e.clientY, now());
   });
   addEventListener('paste', (e) => {
     const files = e.clipboardData ? [...e.clipboardData.files] : [];
-    if (!files.length) return;
+    if (files.length) { e.preventDefault(); takeFiles(files, -1, -1); return; }
+    // (words, while nothing is being written in: notes that were copied or cut here are put down
+    // again, and anything else is a new note - where the pointer is)
+    const el = document.activeElement;
+    if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable)) return;
+    const words = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    if (!words || !words.trim()) return;
     e.preventDefault();
-    takeFiles(files, -1, -1);
+    ex.pasted(...put(words), now());
   });
   // Files that were put in and could not be kept with the draft live only in this page until it is saved.
   addEventListener('beforeunload', (e) => { if (loose) { e.preventDefault(); e.returnValue = ''; } });
