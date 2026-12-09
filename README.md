@@ -5,6 +5,7 @@ This branch is what <https://kubushka.github.io/Kubushka/> serves:
 - `index.html` — the page, in one file, with nothing fetched from elsewhere
 - `assets/` — the screenshots it shows
 - `kubushka.html` — a built notebook, running in the page and offered for download
+- `philosophy.html` — an example: a notebook about philosophy, built from the same program (`./build.sh --store … --attach … --out philosophy.html`); its pictures are from Wikimedia Commons and credited on its own sheets
 
 The program lives on the branch [`main`](https://github.com/Kubushka/Kubushka).
 To bring the notebook here up to date: run `./build.sh` on `main` and copy
