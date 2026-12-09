@@ -34,7 +34,7 @@ itself included. An untouched copy saves itself byte for byte.
 | The number in a small frame beside the pips, in the corner of a sheet | the *level* of the die: a click or a tap lists the levels on the way through this sheet - one of them is gone to - and offers to move the die a level in or out. See [Levels](#levels) |
 | **Alt + wheel** | a magnifying glass for small print: it looks at the sheet, however close, and never ends up on the die under it |
 | A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. When it has brought the middle of the sheet so close that the die there — it comes into sight under the fingers — nearly fills the window, it goes into that die; pinched together on a whole sheet, out to the die this one lies under |
-| One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, or throws a lasso |
+| One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. It slides wherever it sets off: over paper, over a note, over a note that is chosen or being written in. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, carries what is chosen, chooses words in the note being written in, or throws a lasso. Of two fingers that have brought a sheet closer, the one that stays goes on sliding |
 | **home**, in a narrow window | the whole sheet, small — a narrow window shows a sheet as large as it is read, a part at a time. A tap on the whole sheet brings that place close again and does no more; **home** once more goes to where reading begins |
 | Let go of Ctrl / lift the fingers | the die comes to rest: a sheet fills the window |
 | **draw** tool | ink; a pen draws as heavily as you press |
@@ -983,7 +983,7 @@ page — names, classes, attributes, `>`, `+`, `~`, `:first-child`,
 next paragraph, and `p + p` finds it. An address that is the thing itself — a
 picture kept inside the notebook — says only its kind: `data-src="data:image/png"`.)
 
-Of what CSS says about such a piece, this is painted:
+Of what CSS says about such a piece, this holds:
 
 - its ink (`color`), and whether it is written bold or slanted — or no longer
   (`font-weight`, `font-style`);
@@ -991,19 +991,57 @@ Of what CSS says about such a piece, this is painted:
 - a box: `background` (a colour, gradients), `border`, `border-radius`,
   `padding`, `box-shadow`;
 - `opacity`, `filter`, `mix-blend-mode`;
-- `display: none` and `visibility: hidden` leave it unpainted.
+- `display: none` and `visibility: hidden` leave it unpainted (its place stays);
+- **the size of its writing** (`font-size`);
+- **the room around it**: `margin`, `padding`, and the width of a `border`.
 
-**Nothing is moved by it.** The notebook has laid the note out already, and
-the style sheet paints what is there: the box of a head, a paragraph, a quote
-or a list lies around its lines, as wide as the note (an entry of a list from
-where it begins, a cell of a table as wide as its column), and padding makes
-it larger outward. Words in a box of their own are written a little smaller,
-so that the box lies over none of the words beside them; a picture keeps to
-its room, and its border and padding take from that — it is cut to its round
-corners. Bold words are wider and are written a little smaller for it. What
-would move things is left unsaid for a piece: `margin`, `width`, `height`,
-`font-size`, `font-family`, `line-height`, `text-align`, `float`, `position`.
-For a note as a whole the properties of its writing do all hold — see below.
+**The note is laid out with the last two.** They are not only painted: a piece
+whose writing is larger is higher and wider, and what follows it moves over.
+
+    h2 { font-size: 30px; margin: 24px 0 8px; }
+    li { margin-left: 2em; }
+    li:nth-child(odd) { background: rgba(60, 120, 200, .14); padding: 4px 10px; margin-bottom: 6px; }
+    code { font-size: 12px; background: #223; color: #9f9; padding: 0 6px; border-radius: 3px; }
+    blockquote { margin: 1em 3em; font-size: 1.2em; }
+    pre { margin: 1em 0; padding: 8px; border: 1px dashed; }
+    table { margin-left: 40px; font-size: 14px; }
+    img { margin: 12px 0 12px 40px; }
+
+- **A size is the size.** A note is written sixteen to its measure — a `#`
+  head 28, `##` 23, `###` 19.5, code a little smaller than the words around
+  it — and `px` are of that measure: `h2 { font-size: 30px }` is thirty where
+  the words of the note are sixteen, however large the note itself is written.
+  `em` and `%` are of what the piece would have had. The line of a piece with
+  larger writing is higher; larger words in a line of smaller ones stand on
+  the same line, and the line makes room for them.
+- **Room is room added** to what the notebook gives by itself — the air above
+  a head, the bar beside a quote, the dot before an entry. Above and beneath a
+  head, a paragraph, an entry, a ruled line or a picture it moves what follows
+  down; at its sides it makes its lines shorter, and its box — if it has one —
+  lies inside that room: padding and border within, margin without. A negative
+  margin brings things closer.
+- **Words in a line** — bold, slanted, a link, a tag, a piece of code, a
+  formula — have room beside them only, as on a page; a line that breaks
+  inside such a piece begins the box anew.
+- **A list, a quote, a table, a fenced block** take room as a whole: what is
+  said of `ul`, `blockquote`, `table` or `pre` lies above the first of its
+  lines, beneath the last, and beside all of them. The cells of a table have
+  the size of their own writing (`td:first-child { font-size: 12px }`), and
+  the columns are as wide as that takes; the padding of a cell is painted
+  outward, and is no room.
+- **A picture** is moved by its `margin`, with what is written beneath it;
+  its border and its padding take from the room the picture has, and it is
+  cut to its round corners.
+
+The box of a head, a paragraph, a quote or a list lies around its lines, as
+wide as the note (an entry of a list from where it begins, a cell of a table
+as wide as its column, lines of code as wide as their ground). Bold words are
+wider, and are written a little smaller for it. What another note, a list or a
+module puts into a note is painted as the rest is, but has no place of its own
+in what is written: it is given no size and no room. And some things stay
+unsaid for a piece: `width`, `height`, `font-family`, `line-height`,
+`text-align`, `float`, `position`. For a note as a whole the properties of its
+writing do all hold — see below.
 
 The tags a sheet carries beside its pips are styled too: each is
 `<span class="tag" data-name="its name">` inside its sheet, so `.tag` and

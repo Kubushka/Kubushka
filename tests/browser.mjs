@@ -2307,6 +2307,118 @@ try {
       styled(desk) && styled(phone) && Object.values(bare).every((c) => c === 0 || (c && c[0] === 0 && c[1] === 0)), JSON.stringify(seen));
   }
 
+  // a size of its own for the writing of a piece, and room around it - margin, padding, a border - are not only
+  // painted: the note is laid out with them. Two notes that differ in a tag only; the style sheet speaks of one
+  {
+    const rules = ['h1 { color: #c81e1e; }', 'li { background: #1f4fd0; }', '[data-tag="roomy"] h1 { font-size: 56px; }', '[data-tag="roomy"] li { font-size: 24px; margin: 0 0 16px 40px; }',
+      '[data-tag="roomy"] p + p { margin-top: 24px; }'];
+    const text = (name, tag) => `# ${name}\nfirst\nsecond\n- one\n- two\n#${tag}`;
+    const book = { v: 1, stamp: '', rev: 5, lang: 'en', next: 100, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [{ b: [
+      [1, 0.03, 0.04, 0.3, 0.02, text('Wide', 'roomy')], [2, 0.03, 0.5, 0.3, 0.02, text('Close', 'plain')],
+      [3, 0.5, 0.06, 0.46, 0.012, ['```css'].concat(rules, ['```']).join('\n')]] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/rooms.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(book) + b)));
+    // (where in a note's box the red of its head and the blue of its entries lie: left, top, bottom, and how many
+    // rows of pixels between top and bottom have none of it)
+    const ink = (at) => p.eval(`(() => { const c = document.getElementById('paper'), k = c.width / c.clientWidth, [x, y, w, h] = ${JSON.stringify(at)}.map((v) => Math.round(v * k));
+      const d = c.getContext('2d').getImageData(x - 4, y - 4, w + 8, h + 8).data, W = w + 8, out = {};
+      for (const [name, is] of [['red', (r, g, b) => r > 170 && g < 70 && b < 70], ['blue', (r, g, b) => b > 150 && r < 90 && g < 130]]) {
+        let l = 1e9, t = 1e9, bt = -1; const rows = new Set();
+        for (let i = 0; i < d.length; i += 4) if (is(d[i], d[i + 1], d[i + 2])) { const px = (i / 4) % W, py = Math.floor(i / 4 / W); l = Math.min(l, px); t = Math.min(t, py); bt = Math.max(bt, py); rows.add(py); }
+        out[name] = bt < 0 ? null : { left: (l - 4) / k, top: (t - 4) / k, tall: (bt - t + 1) / k, gaps: (bt - t + 1 - rows.size) / k };
+      }
+      return out; })()`);
+    const seen = [];
+    for (const phone of [false, true]) {
+      p = await launch(origin + '/rooms.html?lang=en', phone ? { width: 412, height: 915, phone: true } : { width: 1280, height: 800 });
+      await p.settle();
+      await sleep(200);
+      await p.tick(3);
+      const pr = await p.probe();
+      // (how many pixels a unit of the notes' own measure is: sixteen of them are the height of their writing)
+      const u = pr.view[0] * 0.02 / 16;
+      const [wide, close] = [await p.loc('Wide'), await p.loc('Close')];
+      const [w, c] = [await ink(wide.slice(0, 4)), await ink(close.slice(0, 4))];
+      // the head twice as large; the entries half as large again, forty further in, sixteen apart; the second paragraph
+      // twenty-four lower: and the note as much higher as all of that comes to
+      const lead = 1.42, more = (56 - 28) * lead + 2 * (24 - 16) * lead + 2 * 16 + 24;
+      const ok = !!(w.red && c.red && w.blue && c.blue) && w.red.tall > c.red.tall * 1.7 && w.red.tall < c.red.tall * 2.3
+        && near(w.blue.left - c.blue.left, 40 * u, 3) && near(c.blue.tall, 2 * 16 * lead * u, 4) && near(w.blue.tall, (2 * 24 * lead + 16) * u, 5)
+        && c.blue.gaps < 2 && near(w.blue.gaps, 16 * u, 4) && near(wide[3] - close[3], more * u, 6);
+      seen.push({ ok, u, wide, close, w, c, more: more * u, logs: p.logs.length });
+      await p.close();
+    }
+    check('a size and room that the style sheet gives a piece of a note - a head twice as large, entries of a list larger, further in and apart, a paragraph lower - move what follows: the note is laid out with them, on a phone too',
+      seen.every((v) => v.ok && v.logs === 0), JSON.stringify(seen));
+  }
+
+  // one finger slides a sheet that is seen from close - whatever lies under it, and wherever the view has been
+  {
+    const long = 'word '.repeat(60);
+    const book = { v: 1, stamp: '', rev: 5, lang: 'en', next: 100, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [
+      { f: [{ b: [[1, 0.1, 0.1, 0.6, 0.03, '# Outer\n[[Inner]]\n' + long], [3, 0.1, 0.7, 0.6, 0.03, '# Low\n' + long]] }, {}, {}, {}, {}, {}] },
+      { p: [0, 0], f: [{ b: [[11, 0.1, 0.15, 0.6, 0.03, '# Inner\n[[Outer]]\n' + long]] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/slide.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(book) + b)));
+    // (a tall phone: there a sheet is read from so close that the die in its middle - the one the view comes out of -
+    // stays large enough for the view to hang on)
+    p = await launch(origin + '/slide.html?lang=en', { width: 360, height: 900, phone: true });
+    const settle = async () => { for (let i = 0; i < 100; i++) { await sleep(40); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(3); };
+    await settle();
+    // fingers made in the page itself: [what, which finger, x, y, how long after the one before] - so that when each
+    // of them happens is not for the browser's own slow hand to say
+    const touch = (evs) => p.eval(`(async () => { const c = document.getElementById('paper'), down = new Set();
+      for (const [type, id, x, y, wait] of ${JSON.stringify(evs)}) { if (wait) await new Promise((r) => setTimeout(r, wait)); if (type === 'frame') { kubushka.ex.frame(performance.now() + 1); continue; }
+        const first = down.size === 0; if (type === 'pointerdown') down.add(id); if (type === 'pointerup') down.delete(id);
+        c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, isPrimary: type === 'pointerdown' ? first : true, buttons: type === 'pointerup' ? 0 : 1, pressure: type === 'pointerup' ? 0 : 0.5, bubbles: true, cancelable: true })); }
+      kubushka.ex.frame(performance.now() + 1); })()`);
+    const swipe = (x, y, dx, dy, rest = 0) => touch([['pointerdown', 5, x, y, 0], ...(rest ? [['frame', 0, 0, 0, rest]] : []), ['pointermove', 5, x + dx / 6, y + dy / 6, 12], ['pointermove', 5, x + dx / 2, y + dy / 2, 12], ['pointermove', 5, x + dx, y + dy, 12], ['pointerup', 5, x + dx, y + dy, 12]]);
+    const view = async () => { const q = await p.probe(); return { here: q.here, base: q.base, x: q.view[1], y: q.view[2], sel: q.sel.blocks }; };
+    const link = (name) => p.eval(`(() => { kubushka.mirror(); const a = [...document.querySelectorAll('#mirror a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}); if (!a) return null; const r = a.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    // (each way and back: by how much the view went)
+    const slides = async () => { const out = []; for (const [dx, dy] of [[-100, 0], [100, 0], [0, -100], [0, 100]]) { const a = await view(); await swipe(180, 400, dx, dy); await settle(); const b = await view(); out.push([Math.round(b.x - a.x), Math.round(b.y - a.y)]); } return out; };
+    const asEver = (v) => JSON.stringify(v) === JSON.stringify([[-100, 0], [100, 0], [0, 100], [0, -100]]);
+    const first = await slides();
+    for (const name of ['Inner', 'Outer']) { const at = await link(name); await touch([['pointerdown', 5, at[0], at[1], 0], ['pointerup', 5, at[0], at[1], 30]]); await settle(); }
+    const back = await view();
+    const after = await slides();
+    check('on a tall phone, come out of a die onto the sheet around it, the sheet is slid as ever: the view rests on that sheet, and it is that sheet it is kept on',
+      asEver(first) && asEver(after) && back.here === 0 && back.base === 0 && p.logs.length === 0, JSON.stringify([first, back, after]));
+
+    // the page gets to hear of a finger late - it was busy -, but the finger had set off at once: it has not rested,
+    // and slides the view (the note under it stays where it is on its sheet, taken hold of or not)
+    const lay = await p.loc('Outer');
+    await p.eval(`(async () => { const c = document.getElementById('paper'), nap = (ms) => new Promise((r) => setTimeout(r, ms));
+      const mk = (type, x, y) => new PointerEvent(type, { pointerId: 9, pointerType: 'touch', clientX: x, clientY: y, isPrimary: true, buttons: type === 'pointerup' ? 0 : 1, pressure: 0.5, bubbles: true, cancelable: true });
+      const evs = [mk('pointerdown', 150, 330)]; await nap(20); evs.push(mk('pointermove', 140, 330)); await nap(15); evs.push(mk('pointermove', 100, 330), mk('pointermove', 60, 330), mk('pointerup', 60, 330));
+      c.dispatchEvent(evs[0]); await nap(700); for (const e of evs.slice(1)) c.dispatchEvent(e); kubushka.ex.frame(performance.now() + 1); })()`);
+    await settle();
+    const late = await view();
+    const layLate = await p.loc('Outer');
+    await p.key('Escape');
+    await p.tick(2);
+    const free = await view();
+    // a finger rests on a note and takes hold of it: the note is chosen. A finger that sets off at once slides the
+    // view all the same, over that note too - and the note goes with its sheet, not from its place on it
+    await swipe(120, 300, 0, 30, 450);
+    await settle();
+    const held = await view();
+    const lay0 = await p.loc('Outer');
+    const v0 = await view();
+    await swipe(120, 330, -80, 0);
+    await settle();
+    const v1 = await view();
+    const lay1 = await p.loc('Outer');
+    // of two fingers that have brought the sheet closer one lifts: the other goes on, and slides the view
+    await touch([['pointerdown', 1, 160, 500, 0], ['pointerdown', 2, 200, 500, 10], ...[1, 2, 3, 4, 5, 6].flatMap((i) => [['pointermove', 1, 160 - 5 * i, 500, 10], ['pointermove', 2, 200 + 5 * i, 500, 0]]), ['pointerup', 1, 130, 500, 10]]);
+    const two = await view();
+    await touch([['pointermove', 2, 220, 500, 10], ['pointermove', 2, 180, 500, 10], ['pointermove', 2, 150, 500, 10], ['pointerup', 2, 150, 500, 10]]);
+    await settle();
+    const one = await view();
+    check('a finger the page hears of late has not rested for that, and slides the view; one that sets off at once slides it over a chosen note too, and the note stays where it is on its sheet; and of two fingers the one that stays goes on sliding',
+      near(late.x - back.x, -90, 1) && near(layLate[0] - lay[0], -90, 2) && free.sel === 0 && held.sel === 1 && near(v1.x - v0.x, -80, 1) && near(lay1[0] - lay0[0], -80, 2) && v1.sel === 1 && one.x < two.x - 40 && p.logs.length === 0,
+      JSON.stringify([back, late, lay, layLate, free, held, v0, v1, lay0, lay1, two, one]));
+    await p.close();
+  }
+
   // links among the dice of columns: the dice of a column lie exactly beneath each other, so between
   // them there is no way to be flown - a link leads there all the same, and what is seen is the die it leads to
   {

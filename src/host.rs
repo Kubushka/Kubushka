@@ -31,6 +31,7 @@ mod sys {
         pub fn h_log(p: *const u8, n: usize);
         pub fn h_frame();
         pub fn h_wake(ms: f64);
+        pub fn h_pending() -> u32;
         pub fn h_edit(p: *const u8, n: usize, s: u32, e: u32);
         pub fn h_edit_sel(s: u32, e: u32, back: u32);
         pub fn h_edit_at(x: f64, y: f64);
@@ -84,6 +85,7 @@ mod sys {
         pub fn h_style_tag(h: u32) -> u32;
         pub fn h_style_num(h: u32, which: u32) -> f64;
         pub fn h_note_dom(kp: *const u8, kn: usize, hp: *const u8, hn: usize, out: *mut u32, cap: usize) -> usize;
+        pub fn h_note_rooms(kp: *const u8, kn: usize, hp: *const u8, hn: usize, out: *mut f64, cap: usize) -> usize;
         pub fn h_style_box(h: u32, x: f64, y: f64, w: f64, hh: f64);
         pub fn h_style_sheet(h: u32, x: f64, y: f64, w: f64, hh: f64);
         pub fn h_style_on(h: u32);
@@ -130,6 +132,9 @@ mod sys {
     }
     pub unsafe fn h_frame() {}
     pub unsafe fn h_wake(ms: f64) {}
+    pub unsafe fn h_pending() -> u32 {
+        0
+    }
     pub unsafe fn h_edit(p: *const u8, n: usize, s: u32, e: u32) {}
     pub unsafe fn h_edit_sel(s: u32, e: u32, back: u32) {}
     pub unsafe fn h_edit_at(x: f64, y: f64) {}
@@ -226,6 +231,10 @@ mod sys {
         0.0
     }
     pub unsafe fn h_note_dom(kp: *const u8, kn: usize, hp: *const u8, hn: usize, out: *mut u32, cap: usize) -> usize {
+        let _ = (kp, kn, hp, hn, out, cap);
+        0
+    }
+    pub unsafe fn h_note_rooms(kp: *const u8, kn: usize, hp: *const u8, hn: usize, out: *mut f64, cap: usize) -> usize {
         let _ = (kp, kn, hp, hn, out, cap);
         0
     }
@@ -467,6 +476,10 @@ pub fn frame() {
 /// Ask for a repaint after `ms` milliseconds (caret blink, fading notices).
 pub fn wake(ms: f64) {
     unsafe { sys::h_wake(ms) }
+}
+/// Has the hand done something that the page has yet to be told of?
+pub fn input_pending() -> bool {
+    unsafe { sys::h_pending() != 0 }
 }
 /// Hand a text to the hidden text field and focus it. Offsets are UTF-8 bytes.
 pub fn edit(s: &str, a: usize, b: usize) {
@@ -781,6 +794,19 @@ pub fn note_dom(key: &str, html: &str) -> Vec<[u32; 4]> {
     }
     let n = n.min(buf.len());
     buf[..n - n % 4].chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
+}
+/// What the style sheet makes of the pieces of a note as far as they take room - a size
+/// of their own, margin, padding, a border: thirteen numbers for each piece it gives
+/// any (they are told in `noteRooms`, in boot.js, and read by `mark::rooms_of`).
+pub fn note_rooms(key: &str, html: &str) -> Vec<[f64; 13]> {
+    let mut buf = vec![0f64; 13 * 64];
+    let mut n = unsafe { sys::h_note_rooms(key.as_ptr(), key.len(), html.as_ptr(), html.len(), buf.as_mut_ptr(), buf.len()) };
+    if n > buf.len() && n <= 13 * 100_000 {
+        buf = vec![0f64; n];
+        n = unsafe { sys::h_note_rooms(key.as_ptr(), key.len(), html.as_ptr(), html.len(), buf.as_mut_ptr(), buf.len()) };
+    }
+    let n = n.min(buf.len());
+    buf[..n - n % 13].chunks_exact(13).map(|c| std::array::from_fn(|i| c[i])).collect()
 }
 /// Paint what lies behind and around a styled note: background, border, shadow.
 pub fn style_box(h: u32, x: f64, y: f64, w: f64, hh: f64) {

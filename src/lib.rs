@@ -248,8 +248,14 @@ pub extern "C" fn frame(now: f64) {
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "C" fn pointer(kind: u32, id: i32, x: f64, y: f64, pressure: f64, ptype: u32, button: i32, mods: u32, now: f64) {
-    with(now, |app| app.pointer(kind, id, x, y, pressure, ptype, button, mods));
+pub extern "C" fn pointer(kind: u32, id: i32, x: f64, y: f64, pressure: f64, ptype: u32, button: i32, mods: u32, now: f64, at: f64) {
+    with(now, |app| {
+        // (`at`: when the hand did it. The page may get to it late - it was busy, or the
+        // browser hands fingers on only with its frames - and a finger that set off at
+        // once must not seem to have rested for that)
+        app.felt = Some(if at.is_finite() && at > 0.0 { at.min(now) } else { now });
+        app.pointer(kind, id, x, y, pressure, ptype, button, mods)
+    });
 }
 
 #[no_mangle]

@@ -1232,6 +1232,14 @@ impl App {
                     let its = &lay.items[a as usize..=b as usize];
                     let (ix0, ix1) = its.iter().filter(|i| i.w > 0.0).fold((f64::INFINITY, f64::NEG_INFINITY), |m, i| (m.0.min(i.x), m.1.max(i.x + i.w)));
                     let (mut x0, mut x1) = (0.0, lay.w);
+                    // (the room a style sheet gives it at its sides is not part of its box)
+                    if let Some(ins) = lay.insets.iter().find(|i| i.0 as usize <= l0 && l0 < i.1 as usize) {
+                        (x0, x1) = (x0 + ins.2, (x1 - ins.3).max(x0 + ins.2));
+                    }
+                    // (lines of code: as wide as the ground they stand on)
+                    if let Some(g) = lay.decos.iter().find(|g| g.kind == mark::DecoKind::Code && g.y <= top + 0.5 && bottom <= g.y + g.h + 0.5 && g.w > 0.0) {
+                        (x0, x1) = (g.x, g.x + g.w);
+                    }
                     if how & 2048 != 0 && ix0 <= ix1 {
                         // (the column: the head of the table above it says how wide it is)
                         let mid = (ix0 + ix1) / 2.0;
@@ -1285,7 +1293,8 @@ impl App {
                     let (c, mut fit) = ((x0 + x1) / 2.0, 1.0);
                     if words {
                         // (a box that would make them less than three quarters reaches out beyond them)
-                        fit = ((was - sides[1] - sides[3]) / was).clamp(0.75, 1.0);
+                        // (... unless the note was laid out with room for the box: then the words are as they are)
+                        fit = if lay.roomy && seg.iter().all(|i| i.depth == 0) { 1.0 } else { ((was - sides[1] - sides[3]) / was).clamp(0.75, 1.0) };
                         host::style_box(h, c - was * fit / 2.0, last.y - tall * fit * 0.84, was * fit, tall * fit * 1.12);
                     } else {
                         // (a formula, a box to tick: as it is, in the line it stands in)

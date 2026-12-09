@@ -143,7 +143,8 @@ impl<'a> Ctx for Cx<'a> {
 }
 
 struct Cached {
-    key: (u32, u64, u32),
+    /// (... and, where a style sheet gives pieces of notes room: what it goes by)
+    key: (u32, u64, u32, u64),
     epoch: u32,
     lay: Rc<Layout>,
     /// The frame it was last asked for in.
@@ -656,6 +657,15 @@ pub struct App {
     /// its sheet's), the number of its text and its layout, what the style sheet makes of
     /// its pieces (see `host::note_dom`).
     pub els_styled: bool,
+    /// ... and gives some of them a size of their own, or room (see `mark::rooms_inside`);
+    /// and how many style sheets there have been.
+    pub els_room: bool,
+    pub css_rev: u64,
+    /// The rooms it gives the pieces of each note, as last asked: by the note and whether it
+    /// is being written in - for which state of the note, of the style sheet and of what the
+    /// note is, and for a note written how large. (They go by what is written, not by how it
+    /// is laid out: a note that is made wider, or whose picture has come, is not asked of again.)
+    pub rooms_cache: HashMap<(u32, bool), (u32, u64, u64, Rc<Vec<mark::Room>>)>,
     pub note_keys: HashMap<(usize, usize, u32), String>,
     pub dom_cache: HashMap<(usize, usize, u32, bool), (Rc<Layout>, String, Rc<Vec<[u32; 4]>>)>,
     /// What the style sheet makes of the pieces of the note that is being painted.
@@ -828,6 +838,12 @@ pub struct App {
     pub caret_y: Option<f64>,
     /// When the pointer went down.
     pub down_at: f64,
+    /// When the hand did what is being dealt with, if that was said (see `pointer` in lib.rs);
+    /// when it did what was dealt with last; and when and where it went down.
+    pub felt: Option<f64>,
+    pub hand_t: f64,
+    pub down_t: f64,
+    pub down_xy: (f64, f64),
     /// How high the buttons at the foot of the window stand.
     pub bar_h: f64,
     /// Where the list of what links to the thing in hand was drawn, and where that thing is: both as boxes on the screen.
@@ -926,6 +942,9 @@ impl App {
             tag_styles: HashMap::new(),
             tags_styled: false,
             els_styled: false,
+            els_room: false,
+            css_rev: 0,
+            rooms_cache: HashMap::new(),
             note_keys: HashMap::new(),
             dom_cache: HashMap::new(),
             paint_els: Rc::new(Vec::new()),
@@ -988,6 +1007,10 @@ impl App {
             usual: USUAL,
             caret_y: None,
             down_at: 0.0,
+            felt: None,
+            hand_t: 0.0,
+            down_t: 0.0,
+            down_xy: (0.0, 0.0),
             bar_h: 0.0,
             back_at: None,
             ctrl_held: false,
@@ -1477,6 +1500,17 @@ impl App {
         self.normalize();
         self.here = self.die_by_size();
         (self.diving, self.landed) = (false, false);
+        self.hang_here();
+    }
+
+    /// The view hangs on the die it rests on (see where a flight lands, in `step_anim`).
+    fn hang_here(&mut self) {
+        let h = self.here;
+        if h < self.store.dice.len() && h != self.base {
+            let fr = self.frame_of(h);
+            (self.base, self.cam) = (h, fr);
+            self.cam.t.z = 0.0;
+        }
     }
 
     /// The view has come to rest - the hand has let go, nothing flies: the die it is on
@@ -1489,6 +1523,7 @@ impl App {
             self.here = self.die_by_size();
         }
         (self.diving, self.landed) = (false, false);
+        self.hang_here();
         host::frame();
     }
 
@@ -1859,7 +1894,7 @@ impl App {
             let (_, sy) = self.stretch();
             self.cam.t.y -= self.raise / sy;
             self.raise = 0.0;
-            if self.cam.k >= self.fit_k() {
+            if self.frame_of(self.rests_on()).k >= self.fit_k() {
                 self.keep_on_sheet();
             }
             host::frame();
@@ -2307,6 +2342,9 @@ impl App {
             host::css(&css);
             self.tags_styled = css.contains(".tag");
             self.els_styled = mark::reaches_inside(&css);
+            self.els_room = self.els_styled && mark::rooms_inside(&css);
+            self.css_rev += 1;
+            self.rooms_cache.clear();
             self.dom_cache.clear();
             self.css = css;
             self.css_gen = self.css_gen.wrapping_add(1);
@@ -2791,7 +2829,7 @@ impl App {
     /// ... `loose`: while two fingers hold the sheet (see `keep`).
     pub fn pan_by(&mut self, dx: f64, dy: f64, loose: bool) {
         // (in a narrow window the foot of a whole sheet may lie under the buttons: it slides out from under them)
-        if self.cam.k <= self.fit_k() * 1.0005 && !self.narrow() {
+        if self.frame_of(self.rests_on()).k <= self.fit_k() * 1.0005 && !self.narrow() {
             return;
         }
         self.anim = None;
@@ -2814,14 +2852,30 @@ impl App {
     /// what lies between them stays between them - the sheet goes no further than that
     /// takes, and lies as it should when they lift (see `rest_on_sheet`).
     pub fn keep(&mut self, loose: bool) {
+        // The sheet is that of the die the view rests on - which need not be the one it hangs
+        // on (`base`): come out of a die onto a sheet that is seen from close, the view may
+        // still hang on the die it left. Kept by that small die's measure, the sheet around
+        // it was pinned to the middle of the window and could not be slid at all.
+        let fr = self.frame_of(self.rests_on());
         // (a sheet that is not as wide as the window, or not as tall, stays in the middle that way)
-        let (mut rx, mut ry, mut up) = self.slack(self.cam.k);
+        let (mut rx, mut ry, mut up) = self.slack(fr.k);
         if loose {
-            let far = ((self.cam.k - self.fit_k()) / 2.0).max(0.0);
+            let far = ((fr.k - self.fit_k()) / 2.0).max(0.0);
             (rx, ry, up) = (rx.max(far), ry.max(far), up.max(far));
         }
-        self.cam.t.x = self.cam.t.x.clamp(-rx, rx);
-        self.cam.t.y = self.cam.t.y.clamp(-ry, up);
+        // (the view slides as a whole: every die in it by as much)
+        self.cam.t.x += fr.t.x.clamp(-rx, rx) - fr.t.x;
+        self.cam.t.y += fr.t.y.clamp(-ry, up) - fr.t.y;
+    }
+
+    /// The die whose sheet the view is kept on: the one it rests on - on the way from one
+    /// die to another, the one it hangs on.
+    pub fn rests_on(&self) -> usize {
+        if !self.diving && self.here < self.store.dice.len() {
+            self.here
+        } else {
+            self.base
+        }
     }
 
     /// The fingers have let go of a sheet they brought closer: where that left a part of
@@ -3008,7 +3062,13 @@ impl App {
         let k = if fc.any { fc.k } else { 1.0 };
         let b = &self.store.dice[d].faces[f].blocks[bi];
         let wlp = b.w / b.size * EM;
-        let key = (b.rev, wlp.to_bits(), fc.id ^ ((fc.any as u32) << 31));
+        // (where the style sheet gives pieces of notes room, a note is laid out by what it says
+        // of this one: that goes by the sheet, and by what the note is - see `note_style`)
+        let said = match self.note_keys.get(&(d, f, b.id)) {
+            Some(k) if self.els_room => k.bytes().fold(0xcbf2_9ce4_8422_2325u64 ^ self.css_rev, |h, c| (h ^ c as u64).wrapping_mul(0x0100_0000_01b3)) | 1,
+            _ => 0,
+        };
+        let key = (b.rev, wlp.to_bits(), fc.id ^ ((fc.any as u32) << 31), said);
         let rtl = self.rtl();
         let frame_no = self.frame_no;
         if let Some(c) = self.cache.get_mut(&(b.id, edit)) {
@@ -3026,7 +3086,34 @@ impl App {
         mark::set_leading(fc.leading, fc.align);
         let b = &self.store.dice[d].faces[f].blocks[bi];
         let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: (d, f, b.id) };
-        let mut lay = mark::layout(&b.text, &Opts { width: wlp / k, edit, unit: b.size / EM * k, rtl }, &mut cx);
+        let opts = Opts { width: wlp / k, edit, unit: b.size / EM * k, rtl };
+        // A style sheet that gives pieces of notes a size of their own, or room around them, is
+        // asked what it makes of this note - laid out as ever, and written out for it - and the
+        // note is laid out with that: its words as large as said, and what follows moved over.
+        let known = match self.rooms_cache.get(&(b.id, edit)) {
+            Some(c) if said != 0 && (c.0, c.1, c.2) == (b.rev, said, k.to_bits()) => Some(c.3.clone()),
+            _ => None,
+        };
+        if let Some(rooms) = &known {
+            mark::set_rooms(rooms.to_vec());
+        }
+        let mut lay = mark::layout(&b.text, &opts, &mut cx);
+        if said != 0 && known.is_none() {
+            let recs = match self.note_keys.get(&(d, f, b.id)) {
+                Some(key) if !lay.items.is_empty() => host::note_rooms(key, &mark::as_dom(&b.text, &lay)),
+                _ => Vec::new(),
+            };
+            let rooms = Rc::new(if recs.is_empty() { Vec::new() } else { mark::rooms_of(&b.text, &lay, &recs, k) });
+            if !rooms.is_empty() {
+                mark::set_rooms(rooms.to_vec());
+                let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: (d, f, b.id) };
+                lay = mark::layout(&b.text, &opts, &mut cx);
+            }
+            if self.rooms_cache.len() > 4000 {
+                self.rooms_cache.clear();
+            }
+            self.rooms_cache.insert((b.id, edit), (b.rev, said, k.to_bits(), rooms));
+        }
         if k != 1.0 {
             lay.scale(k);
         }
@@ -3341,11 +3428,13 @@ impl App {
             if goal.is_some() || self.frame_of(die).k >= 0.29 * self.fit_k() {
                 (self.here, self.landed) = (goal.unwrap_or(die), true);
                 self.stand(self.here);
-                // the view hangs on the die it rests on, or on one that lies in it or around
-                // it - not on one it has left sideways, for another well or another column:
-                // from there nothing that is reckoned outwards would find the die in view
+                // the view hangs on the die it rests on. Not on one it has left sideways, for
+                // another well or another column: from there nothing that is reckoned outwards
+                // would find the die in view. Nor on one that lies in it, which it has come
+                // out of: what is asked of the die in view - where a new note goes, how large
+                // its sheet is drawn - is asked of the one the view hangs on.
                 let h = self.here;
-                if !self.leads(h, self.base) && !self.leads(self.base, h) {
+                if h != self.base {
                     let fr = self.frame_of(h);
                     (self.base, self.cam) = (h, fr);
                     self.cam.t.z = 0.0;
@@ -3572,6 +3661,8 @@ impl App {
         let fr = self.frame_of(d);
         let f = Self::facing(&fr.m).0;
         let aff = self.face_aff(&fr, f);
+        // (how large that die is drawn, and where its middle lies from the middle of the window)
+        o.push_str(&format!(",\"view\":[{},{},{}]", fr.k, fr.t.x, fr.t.y));
         o.push_str(",\"tags\":");
         crate::json::esc(&self.store.dice[d].faces[f].tags, &mut o);
         // what is known of it: begun, changed, by whom and by whom - and who writes here

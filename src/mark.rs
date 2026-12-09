@@ -393,6 +393,13 @@ pub struct Layout {
     /// The columns of tables that a list has set up (a board): x, top, w, bottom, the
     /// line of the note the list is written in, and which column it is.
     pub cols: Vec<(f64, f64, f64, f64, u32, u16)>,
+    /// Lines that a style sheet has given room at their sides (see `Room`): the first of
+    /// them, the one after the last, and how far their box lies in from the left edge of
+    /// the note and from its right one.
+    pub insets: Vec<(u32, u32, f64, f64)>,
+    /// A style sheet has given pieces of the note room, or a size (see `Room`): the room
+    /// its words need in their boxes is theirs already.
+    pub roomy: bool,
 }
 
 impl Layout {
@@ -432,6 +439,9 @@ impl Layout {
         }
         for c in &mut self.cols {
             *c = (c.0 * k, c.1 * k, c.2 * k, c.3 * k, c.4, c.5);
+        }
+        for i in &mut self.insets {
+            *i = (i.0, i.1, i.2 * k, i.3 * k);
         }
         self.w *= k;
         self.h *= k;
@@ -2189,6 +2199,12 @@ struct Flow<'a> {
     rtl: bool,
     /// Above nought while what a module has said is being set (see `asked`).
     guest: u32,
+    /// What a style sheet gives the pieces of the note (see `Room`): its lines, by where
+    /// they begin, and words in them.
+    line_rooms: std::collections::HashMap<u32, Room>,
+    span_rooms: Vec<Room>,
+    /// How many times as large the line being set is written as the note.
+    size: f64,
 }
 
 const HEAD_PX: [f64; 6] = [28.0, 23.0, 19.5, 17.0, 16.0, 16.0];
@@ -2209,6 +2225,165 @@ thread_local! {
 pub fn set_bare(on: bool) {
     BARE.with(|b| b.set(on));
 }
+/// What a style sheet gives a piece of a note that takes room: a size for its writing,
+/// and room around it - margin, padding, the width of a border. A note is laid out with
+/// these (see `set_rooms`): the piece is as large as said, and what follows it moves over.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    /// The source bytes the piece stands for: of a line of the note - a head, a paragraph,
+    /// an entry of a list, a line of code, a row of a table - the whole line.
+    pub s: u32,
+    pub e: u32,
+    /// A line of the note, or (false) words in one.
+    pub line: bool,
+    /// How many times as large its writing is as the note's own would be there.
+    pub size: f64,
+    /// The room above it, to its right, beneath it and to its left, in the note's measure.
+    /// (Words in a line have room beside them only.)
+    pub t: f64,
+    pub r: f64,
+    pub b: f64,
+    pub l: f64,
+}
+
+thread_local! {
+    /// The rooms that what is laid out next is laid out with.
+    static ROOMS: std::cell::RefCell<Vec<Room>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+/// What is laid out next is laid out with these rooms (and what comes after it without).
+pub fn set_rooms(rooms: Vec<Room>) {
+    ROOMS.with(|r| *r.borrow_mut() = rooms);
+}
+
+/// The rooms a style sheet gives the pieces of a note, from what the browser says of the
+/// note written out for it (`as_dom` of `lay`; see `noteRooms` in boot.js). Of each
+/// piece: which one it is (a piece may come in several rows), the first and the last of a
+/// run of its items, what it is (1 a line of the note, 2 a picture or a film, 4 a cell of
+/// a table), how large its writing is, the room above it, to its right, beneath it and to
+/// its left - and the same four of what it lies in: a list, a quote, a table, a piece of
+/// code. `k`: how many times as large the whole note is written (rooms are measured in
+/// what is seen; a note is laid out in its own measure and made larger afterwards).
+///
+/// What another note, a list or a module has put into the note has no place of its own in
+/// what is written, and is given no room.
+pub fn rooms_of(text: &str, lay: &Layout, recs: &[[f64; 13]], k: f64) -> Vec<Room> {
+    let k = if k.is_finite() && k > 0.0 { k } else { 1.0 };
+    let len = |v: f64| if v.is_finite() { (v / k).clamp(-400.0, 400.0) } else { 0.0 };
+    let line_of = |at: usize| {
+        let at = at.min(text.len());
+        let s = text[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let e = text[at..].find('\n').map(|i| at + i).unwrap_or(text.len());
+        (s, e)
+    };
+    // (the lines of code: the room of the piece of code they are in lies around its fences)
+    let mut fences: Vec<(usize, usize)> = Vec::new();
+    {
+        let (mut off, mut open) = (0, None);
+        for line in text.split('\n') {
+            if classify(line, open.is_some()).kind == LineKind::Fence {
+                match open.take() {
+                    Some(from) => fences.push((from, off)),
+                    None => open = Some(off),
+                }
+            }
+            off += line.len() + 1;
+        }
+        if let Some(from) = open {
+            fences.push((from, usize::MAX));
+        }
+    }
+    let mut lines: std::collections::BTreeMap<u32, Room> = std::collections::BTreeMap::new();
+    let mut spans: Vec<Room> = Vec::new();
+    let line = |lines: &mut std::collections::BTreeMap<u32, Room>, at: usize| -> u32 {
+        let (s, e) = line_of(at);
+        lines.entry(s as u32).or_insert(Room { s: s as u32, e: e as u32, line: true, size: 1.0, t: 0.0, r: 0.0, b: 0.0, l: 0.0 });
+        s as u32
+    };
+    // (what a picture has around it is added to what its line has: of several in a row, the most)
+    let mut beside: std::collections::BTreeMap<u32, [f64; 4]> = std::collections::BTreeMap::new();
+    let mut n = 0;
+    while n < recs.len() {
+        let el = recs[n][0];
+        let mut m = n;
+        let (mut s, mut e) = (u32::MAX, 0u32);
+        while m < recs.len() && recs[m][0] == el {
+            let (a, b) = (recs[m][1].max(0.0) as usize, recs[m][2].max(0.0) as usize);
+            for it in lay.items.iter().take(b.saturating_add(1)).skip(a).filter(|it| it.depth == 0) {
+                s = s.min(it.s);
+                e = e.max(it.e);
+            }
+            m += 1;
+        }
+        let r = recs[n];
+        n = m;
+        if s == u32::MAX {
+            continue;
+        }
+        let e = e.max(s);
+        let what = r[3] as u32;
+        let size = if r[4].is_finite() && r[4] > 0.0 { r[4].clamp(0.2, 12.0) } else { 1.0 };
+        let (own, around) = ([len(r[5]), len(r[6]), len(r[7]), len(r[8])], [len(r[9]), len(r[10]), len(r[11]), len(r[12])]);
+        if what & 2 != 0 {
+            let at = line(&mut lines, s as usize);
+            let had = beside.entry(at).or_insert([0.0; 4]);
+            for i in 0..4 {
+                had[i] = if had[i].abs() > own[i].abs() { had[i] } else { own[i] };
+            }
+        } else if what & 1 != 0 {
+            let at = line(&mut lines, s as usize);
+            let fence = fences.iter().find(|f| f.0 < at as usize && (at as usize) < f.1).copied();
+            let rm = lines.get_mut(&at).unwrap();
+            // (of the cells of a row, the first that says a size says that of the row)
+            if rm.size == 1.0 {
+                rm.size = size;
+            }
+            let far = |a: f64, b: f64| if a.abs() > b.abs() { a } else { b };
+            match fence {
+                Some((open, close)) => {
+                    // a piece of code: what is around the whole of it lies around its fences
+                    (rm.t, rm.b) = (far(rm.t, own[0]), far(rm.b, own[2]));
+                    (rm.r, rm.l) = (far(rm.r, own[1] + around[1]), far(rm.l, own[3] + around[3]));
+                    let o = line(&mut lines, open);
+                    let f = lines.get_mut(&o).unwrap();
+                    (f.t, f.r, f.l) = (far(f.t, around[0]), far(f.r, around[1]), far(f.l, around[3]));
+                    if close != usize::MAX {
+                        let c = line(&mut lines, close);
+                        let f = lines.get_mut(&c).unwrap();
+                        (f.b, f.r, f.l) = (far(f.b, around[2]), far(f.r, around[1]), far(f.l, around[3]));
+                    }
+                }
+                None => {
+                    // (a cell has no room of its own: a row is as high as its cells, a column as wide.
+                    // But it has a size of its own, as words in a line have)
+                    if what & 4 != 0 {
+                        spans.push(Room { s, e, line: false, size, t: 0.0, r: 0.0, b: 0.0, l: 0.0 });
+                    }
+                    let own = if what & 4 != 0 { [0.0; 4] } else { own };
+                    (rm.t, rm.r, rm.b, rm.l) = (far(rm.t, own[0] + around[0]), far(rm.r, own[1] + around[1]), far(rm.b, own[2] + around[2]), far(rm.l, own[3] + around[3]));
+                }
+            }
+        } else {
+            spans.push(Room { s, e, line: false, size, t: 0.0, r: own[1], b: 0.0, l: own[3] });
+        }
+    }
+    for (at, add) in beside {
+        if let Some(rm) = lines.get_mut(&at) {
+            (rm.t, rm.r, rm.b, rm.l) = (rm.t + add[0], rm.r + add[1], rm.b + add[2], rm.l + add[3]);
+        }
+    }
+    // words that a line broke in two are one piece: no room between its halves
+    spans.sort_by(|a, b| a.s.cmp(&b.s).then(b.e.cmp(&a.e)));
+    let mut out: Vec<Room> = Vec::new();
+    for sp in spans {
+        match out.last_mut() {
+            Some(l) if !l.line && sp.s <= l.e && sp.s > l.s && sp.e > l.e && l.size == sp.size && l.l == sp.l && l.r == sp.r => l.e = sp.e,
+            _ => out.push(sp),
+        }
+    }
+    out.extend(lines.into_values().filter(|r| r.size != 1.0 || r.t != 0.0 || r.r != 0.0 || r.b != 0.0 || r.l != 0.0));
+    out
+}
+
 /// A style sheet sets the lines of what is laid out next so far apart (0: as ever), and puts them there.
 pub fn set_leading(v: f64, align: u8) {
     LEAD.with(|l| l.set(if v > 0.0 { v } else { 1.42 }));
@@ -2219,10 +2394,23 @@ fn leading() -> f64 {
 }
 
 pub fn layout(text: &str, o: &Opts, cx: &mut dyn Ctx) -> Layout {
-    let mut f = Flow { o, cx, out: Layout::default(), y: 0.0, trail: Vec::new(), rtl: o.rtl, guest: 0 };
+    let rooms = ROOMS.with(|r| std::mem::take(&mut *r.borrow_mut()));
+    let mut f = Flow { o, cx, out: Layout::default(), y: 0.0, trail: Vec::new(), rtl: o.rtl, guest: 0, line_rooms: std::collections::HashMap::new(), span_rooms: Vec::new(), size: 1.0 };
+    f.out.roomy = !rooms.is_empty();
+    for r in rooms {
+        if r.line {
+            f.line_rooms.insert(r.s, r);
+        } else {
+            f.span_rooms.push(r);
+        }
+    }
     f.text(text, 0.0, o.width.max(40.0), 0, None, false);
     f.out.h = f.y;
     for it in &f.out.items {
+        // (a blank that the room beside a piece has pushed past the end of its line is not writing)
+        if f.out.roomy && it.kind == Kind::Text && it.text.trim().is_empty() {
+            continue;
+        }
         f.out.w = f.out.w.max(it.x + it.w);
     }
     if f.out.lines.iter().any(|l| l.rtl) {
@@ -2471,7 +2659,8 @@ impl<'a> Flow<'a> {
                 alt.to_string()
             };
             if !says.is_empty() {
-                let cpx = EM * 0.8;
+                // (as large as a style sheet has captions, if it says)
+                let cpx = EM * 0.8 * if depth == 0 && anchor.is_none() && self.guest == 0 { self.span_room(ind).map(|r| r.size).unwrap_or(self.size) } else { self.size };
                 let bits = ITAL;
                 if says.len() > 300 {
                     says = says.chars().take(120).collect::<String>() + "…";
@@ -2526,12 +2715,31 @@ impl<'a> Flow<'a> {
         let mut skip_to = 0;
         // (the table last set: a chart draws it)
         let mut tabled: Option<((usize, usize), Vec<(usize, usize)>)> = None;
+        // (the line that a style sheet has given room, or a size: from which of the lines laid out)
+        let mut roomed: Option<(usize, Room)> = None;
+        let own = depth == 0 && anchor.is_none() && self.guest == 0 && !code && !self.line_rooms.is_empty();
         for line in t.split('\n') {
             let (ls, le) = (off, off + line.len());
             off = le + 1;
             if ls < skip_to {
                 continue;
             }
+            // what a style sheet gives this line: room above it and beside it (what it gives
+            // beneath the line before is left there first), and a size for its writing
+            self.room_done(&mut roomed);
+            let rm = if own { self.line_rooms.get(&(ls as u32)).copied() } else { None };
+            if let Some(r) = rm {
+                self.y = (self.y + r.t).max(0.0);
+                self.size = r.size;
+                roomed = Some((self.out.lines.len(), r));
+            }
+            let (x0, right) = match rm {
+                Some(r) => {
+                    let l = (x0 + r.l).clamp(0.0, (right - 24.0).max(0.0));
+                    (l, (right - r.r).max(l + 24.0))
+                }
+                None => (x0, right),
+            };
             toks.clear();
             let l0 = self.out.links.len();
             if code {
@@ -2543,6 +2751,15 @@ impl<'a> Flow<'a> {
             if !edit && cls.kind == LineKind::Para && line.trim_start().starts_with('|') {
                 if let Some((head, rows, after)) = table_at(t, ls) {
                     self.table(t, head, &rows, x0, right, depth, anchor);
+                    // (what is said of the room beneath a table is said of its last row)
+                    if let (true, Some(last)) = (own, rows.last()) {
+                        let b = self.line_rooms.get(&(last.0 as u32)).map(|r| r.b).unwrap_or(0.0);
+                        match &mut roomed {
+                            Some((_, r)) => r.b = if b.abs() > r.b.abs() { b } else { r.b },
+                            None if b != 0.0 => roomed = Some((self.out.lines.len(), Room { s: ls as u32, e: le as u32, line: true, size: 1.0, t: 0.0, r: 0.0, b, l: 0.0 })),
+                            None => {}
+                        }
+                    }
                     tabled = Some((head, rows));
                     skip_to = after;
                     first = false;
@@ -2619,7 +2836,7 @@ impl<'a> Flow<'a> {
                     }
                     if edit {
                         toks.push(marker(ind, le, MONO));
-                        self.para(t, &toks, ls, le, x0, right, EM, depth, anchor);
+                        self.para(t, &toks, ls, le, x0, right, EM * self.size, depth, anchor);
                     } else {
                         self.y += EM * 0.3;
                     }
@@ -2855,16 +3072,40 @@ impl<'a> Flow<'a> {
             }
             let y0 = self.y;
             let marks = (self.out.items.len(), self.out.lines.len(), self.out.decos.len());
-            self.para(t, &toks, ls, le, x, right, px, depth, anchor);
+            self.para(t, &toks, ls, le, x, right, px * self.size, depth, anchor);
             if cls.kind == LineKind::Quote && !edit {
                 let bar = self.bar_side(marks, 14.0, x0, right, 2.2);
                 self.out.decos.push(Deco { x: bar, y: y0, w: 2.2, h: self.y - y0, kind: DecoKind::Quote });
             }
             first = false;
         }
+        self.room_done(&mut roomed);
         if let Some(y0) = code_from {
             self.out.decos.push(Deco { x: x0, y: y0, w: right - x0, h: self.y - y0, kind: DecoKind::Code });
         }
+    }
+
+    /// The line that a style sheet gave room (see `text`) is set: the room beneath it is
+    /// left, and where its box lies in from the sides of the note is written down.
+    fn room_done(&mut self, roomed: &mut Option<(usize, Room)>) {
+        let Some((l0, r)) = roomed.take() else { return };
+        let l1 = self.out.lines.len();
+        if (r.l != 0.0 || r.r != 0.0) && l1 > l0 {
+            let (i0, i1) = (self.out.lines[l0].i0 as usize, self.out.lines[l1 - 1].i1 as usize);
+            let far = self.out.items[i0.min(i1)..i1].iter().fold(0.0f64, |m, it| m.max(it.x + it.w));
+            // (the note is as wide as what is written in it - and the room to the right of that)
+            self.out.w = self.out.w.max(far + r.r.max(0.0));
+            self.out.insets.push((l0 as u32, l1 as u32, r.l, r.r));
+        }
+        self.y = (self.y + r.b).max(0.0);
+        self.size = 1.0;
+    }
+
+    /// What a style sheet gives the words written from `s` on, if they are a piece of
+    /// their own - bold, a link, a tag, a piece of code: of pieces within pieces, the innermost.
+    fn span_room(&self, s: usize) -> Option<Room> {
+        let s = s as u32;
+        self.span_rooms.iter().filter(|r| r.s <= s && s < r.e.max(r.s + 1)).min_by_key(|r| r.e - r.s).copied()
     }
 
     /// Where the bar beside a quotation or a transclusion stands: before the
@@ -2958,6 +3199,91 @@ impl<'a> Flow<'a> {
         row.i0 = self.out.items.len();
         row.s = at;
         row.has_word = false;
+    }
+
+    /// A piece `w` wide that begins with `first` does not fit on the line, and no blank stands
+    /// between it and what is written before it: a line ends where a blank is, so it ends
+    /// before the whole word - which may be written in several ways, bold after a bracket,
+    /// a comma after a link. Not done (and the line ends where it is) if there is no blank
+    /// on the line to end it at, or if the word is too long for a line of its own.
+    fn break_before_word(&mut self, row: &mut Row, first: char, w: f64, right: f64, lh: f64) -> bool {
+        let n = self.out.items.len();
+        // (a formula is one thing and stays where it is)
+        let floor = row.boxes.iter().map(|b| b.1).max().unwrap_or(row.i0).max(row.i0);
+        if n <= floor {
+            return false;
+        }
+        let Some(last) = self.out.items[n - 1].text.chars().last() else { return false };
+        if last.is_whitespace() || (cjk(first) || cjk(last)) && !closes(first) && !opens(last) {
+            return false;
+        }
+        // back to the last blank of the line: `k` is the first item that goes along whole,
+        // `cut` where in the one before it the word begins
+        let (mut k, mut cut) = (n, None);
+        loop {
+            if k <= floor {
+                return false;
+            }
+            let it = &self.out.items[k - 1];
+            if it.kind != Kind::Text || it.text.is_empty() {
+                return false;
+            }
+            match it.text.char_indices().rev().find(|(_, c)| c.is_whitespace()) {
+                Some((i, c)) => {
+                    if i + c.len_utf8() < it.text.len() {
+                        cut = Some(i + c.len_utf8());
+                    }
+                    break;
+                }
+                None => k -= 1,
+            }
+        }
+        if k == n && cut.is_none() {
+            return false;
+        }
+        let mut moved: Vec<Item> = self.out.items.drain(k..).collect();
+        if let Some(c) = cut {
+            let mut head = self.out.items[k - 1].clone();
+            let tail = head.text.split_off(c);
+            let (hw, tw) = (self.cx.width(head.style & 7, head.px, &head.text), self.cx.width(head.style & 7, head.px, &tail));
+            let mut t = head.clone();
+            (t.x, t.w) = (head.x + hw, tw);
+            if head.exact {
+                t.s = head.e - tail.len() as u32;
+                head.e = t.s;
+            }
+            t.text = tail;
+            head.w = hw;
+            self.out.items[k - 1] = head;
+            moved.insert(0, t);
+        }
+        // (a word longer than a line is cut where the line ends, as ever)
+        let wide = moved.iter().map(|it| it.w).sum::<f64>();
+        if row.hang + wide + w > right + 0.01 {
+            let first = moved.remove(0);
+            if cut.is_some() {
+                let head = &mut self.out.items[k - 1];
+                head.text.push_str(&first.text);
+                head.w += first.w;
+                head.e = first.e;
+            } else {
+                self.out.items.push(first);
+            }
+            self.out.items.append(&mut moved);
+            return false;
+        }
+        let (x0, y0) = (moved[0].x, self.y);
+        row.x = x0;
+        self.break_line(row, moved[0].s as usize, lh);
+        let (dx, dy) = (row.x - x0, self.y - y0);
+        for mut it in moved {
+            it.x += dx;
+            it.y += dy;
+            row.x = it.x + it.w;
+            self.out.items.push(it);
+        }
+        row.has_word = true;
+        true
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -3191,12 +3517,15 @@ impl<'a> Flow<'a> {
                 (toks, None) => f.para(t, toks, s, e, x, right, px, depth, anchor),
             }
         };
+        // (how large a style sheet has the writing of each row: see `Room`)
+        let sizes: Vec<f64> = all.iter().map(|r| if depth == 0 && anchor.is_none() && self.guest == 0 { self.line_rooms.get(&(r.0 as u32)).map(|m| m.size).unwrap_or(1.0) } else { 1.0 }).collect();
         // how wide every column wants to be
         let (y0, i0, l0) = (self.y, self.out.items.len(), self.out.lines.len());
         let mut wide = vec![0.0f64; n];
         for ri in 0..grid.len() {
+            self.size = sizes[ri];
             for ci in 0..grid[ri].len() {
-                set(self, ri, ci, 0.0, 1e7, EM);
+                set(self, ri, ci, 0.0, 1e7, EM * sizes[ri]);
                 let (lo, hi) = self.out.items[i0..].iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, it| (a.0.min(it.x), a.1.max(it.x + it.w)));
                 if hi > lo {
                     wide[ci] = wide[ci].max(hi - lo);
@@ -3209,14 +3538,15 @@ impl<'a> Flow<'a> {
         let want: f64 = wide.iter().map(|w| w + 2.0 * pad).sum();
         let room = (right - x0).max(40.0);
         let small = (room / want).clamp(0.62, 1.0);
-        let px = EM * small;
-        let lh = px * leading();
         let total: f64 = wide.iter().map(|w| w * small + 2.0 * pad).sum();
         self.y += 3.0;
         let top = self.y;
         // a table whose head reads from the right has its first column on the right
         let flip = grid[0].iter().find_map(|c| reads_rtl(&t[c.0..c.1])).unwrap_or(false);
         for ri in 0..grid.len() {
+            self.size = sizes[ri];
+            let px = EM * small * sizes[ri];
+            let lh = px * leading();
             let (row_y, from) = (self.y, self.out.lines.len());
             let mut x = x0;
             let mut bottom = row_y + lh + 4.0;
@@ -3259,6 +3589,7 @@ impl<'a> Flow<'a> {
         }
         self.out.w = self.out.w.max(x0 + total);
         self.y += 6.0;
+        self.size = sizes[0];
     }
 
     /// Lay out one line of source: wrap its tokens between `x0` and `right`.
@@ -3273,13 +3604,38 @@ impl<'a> Flow<'a> {
         } else if let Some(d) = toks.iter().filter(|tk| !tk.hidden && tk.kind == TK::Text).find_map(|tk| reads_rtl(&t[tk.s..tk.e])) {
             self.rtl = d;
         }
+        // (words that a style sheet gives a size of their own, or room beside them: see `Room`)
+        let roomy = depth == 0 && anchor.is_none() && self.guest == 0 && !self.span_rooms.is_empty();
+        // (`lead`: the room to the left of the piece being set - a line that breaks in it, or
+        // before its first word, leaves that room at the beginning of the next, where the
+        // box of the piece begins anew)
+        let (mut span, mut owed, mut lead) = (None, 0.0, 0.0);
+        let line_px = px;
         for tk in toks {
             if tk.hidden && !edit {
                 continue;
             }
+            let rm = if roomy { self.span_room(tk.s) } else { None };
+            if rm.map(|r| (r.s, r.e)) != span {
+                // (out of one piece, into the next: the room to the right of the one, to the left of the other)
+                row.x += owed;
+                owed = 0.0;
+                lead = 0.0;
+                if let Some(r) = rm {
+                    row.x += r.l;
+                    (owed, lead) = (r.r, r.l);
+                }
+                span = rm.map(|r| (r.s, r.e));
+            }
+            // (larger writing than the line's: the line makes room for it, above and beneath)
+            let px = match rm {
+                Some(r) => line_px * r.size / self.size.max(1e-6),
+                None => line_px,
+            };
+            let (more_up, more_down) = if px > line_px { ((px - line_px) * 0.82, (px - line_px) * 0.3) } else { (0.0, 0.0) };
             let style = if tk.hidden { tk.style | DIM } else { tk.style };
             let link = if tk.link != 0 { tk.link } else { anchor.map(|a| a.2).unwrap_or(0) };
-            let base = self.y + lh * 0.5 + px * 0.33;
+            let base = self.y + lh * 0.5 + line_px * 0.33;
             if matches!(tk.kind, TK::Indent | TK::Bullet | TK::Check(_)) {
                 let (kind, w) = match tk.kind {
                     TK::Indent => (Kind::Indent, (tk.e - tk.s) as f64 * 8.0),
@@ -3289,6 +3645,7 @@ impl<'a> Flow<'a> {
                 };
                 let (s, e) = anchor.map(|a| (a.0, a.1)).unwrap_or((tk.s as u32, tk.e as u32));
                 self.out.items.push(Item { x: row.x, y: base, w, px, style, kind, s, e, text: String::new(), link: 0, depth, exact: false, rtl: false });
+                (row.up, row.down) = (row.up.max(more_up), row.down.max(more_down));
                 row.x += w;
                 row.hang = row.x;
                 continue;
@@ -3300,14 +3657,15 @@ impl<'a> Flow<'a> {
                     let cx = &mut *self.cx;
                     formula(&t[tk.s..tk.e], px, alone, &mut |bits, px, s| cx.width(bits, px, s))
                 };
-                if row.has_word && row.x + b.w > right + 0.01 {
+                if row.has_word && row.x + b.w > right - owed + 0.01 {
                     self.break_line(&mut row, tk.s, lh);
+                    row.x += lead;
                 }
                 // (on a line of its own it stands in the middle)
                 if alone && b.w < right - row.x {
                     row.x += (right - row.x - b.w) / 2.0;
                 }
-                let base = self.y + lh * 0.5 + px * 0.33;
+                let base = self.y + lh * 0.5 + line_px * 0.33;
                 let (s, e) = anchor.map(|a| (a.0, a.1)).unwrap_or((tk.s as u32, tk.e as u32));
                 let i0 = self.out.items.len();
                 for bit in b.bits {
@@ -3321,8 +3679,8 @@ impl<'a> Flow<'a> {
                     self.out.items.push(Item { x: row.x + bit.x, y: base + bit.y, w: bit.w, px: bit.px, style, kind, s, e, text: bit.text, link, depth, exact: false, rtl: false });
                 }
                 row.boxes.push((i0, self.out.items.len(), row.x, b.w));
-                row.up = row.up.max(b.up + px * 0.08 - (lh * 0.5 + px * 0.33));
-                row.down = row.down.max(b.down + px * 0.08 - (lh * 0.5 - px * 0.33));
+                row.up = row.up.max(b.up + px * 0.08 - (lh * 0.5 + line_px * 0.33));
+                row.down = row.down.max(b.down + px * 0.08 - (lh * 0.5 - line_px * 0.33));
                 row.x += b.w;
                 row.has_word = true;
                 continue;
@@ -3368,10 +3726,19 @@ impl<'a> Flow<'a> {
                 }
                 let piece = &src[p..q];
                 let w = self.cx.width(bits, fpx, piece);
+                // (a piece with room to its right keeps that room on the line)
+                let right = right - owed;
                 if !space && row.has_word && row.x + w > right + 0.01 {
-                    self.break_line(&mut row, at(p), lh);
+                    // (what stands against the word before it without a blank - a comma after a
+                    // link, a bold word after a bracket - is of one word with it: the line ends
+                    // before all of that)
+                    let glued = p == 0 && lead == 0.0 && owed == 0.0 && self.break_before_word(&mut row, piece.chars().next().unwrap_or(' '), w, right, lh);
+                    if !glued {
+                        self.break_line(&mut row, at(p), lh);
+                        row.x += lead;
+                    }
                 }
-                let base = self.y + lh * 0.5 + px * 0.33;
+                let base = self.y + lh * 0.5 + line_px * 0.33;
                 if !space && row.x + w > right + 0.01 {
                     // one word, wider than the paper: cut it where it must be cut
                     let n = piece.chars().count().max(1);
@@ -3385,25 +3752,29 @@ impl<'a> Flow<'a> {
                         }
                         let part = &src[a..b];
                         let pw = self.cx.width(bits, fpx, part);
-                        let base = self.y + lh * 0.5 + px * 0.33;
+                        let base = self.y + lh * 0.5 + line_px * 0.33;
                         let (s, e) = span(a, b);
                         self.put(&mut row, part, pw, fpx, base, style, link, s, e, exact, depth);
+                        (row.up, row.down) = (row.up.max(more_up), row.down.max(more_down));
                         row.has_word = true;
                         a = b;
                         if a < q {
                             self.break_line(&mut row, at(a), lh);
+                            row.x += lead;
                         }
                     }
                 } else {
                     let (s, e) = span(p, q);
                     self.put(&mut row, piece, w, fpx, base, style, link, s, e, exact, depth);
                     if !space {
+                        (row.up, row.down) = (row.up.max(more_up), row.down.max(more_down));
                         row.has_word = true;
                     }
                 }
                 p = q;
             }
         }
+        row.x += owed;
         self.break_line(&mut row, le, lh);
         // the last line of a source line ends where the source line ends; the next one starts after the newline
         if let Some(l) = self.out.lines.last_mut() {
@@ -3891,6 +4262,31 @@ fn html_of(text: &str, lay: &Layout, dom: bool) -> String {
 /// states. Whatever else it says - a name, another class, another attribute, `*` -
 /// may find a piece of a note: in doubt, it does.
 pub fn reaches_inside(css: &str) -> bool {
+    reaches(css, false)
+}
+
+/// ... and does it give any of them a size of its own, or room - `font-size`, `margin`,
+/// `padding`, a border? (Only then are notes laid out twice: once to ask the style
+/// sheet, and once with what it said - see `App::layout_for` in app.rs.)
+pub fn rooms_inside(css: &str) -> bool {
+    reaches(css, true)
+}
+
+/// (of `rooms_inside`: what is said between two braces)
+fn says_room(block: &str) -> bool {
+    block.split(';').any(|d| {
+        let name = d.split(':').next().unwrap_or("");
+        let name = name.rsplit(['{', '}']).next().unwrap_or("").trim().to_ascii_lowercase();
+        name == "font"
+            || name == "font-size"
+            || name == "all"
+            || name.starts_with("margin")
+            || name.starts_with("padding")
+            || name.starts_with("border") && !["radius", "color", "image", "collapse", "spacing"].iter().any(|w| name.contains(w))
+    })
+}
+
+fn reaches(css: &str, rooms: bool) -> bool {
     // (without what is only said beside it)
     let mut text = String::with_capacity(css.len());
     let mut rest = css;
@@ -3925,7 +4321,10 @@ pub fn reaches_inside(css: &str) -> bool {
                     continue;
                 }
                 if selectors_reach(head) {
-                    return true;
+                    let end = text[i + 1..].find('}').map(|k| i + 1 + k).unwrap_or(text.len());
+                    if !rooms || says_room(&text[i + 1..end]) {
+                        return true;
+                    }
                 }
             }
             _ => {}
@@ -4033,6 +4432,110 @@ mod tests {
         {
             assert!(reaches_inside(css), "{css}");
         }
+    }
+
+    #[test]
+    fn a_line_ends_at_a_blank_and_not_where_the_writing_changes() {
+        // (a letter is half as wide as it is high: 400 wide, 16 high - fifty letters a line)
+        let words = |l: &Layout| -> Vec<String> {
+            l.lines.iter().map(|ln| l.items[ln.i0 as usize..ln.i1 as usize].iter().map(|i| i.text.as_str()).collect::<String>().trim().to_string()).collect()
+        };
+        // the comma after a link stays with the link, the bold word with the bracket before it
+        for (text, bad, whole) in [
+            ("one two three four five six seven eight [[Linked]], and so on", ",", "one two three four five six seven eight Linked, and so on"),
+            ("one two three four five six seven eight ni (**bold** words)", "bold", "one two three four five six seven eight ni (bold words)"),
+        ] {
+            let l = lay(text, false);
+            let ws = words(&l);
+            assert!(ws.len() == 2 && !ws[1].starts_with(bad) && !ws[0].ends_with('('), "{ws:?}");
+            // (nothing is lost, and nothing is said twice)
+            let all: String = l.items.iter().map(|i| i.text.as_str()).collect();
+            assert_eq!(all.split_whitespace().collect::<Vec<_>>().join(" "), whole);
+            // each line begins where its first word is written, and the lines follow each other
+            for (a, b) in l.lines.iter().zip(l.lines.iter().skip(1)) {
+                assert_eq!(a.e, b.s);
+                assert!(l.items[b.i0 as usize].y > l.items[a.i0 as usize].y && l.items[b.i0 as usize].x < 1.0, "{:?}", l.items[b.i0 as usize]);
+            }
+        }
+        // a word too long for any line is cut where the line ends, as ever
+        let long = format!("short (**{}**", "x".repeat(70));
+        assert!(words(&lay(&long, false)).len() >= 2);
+    }
+
+    #[test]
+    fn a_style_sheet_that_gives_pieces_room_is_known() {
+        // room, or a size, for what stands in notes
+        for css in ["h2 { font-size: 30px; }", "li { margin-left: 2em }", ".note { color: red; }\nb { padding: 0 4px; }", "pre { border: 1px solid red; }", "td { font: 12px serif; }", ".note img { margin: 8px; }", "blockquote { border-left-width: 4px; }"] {
+            assert!(rooms_inside(css), "{css}");
+        }
+        // what takes no room; and room for notes as wholes, which is theirs already
+        for css in ["h2 { color: red; }", "li { border-radius: 4px; border-color: red; }", ".note { font-size: 20px; padding: 4px; margin: 3px; }", "[data-tag=\"x\"] { border: 1px solid; }", "@keyframes k { from { margin: 0; } to { margin: 4px; } }\nli { animation: k 1s; }"] {
+            assert!(!rooms_inside(css), "{css}");
+        }
+    }
+
+    #[test]
+    fn a_note_is_laid_out_with_the_room_a_style_sheet_gives_its_pieces() {
+        let t = "first\nsecond\na **bold** word\n- one\n- two";
+        let plain = lay(t, false);
+        let at = |l: &Layout, w: &str| l.items.iter().find(|i| i.text.trim() == w).cloned().unwrap();
+        let top = |l: &Layout, w: &str| {
+            let i = l.items.iter().position(|i| i.text.trim() == w).unwrap() as u32;
+            l.lines.iter().find(|ln| ln.i0 <= i && i < ln.i1).map(|ln| (ln.top, ln.h)).unwrap()
+        };
+        // the second line twice as large, with room above it, beneath it and to its left; the bold word half as large again, with room beside it
+        let line = Room { s: 6, e: 12, line: true, size: 2.0, t: 10.0, r: 0.0, b: 6.0, l: 20.0 };
+        let b = t.find("bold").unwrap() as u32;
+        let word = Room { s: b, e: b + 4, line: false, size: 1.5, t: 0.0, r: 7.0, b: 0.0, l: 5.0 };
+        set_rooms(vec![line, word]);
+        let l = lay(t, false);
+        assert!(l.roomy && !plain.roomy);
+        let (p2, r2) = (at(&plain, "second"), at(&l, "second"));
+        assert_eq!((r2.px, r2.x), (p2.px * 2.0, p2.x + 20.0));
+        let ((pt, ph), (rt, rh)) = (top(&plain, "second"), top(&l, "second"));
+        assert!((rt - pt - 10.0).abs() < 1e-9 && (rh - ph * 2.0).abs() < 1e-9, "{pt} {ph} {rt} {rh}");
+        // what follows has moved down by all of that: the room above and beneath, and the larger line
+        assert!((top(&l, "bold").0 - top(&plain, "bold").0 - (10.0 + ph + 6.0)).abs() < 1e-9);
+        assert_eq!(l.insets, vec![(1, 2, 20.0, 0.0)]);
+        // the bold word: larger, on the line of the others, which makes room for it; room to its left and its right
+        let (pb, rb) = (at(&plain, "bold"), at(&l, "bold"));
+        assert_eq!((rb.px, rb.x), (pb.px * 1.5, pb.x + 5.0));
+        let (pw, rw) = (at(&plain, "word"), at(&l, "word"));
+        assert!(rw.x - (rb.x + rb.w) > pw.x - (pb.x + pb.w) + 6.9, "{rw:?} {rb:?}");
+        assert!((rb.y - at(&l, "a").y).abs() < 1e-9 && top(&l, "bold").1 > top(&plain, "bold").1);
+        // (the rooms were for that one layout)
+        assert!(!lay(t, false).roomy);
+
+        // what the browser says of a note written out for it becomes these rooms: a line by where it
+        // begins, words by where they are written - and of a list, the room around the whole of it
+        // lies above its first entry and beneath its last
+        let i = |w: &str| plain.items.iter().position(|i| i.text.trim() == w).unwrap() as f64;
+        let recs = [
+            [1.0, i("second"), i("second"), 1.0, 2.0, 10.0, 0.0, 6.0, 20.0, 0.0, 0.0, 0.0, 0.0],
+            [2.0, i("bold"), i("bold"), 0.0, 1.5, 0.0, 7.0, 0.0, 5.0, 0.0, 0.0, 0.0, 0.0],
+            [3.0, i("one") - 1.0, i("one"), 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 8.0, 0.0, 0.0, 30.0],
+            [4.0, i("two") - 1.0, i("two"), 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 9.0, 30.0],
+        ];
+        let rooms = rooms_of(t, &plain, &recs, 1.0);
+        assert!(rooms.contains(&line) && rooms.contains(&word), "{rooms:?}");
+        let one = t.find("- one").unwrap() as u32;
+        assert!(rooms.contains(&Room { s: one, e: one + 5, line: true, size: 1.0, t: 8.0, r: 0.0, b: 0.0, l: 30.0 }), "{rooms:?}");
+        assert!(rooms.contains(&Room { s: one + 6, e: one + 11, line: true, size: 1.0, t: 0.0, r: 0.0, b: 9.0, l: 30.0 }), "{rooms:?}");
+        // (a note written twice as large as others has its rooms in its own measure: half of what is seen)
+        assert!(rooms_of(t, &plain, &recs, 2.0).iter().any(|r| r.line && r.s == 6 && r.t == 5.0 && r.l == 10.0 && r.size == 2.0));
+        // around a piece of code, room lies around its fences
+        let code = "```\nlet a\n```\nafter";
+        let cl = lay(code, false);
+        let ci = cl.items.iter().position(|i| i.text.contains("let")).unwrap() as f64;
+        let rooms = rooms_of(code, &cl, &[[1.0, ci, ci, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 12.0, 3.0, 14.0, 5.0]], 1.0);
+        assert!(rooms.contains(&Room { s: 0, e: 3, line: true, size: 1.0, t: 12.0, r: 3.0, b: 0.0, l: 5.0 }), "{rooms:?}");
+        assert!(rooms.contains(&Room { s: 4, e: 9, line: true, size: 1.0, t: 0.0, r: 3.0, b: 0.0, l: 5.0 }), "{rooms:?}");
+        assert!(rooms.contains(&Room { s: 10, e: 13, line: true, size: 1.0, t: 0.0, r: 3.0, b: 14.0, l: 5.0 }), "{rooms:?}");
+        set_rooms(rooms);
+        let roomy = lay(code, false);
+        let (g0, g1) = (cl.decos.iter().find(|d| d.kind == DecoKind::Code).unwrap(), roomy.decos.iter().find(|d| d.kind == DecoKind::Code).unwrap());
+        assert!((g1.y - g0.y - 12.0).abs() < 1e-9 && (g1.x - 5.0).abs() < 1e-9 && (g0.w - g1.w - 8.0).abs() < 1e-9 && (g1.h - g0.h).abs() < 1e-9, "{g0:?} {g1:?}");
+        assert!((roomy.h - cl.h - 26.0).abs() < 1e-9);
     }
 
     #[test]

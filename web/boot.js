@@ -248,6 +248,9 @@
 
     h_log(p, n) { console.log(str(p, n)); },
     h_frame() { schedule(); },
+    h_pending() {
+      try { return navigator.scheduling && navigator.scheduling.isInputPending && navigator.scheduling.isInputPending({ includeContinuous: true }) ? 1 : 0; } catch (_) { return 0; }
+    },
     h_wake(ms) {
       const at = performance.now() + ms;
       if (timer && timerAt <= at) return;
@@ -447,6 +450,15 @@
       try { list = noteDom(str(kp, kn), str(hp, hn)); } catch (e) { console.error(e); }
       const n = Math.min(list.length, cap - cap % 4);
       new Uint32Array(ex.memory.buffer, out, n).set(list.slice(0, n));
+      return list.length;
+    },
+    // ... and of the room and the sizes it gives them (see `noteRooms`): thirteen numbers for each.
+    h_note_rooms(kp, kn, hp, hn, out, cap) {
+      if (!styleRoot) return 0;
+      let list = [];
+      try { list = noteRooms(str(kp, kn), str(hp, hn)); } catch (e) { console.error(e); }
+      const n = Math.min(list.length, cap - cap % 13);
+      new Float64Array(ex.memory.buffer, out, n).set(list.slice(0, n));
       return list.length;
     },
     // (of the style of what lies in a note: 0 to 3 the room its box takes at the top, right, bottom and left, 4 how round its corners are)
@@ -749,7 +761,12 @@
     // (the pieces of a note as the notebook itself paints them: a link and a marked word in the ink
     // of the note, a quote and a caption slanted, a ruled line a line and no box - said here so that the
     // notebook's style sheet can say otherwise)
-    + ':where(.note a,.note mark,.note hr){color:inherit}:where(.note mark){background:none}:where(.note hr){border:none}:where(.note blockquote,.note figcaption){font-style:italic}';
+    + ':where(.note a,.note mark,.note hr){color:inherit}:where(.note mark){background:none}:where(.note hr){border:none}:where(.note blockquote,.note figcaption){font-style:italic}'
+    // (... and with the room the notebook gives them by itself, which is none that a style sheet would
+    // know of, and the sizes it writes them in: what a style sheet says of room is room added, and a
+    // size it says is the size - see `noteRooms`)
+    + ':where(.note *){margin:0;padding:0}:where(.note h1){font-size:1.75em}:where(.note h2){font-size:1.4375em}:where(.note h3){font-size:1.21875em}:where(.note h4){font-size:1.0625em}'
+    + ':where(.note h5,.note h6){font-size:1em}:where(.note code,.note pre){font-size:.88em}:where(.note pre code){font-size:1em}:where(.note figcaption){font-size:.8em}';
   let styleRoot = null, plainRoot = null, userStyle = null, plainStyle, plainSheet = null;
   const styleIds = new Map(), styleList = [null];
   const WATCH = ['color', 'backgroundColor', 'backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundBlendMode',
@@ -1724,6 +1741,110 @@
     }
     return out;
   }
+  // What the style sheet makes of the pieces of a note as far as they take room: the note, written
+  // out as for `noteDom`, is laid before it, and of every piece that has a size of its own for its
+  // writing, or room around it - margin, padding, the width of a border -, thirteen numbers are said
+  // for each run of its items: which piece it is; the first and the last item of the run; what it is
+  // (1 a line of the note - a head, a paragraph, an entry of a list, a line of code, a cell -, 2 a
+  // picture, a film, a page, 4 a cell of a table); how many times as large its writing is as the
+  // note's own would be there; the room above it, to its right, beneath it and to its left; and the
+  // same four of what it lies in - a list, a quote, a table, a piece of code -, above its first line
+  // only and beneath its last. Room is what the style sheet adds to what the notebook gives by
+  // itself; a size is the size: `h2 { font-size: 30px }` is thirty of the note's sixteen.
+  // (Words in a line have room beside them only, as on a page. A picture's padding and its border
+  // are painted into the room the picture has - see `paint_pieces` in view.rs -: of it, only the
+  // margin is said. A note is laid out with what is said here: see `rooms_of` in mark.rs.)
+  function noteRooms(key, html) {
+    const [tags, title, die, face, id, sheetTags = ''] = key.split('\u0001');
+    const set = (el, attrs) => { for (const k in attrs) if (attrs[k] !== '') el.setAttribute(k, attrs[k]); };
+    const build = (root) => {
+      const sheet = document.createElement('div'), note = document.createElement('div');
+      sheet.className = 'sheet';
+      note.className = 'note';
+      set(sheet, { 'data-tags': sheetTags, 'data-die': die, 'data-face': face });
+      set(note, { 'data-tags': tags, 'data-title': title, 'data-die': die, 'data-face': face, id: 'n' + id });
+      note.innerHTML = html;
+      sheet.appendChild(note);
+      root.appendChild(sheet);
+      return [sheet, note];
+    };
+    const [sheet, note] = build(styleRoot), [psheet, pnote] = build(plainRoot);
+    const els = [note, ...note.querySelectorAll('*')], twins = [pnote, ...pnote.querySelectorAll('*')];
+    const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+    // (a share of what it lies in is no length to go by here)
+    const px = (v) => (/%\s*$/.test(v) ? 0 : parseFloat(v) || 0);
+    const read = (el) => {
+      const c = getComputedStyle(el), o = { size: px(c.fontSize) || 16, cell: c.display === 'table-cell' ? 1 : 0 };
+      SIDES.forEach((s, n) => {
+        const line = c['border' + s + 'Style'];
+        o['m' + n] = px(c['margin' + s]);
+        o['p' + n] = px(c['padding' + s]) + (line === 'none' || line === 'hidden' ? 0 : px(c['border' + s + 'Width']));
+      });
+      return o;
+    };
+    const snap = (list) => list.map(read);
+    const plain = snap(twins), cs = snap(els), bare = cs.map((o) => ({ ...o }));
+    // (and what each tag of the sheet and of the note adds: see `styleMade`)
+    const sheetTagList = sheetTags ? sheetTags.split(' ') : [], noteTagList = tags ? tags.split(' ') : [];
+    for (const st of [''].concat(sheetTagList)) for (const nt of [''].concat(noteTagList)) {
+      if (!st && !nt) continue;
+      if (st) sheet.setAttribute('data-tag', st); else sheet.removeAttribute('data-tag');
+      if (nt) note.setAttribute('data-tag', nt); else note.removeAttribute('data-tag');
+      const t = snap(els);
+      for (let i = 0; i < t.length; i++) for (const k in t[i]) if (t[i][k] !== bare[i][k]) cs[i][k] = t[i][k];
+    }
+    sheet.remove();
+    psheet.remove();
+    const index = new Map();
+    els.forEach((el, i) => index.set(el, i));
+    // (the size of the whole note is the note's own affair: see `face_of` in app.rs)
+    const whole = cs[0].size / plain[0].size || 1;
+    const size = (i) => cs[i].size / plain[i].size / whole;
+    const more = (i, n, what) => cs[i][what + n] - plain[i][what + n];
+    const out = [];
+    let no = 0;
+    for (let i = 1; i < els.length; i++) {
+      const el = els[i];
+      if (!el.hasAttribute('data-i')) continue;
+      // a line of the note lies in nothing that is itself made of items
+      let line = true;
+      for (let a = el.parentElement; a && a !== note; a = a.parentElement) if (a.hasAttribute('data-i')) { line = false; break; }
+      const replaced = /^(IMG|VIDEO|AUDIO)$/.test(el.tagName) || el.matches('.frame,.widget');
+      const own = [0, 0, 0, 0], around = [0, 0, 0, 0];
+      let sz = size(i);
+      if (replaced) {
+        for (let n = 0; n < 4; n++) own[n] = more(i, n, 'm');
+        sz = 1;
+      } else if (line) {
+        for (let n = 0; n < 4; n++) own[n] = more(i, n, 'm') + more(i, n, 'p');
+        let first = true, last = true;
+        for (let a = el.parentElement, child = el; a && a !== note; child = a, a = a.parentElement) {
+          const j = index.get(a);
+          first = first && a.firstElementChild === child;
+          last = last && a.lastElementChild === child;
+          for (let n = 0; n < 4; n++) if (n === 1 || n === 3 || (n === 0 ? first : last)) around[n] += more(j, n, 'm') + more(j, n, 'p');
+        }
+      } else {
+        own[1] = more(i, 1, 'm') + more(i, 1, 'p');
+        own[3] = more(i, 3, 'm') + more(i, 3, 'p');
+        // (words as large as those around them have no size of their own)
+        const p = index.get(el.parentElement);
+        if (p !== undefined && Math.abs(size(p) - sz) < 0.002 && !own[1] && !own[3]) continue;
+      }
+      if (Math.abs(sz - 1) < 0.002 && !own.some((v) => Math.abs(v) > 0.01) && !around.some((v) => Math.abs(v) > 0.01)) {
+        // (but words that are as large as the note, in a line that is not, are to be told so)
+        const p = index.get(el.parentElement);
+        if (line || replaced || p === undefined || Math.abs(size(p) - 1) < 0.002) continue;
+      }
+      no++;
+      const what = (replaced ? 2 : line ? 1 : 0) | (cs[i].cell ? 4 : 0);
+      for (const part of el.getAttribute('data-i').split(' ')) {
+        const [a, b = a] = part.split('-').map(Number);
+        if (a >= 0 && b >= a) out.push(no, a, b, what, sz, own[0], own[1], own[2], own[3], around[0], around[1], around[2], around[3]);
+      }
+    }
+    return out;
+  }
   function styleFor(key) {
     let h = styleIds.get(key);
     if (h !== undefined) return h;
@@ -2136,8 +2257,8 @@
       const btn = t.closest('button'), link = t.closest('[data-go]'), box = t.closest('[data-box]'), note = t.closest('article');
       e.preventDefault();
       if (btn && btn.at) {
-        ex.pointer(0, 77, btn.at[0], btn.at[1], 0.5, 0, 0, 0, now());
-        ex.pointer(2, 77, btn.at[0], btn.at[1], 0, 0, 0, 0, now());
+        ex.pointer(0, 77, btn.at[0], btn.at[1], 0.5, 0, 0, 0, now(), 0);
+        ex.pointer(2, 77, btn.at[0], btn.at[1], 0, 0, 0, 0, now(), 0);
       } else if (box && note) ex.mirror_box(+note.dataset.id, +box.dataset.box, now());
       else if (link && note) ex.mirror_go(...put(link.dataset.go), +note.dataset.id, now());
       schedule();
@@ -3784,19 +3905,31 @@
 
   const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 4 : 0);
   const kind = { mouse: 0, touch: 1, pen: 2 };
-  const point = (k, e) => ex.pointer(k, e.pointerId, e.clientX, e.clientY, e.pressure || 0, kind[e.pointerType] || 0, e.button, mods(e), now());
+  // (with each: when the hand did it - the page may get to it later, see `pointer` in lib.rs)
+  const point = (k, e) => ex.pointer(k, e.pointerId, e.clientX, e.clientY, e.pressure || 0, kind[e.pointerType] || 0, e.button, mods(e), now(), e.timeStamp > 0 ? e.timeStamp + 1 : 0);
+  // The fingers that are down, and where each went down. One of which no more was heard - it
+  // was lifted, and no word of it came - would make two of the next finger, which then slides
+  // nothing: when a hand begins anew, what is left of the last one is let go.
+  const fingersDown = new Map();
 
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* a pointer that is already gone */ }
+    if (e.pointerType === 'touch') {
+      if (e.isPrimary) {
+        for (const [id, at] of fingersDown) if (id !== e.pointerId) ex.pointer(3, id, at[0], at[1], 0, 1, 0, 0, now(), 0);
+        fingersDown.clear();
+      }
+      fingersDown.set(e.pointerId, [e.clientX, e.clientY]);
+    }
     point(0, e);
   });
   canvas.addEventListener('pointermove', (e) => {
     const many = e.buttons && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     if (many.length > 1) for (const c of many) point(1, c); else point(1, e);
   });
-  canvas.addEventListener('pointerup', (e) => point(2, e));
-  canvas.addEventListener('pointercancel', (e) => point(3, e));
+  canvas.addEventListener('pointerup', (e) => { fingersDown.delete(e.pointerId); point(2, e); });
+  canvas.addEventListener('pointercancel', (e) => { fingersDown.delete(e.pointerId); point(3, e); });
   canvas.addEventListener('mousedown', (e) => e.preventDefault());
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => {

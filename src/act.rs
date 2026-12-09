@@ -486,6 +486,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub fn pointer(&mut self, kind: u32, id: i32, x: f64, y: f64, pressure: f64, ptype: u32, button: i32, mods: u32) {
         self.caret_t = self.now;
+        self.hand_t = self.felt.take().unwrap_or(self.now);
         // (in the room of the overview the pointer turns the room; only a press on a button goes on from here)
         if self.space.is_some() && self.space_pointer(kind, id, x, y, ptype, button, mods) {
             return;
@@ -512,6 +513,7 @@ impl App {
         self.hover = (x, y);
         self.hover_link = None;
         self.down_at = self.now;
+        (self.down_t, self.down_xy) = (self.hand_t, (x, y));
         if ptype == 1 {
             // (a finger that rests takes hold of what it rests on: see `rest_check`)
             host::wake(REST_MS + 20.0);
@@ -712,12 +714,17 @@ impl App {
             }
             drag = Drag::Pan { x: x0, y: y0 };
         }
-        // a finger that sets off at once slides the view - over the paper, and over a note that is
-        // not being written in. One that has rested first does what the pointer does.
-        if ptype == 1 && self.now - self.down_at < REST_MS {
+        // a finger that sets off at once slides the view - over the paper and over a note, be it
+        // one that is chosen or the one being written in: close to a sheet a note is all there
+        // is under the finger. One that has rested first does what the pointer does: it chooses
+        // words, and carries what is chosen. (Whether it rested is told by when the hand moved,
+        // not by when the page got to hear of it.)
+        if ptype == 1 && self.hand_t - self.down_t < REST_MS {
             let from = match &drag {
                 Drag::Paper { x: x0, y: y0, .. } => Some((*x0, *y0)),
-                Drag::Text { id, x: x0, y: y0, moved: false, .. } if !self.is_editing(*id) => Some((*x0, *y0)),
+                Drag::Text { x: x0, y: y0, moved: false, .. } => Some((*x0, *y0)),
+                Drag::Thread { x: x0, y: y0, .. } => Some((*x0, *y0)),
+                Drag::MoveSel { moved: false, .. } if self.tool != Tool::Lasso => Some(self.down_xy),
                 _ => None,
             };
             if let Some((x0, y0)) = from {
@@ -988,6 +995,10 @@ impl App {
                     let d = self.die_in_view();
                     if g.mode != 2 && d == self.here && self.frame_of(d).k > self.fit_k() * 1.0005 {
                         self.rest_on_sheet();
+                        // (of two fingers one has stayed: it slides the view from where it is)
+                        if let [(_, fx, fy)] = self.ptrs[..] {
+                            self.drag = Drag::Pan { x: fx, y: fy };
+                        }
                         host::frame();
                         return;
                     }
@@ -1222,6 +1233,11 @@ impl App {
         let Drag::Text { die, face, id, x, y, moved: false, link, .. } = &self.drag else { return };
         let (die, face, id, x, y, link) = (*die, *face, *id, *x, *y, link.clone());
         if self.is_editing(id) {
+            return;
+        }
+        // (a finger that has set off, with the page yet to hear of it, has not rested)
+        if host::input_pending() {
+            host::wake(40.0);
             return;
         }
         // (resting on a card of a board, the finger has taken hold of the card)
