@@ -1,7 +1,7 @@
 {
   "name": "kubushka",
   "productName": "Kubushka",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "description": "A launcher for Kubushka notebooks: an overview of them, and each one in a tab.",
   "license": "MIT",
   "main": "main.js",
