@@ -46,6 +46,24 @@ for (const extra of process.argv.slice(2)) paths[extra] = resolve(extra);
 const names = ['Notebook', '  My   Notes .html ', 'a/b\\c:d*e?f"g<h>i|j', '.hidden', '...', 'CON', 'con.txt', 'Com1', 'COM0', 'lpt9.x', 'aux', 'nul.', 'Über̈ den Tag', 'x'.repeat(200), '😀'.repeat(90), 'name.HTM', 'name.htmlx', 'tab\there and　there', '', 'a.', ' . a . ', 'İstanbul.html', 'K.html', 'ends with dot. ', '‮right', 'é'];
 const pairs = [['0.1.4', '0.1.3'], ['0.1.3', '0.1.4'], ['1.10.0', '1.9.3'], ['', '0.0.1'], ['0.1', '0.1.0'], ['1.2.3-beta', '1.2.3'], ['v2', '1'], ['2.0.0+7', '2.0.0'], [' 3.1.0', '3.0.9'], ['1.2.x', '1.2.0'], ['10', '9.99.99']];
 
+// ---- the foot of the window: the phone's bar, and its keyboard (pixels; a phone with three pixels to a dp)
+// An Android before 11 says how much is taken, and how much its bar takes for good: [taken, stable] -> [bar, keyboard with the bar, keyboard told of]
+const feet = [
+  ['a bar that takes its room for good is a bar', [144, 144], [144, 0, 0]],
+  ['a bar the phone says takes no room for good is a bar all the same, and no keyboard', [144, 0], [144, 0, 0]],
+  ['a bar a little higher than the phone says is a bar', [168, 144], [168, 0, 0]],
+  ['nothing at the foot is nothing', [0, 0], [0, 0, 0]],
+  ['bars put away leave nothing, whatever they take for good', [0, 144], [0, 0, 0]],
+  ['a keyboard above the bar is told of, as much as lies above the bar', [900, 144], [144, 900, 756]],
+  ['a keyboard on a phone that says its bar takes no room is told of whole', [900, 0], [0, 900, 900]],
+  ['a low keyboard of a phone on its side is a keyboard', [560, 144], [144, 560, 416]],
+];
+// A later Android tells the two apart itself: [bar, keyboard with the bar] -> keyboard told of
+const above = [
+  ['no keyboard is none', [144, 0], 0], ['a keyboard is told of above the bar', [144, 900], 756], ['a keyboard with no bar beneath is told of whole', [0, 820], 820],
+  ['a strip of suggestions beside real keys is no keyboard', [144, 290], 0], ['a keyboard that ends where the bar ends is none', [144, 144], 0],
+];
+
 // ---- the Java side: built here, asked everything at once
 const out = join(tmp, 'classes');
 const jc = spawnSync('javac', ['-Xlint:-options', '-d', out, join(here, '../src/io/github/kubushka/kubushka/Core.java'), join(here, 'CoreCheck.java')], { encoding: 'utf8' });
@@ -57,6 +75,8 @@ for (const extra of process.argv.slice(2)) renews.push(['built.html', extra]);
 renews.forEach(([fresh, old], i) => asks.push(['renew', paths[fresh], paths[old], join(tmp, 'renewed-' + i)]));
 for (const name of names) asks.push(['name', JSON.stringify(name)]);
 for (const [a, b] of pairs) asks.push(['later', a, b]);
+for (const [, f] of feet) asks.push(['foot', ...f, 3]);
+for (const [, f] of above) asks.push(['keys', ...f, 3]);
 const run = spawnSync('java', ['-cp', out, 'io.github.kubushka.kubushka.CoreCheck'], { input: asks.map((a) => a.join('\t')).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 28 });
 if (run.status !== 0) { console.error(run.stderr); process.exit(2); }
 const said = run.stdout.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l));
@@ -78,6 +98,8 @@ renews.forEach(([fresh, old], i) => {
 });
 for (const name of names) { const theirs = said[at++], mine = lib.cleanName(name); check(`the name ${JSON.stringify(name.slice(0, 24))} becomes the same name`, mine === theirs, JSON.stringify([mine, theirs])); }
 for (const [a, b] of pairs) { const theirs = said[at++], mine = lib.later(a, b); check(`is ${JSON.stringify(a)} later than ${JSON.stringify(b)}: answered alike`, mine === theirs, JSON.stringify([mine, theirs])); }
+for (const [what, , want] of feet) { const theirs = said[at++]; check(`at the foot of the window, on an earlier Android: ${what}`, JSON.stringify(theirs) === JSON.stringify(want), JSON.stringify([theirs, want])); }
+for (const [what, , want] of above) { const theirs = said[at++]; check(`at the foot of the window: ${what}`, theirs === want, JSON.stringify([theirs, want])); }
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `\n${failed} of ${n} failed` : `\nall well: ${n} checks`);

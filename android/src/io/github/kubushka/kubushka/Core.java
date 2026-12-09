@@ -129,6 +129,28 @@ final class Core {
     return "";
   }
 
+  /// What is lower than this at the foot of a window is no keyboard (in dp): a bar of the phone, a strip of
+  /// suggestions beside a keyboard with real keys. A keyboard on glass is higher.
+  static final int LOW = 80;
+
+  /// An Android before 11 says only how much of the foot of the window is taken (`taken`), and how much its own bar
+  /// takes for good (`stable`) - in pixels. Of that: { what the phone's bar takes, what the keyboard takes with it }.
+  /// What is taken beyond the bar is a keyboard only if it is as high as one: there are phones whose bar can be put
+  /// away, and which say of it that it takes nothing for good - the bar is no keyboard for that, and stays a bar.
+  static int[] barAndKeys(int taken, int stable, float density) {
+    taken = Math.max(0, taken);
+    stable = Math.max(0, stable);
+    if (taken - stable > LOW * density) return new int[] { Math.min(stable, taken), taken };
+    return new int[] { taken, 0 };
+  }
+
+  /// How much of the foot of the window the keyboard takes above the phone's own bar, in pixels: nothing, if what
+  /// lies there is too low to be a keyboard.
+  static int keysAbove(int bars, int ime, float density) {
+    int k = ime - Math.max(0, bars);
+    return k > LOW * density ? k : 0;
+  }
+
   /// Is version `a` later than version `b`? (1.10.0 is later than 1.9.3; a page without a number is the earliest.)
   static boolean later(String a, String b) {
     long[] x = numbers(a), y = numbers(b);

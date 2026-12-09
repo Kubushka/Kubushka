@@ -11,6 +11,8 @@ import java.nio.file.Paths;
 ///   renew <fresh> <old> <out>   the program of the one around the notes of the other
 ///   name <text>             the name a file can have
 ///   later <a> <b>           is the one version later than the other?
+///   foot <taken> <stable> <density>   an earlier Android: the phone's bar, the keyboard, and what the notebook is told
+///   keys <bars> <ime> <density>       how much of the foot the keyboard takes above the bar
 public final class CoreCheck {
   static String q(String s) {
     if (s == null) return "null";
@@ -52,6 +54,13 @@ public final class CoreCheck {
         }
         case "name": out.println(q(Core.cleanName(new Core.Json(w[1]).whole().toString()))); break;
         case "later": out.println(Core.later(w[1], w[2])); break;
+        case "foot": {
+          float d = Float.parseFloat(w[3]);
+          int[] f = Core.barAndKeys(Integer.parseInt(w[1]), Integer.parseInt(w[2]), d);
+          out.println("[" + f[0] + "," + f[1] + "," + Core.keysAbove(f[0], f[1], d) + "]");
+          break;
+        }
+        case "keys": out.println(Core.keysAbove(Integer.parseInt(w[1]), Integer.parseInt(w[2]), Float.parseFloat(w[3]))); break;
         default: out.println("\"?\"");
       }
     }

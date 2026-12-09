@@ -1585,17 +1585,19 @@ public final class Main extends Activity {
         android.graphics.Insets s = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()), k = in.getInsets(WindowInsets.Type.ime());
         l = s.left; t = s.top; r = s.right; bars = s.bottom; ime = k.bottom;
       } else {
-        // (an earlier Android says only how much is taken at the foot: what is more than its own bar is the keyboard)
+        // (an earlier Android says only how much is taken at the foot: what is more than its own bar, and as high
+        // as a keyboard, is the keyboard)
         l = in.getSystemWindowInsetLeft(); t = in.getSystemWindowInsetTop(); r = in.getSystemWindowInsetRight();
-        bars = Math.min(in.getStableInsetBottom(), in.getSystemWindowInsetBottom());
-        ime = in.getSystemWindowInsetBottom() > in.getStableInsetBottom() ? in.getSystemWindowInsetBottom() : 0;
+        int[] foot = Core.barAndKeys(in.getSystemWindowInsetBottom(), in.getStableInsetBottom(), density);
+        bars = foot[0]; ime = foot[1];
       }
       // The keyboard lies over a notebook, which is told how much of it (as a browser on a phone has it: a sheet has
       // the shape of the window, and is not to change it with every word). The overview, and a notebook that
       // cannot be told, end where the keyboard begins.
       Tab front = whole == null ? tabOf(active) : null;
-      b = front != null && Boolean.TRUE.equals(front.covers) ? bars : Math.max(bars, ime);
-      keys = Math.max(0, ime - bars);
+      // (What is too low to be a keyboard - a strip of suggestions - is not told of: the notebook ends above it.)
+      keys = Core.keysAbove(bars, ime, density);
+      b = keys > 0 && front != null && Boolean.TRUE.equals(front.covers) ? bars : Math.max(bars, ime);
       ui.post(this::tellKeys);
       // (what takes the whole screen takes all of it)
       if (whole != null) { l = 0; t = 0; r = 0; b = 0; }
