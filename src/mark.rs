@@ -3541,32 +3541,55 @@ fn media_name(src: &str) -> String {
 
 /// The words of a run of items, marked up as they are shown: bold, slanted, links.
 /// `own` says whether the items are the note's own text (a box of its own can be ticked).
-fn items_html(text: &str, lay: &Layout, items: &[Item], in_list: bool, out: &mut String) {
+///
+/// `at`: the note is written out for the style sheet (see `as_dom`), and these are the
+/// places of the items among all the items of the layout - each element says which
+/// items it is made of (`data-i`), and is the element a page would have there.
+fn items_html(text: &str, lay: &Layout, items: &[Item], at: Option<&[u32]>, in_list: bool, out: &mut String) {
+    items_html_of(text, lay, items, at, in_list, 0, out)
+}
+
+/// ... `given`: what the element around them gives its writing anyway - a head is bold,
+/// a quote slanted - and so is not said of each item again (for the style sheet: there
+/// `h1 { font-weight: normal }` is to make a head light).
+fn items_html_of(text: &str, lay: &Layout, items: &[Item], at: Option<&[u32]>, in_list: bool, given: u8, out: &mut String) {
     let mut link = 0u16;
-    let close = |link: &mut u16, out: &mut String| {
+    // (where the link that is open says which items it is made of, and the first of them)
+    let mut link_at = (0usize, 0u32, 0u32);
+    let close = |link: &mut u16, link_at: &(usize, u32, u32), out: &mut String| {
         if *link != 0 {
             out.push_str("</a>");
+            if link_at.0 != 0 {
+                out.insert_str(link_at.0, &format!(" data-i=\"{}-{}\"", link_at.1, link_at.2));
+            }
             *link = 0;
         }
     };
     let mut k = 0;
     while k < items.len() {
         let it = &items[k];
+        let i = at.map(|a| a[k]);
+        // (which items an element is made of, for the style sheet)
+        let of = |i: Option<u32>| i.map(|i| format!(" data-i=\"{i}\"")).unwrap_or_default();
         k += 1;
         if it.link != link {
-            close(&mut link, out);
+            close(&mut link, &link_at, out);
         }
         match it.kind {
             Kind::Text => {
                 // a formula is many signs set in their places: here it is said as it was written
                 let b = text.as_bytes();
                 if it.depth == 0 && it.e > it.s && it.s > 0 && b.get(it.s as usize - 1) == Some(&b'$') && b.get(it.e as usize) == Some(&b'$') {
-                    close(&mut link, out);
+                    close(&mut link, &link_at, out);
+                    let from = out.len();
                     out.push_str("<span role=\"math\">");
                     esc_html(text.get(it.s as usize..it.e as usize).unwrap_or("").trim(), out);
                     out.push_str("</span>");
                     while k < items.len() && items[k].s == it.s && items[k].e == it.e && items[k].depth == 0 {
                         k += 1;
+                    }
+                    if let (Some(i), Some(a)) = (i, at) {
+                        out.insert_str(from + 5, &format!(" class=\"math\" data-i=\"{}-{}\"", i, a[k - 1]));
                     }
                     continue;
                 }
@@ -3575,22 +3598,78 @@ fn items_html(text: &str, lay: &Layout, items: &[Item], in_list: bool, out: &mut
                 }
                 if it.link != 0 && link == 0 {
                     if let Some(l) = lay.links.get(it.link as usize - 1) {
-                        out.push_str("<a tabindex=\"-1\" href=\"#\" data-go=\"");
-                        esc_html(&l.name, out);
+                        out.push_str("<a");
+                        link_at = (if i.is_some() { out.len() } else { 0 }, i.unwrap_or(0), i.unwrap_or(0));
+                        if at.is_some() && l.kind == LinkKind::Url {
+                            // (a link out of the notebook: its address is there to be asked for)
+                            out.push_str(" href=\"");
+                            esc_html(&l.name, out);
+                        } else {
+                            // (a tag is a link too: the style sheet knows it by its name)
+                            if at.is_some() && it.text.starts_with('#') {
+                                out.push_str(" class=\"tag\" data-name=\"");
+                                esc_html(&l.name, out);
+                                out.push('"');
+                            }
+                            out.push_str(" tabindex=\"-1\" href=\"#\" data-go=\"");
+                            esc_html(&l.name, out);
+                        }
                         out.push_str("\">");
                         link = it.link;
                     }
                 }
-                let marks: [(u8, &str, &str); 5] = [(BOLD, "<b>", "</b>"), (ITAL, "<i>", "</i>"), (MONO, "<code>", "</code>"), (STRIKE, "<s>", "</s>"), (MARK, "<mark>", "</mark>")];
-                for m in marks.iter().filter(|m| it.style & m.0 != 0) {
+                if link != 0 {
+                    link_at.2 = i.unwrap_or(0);
+                }
+                // (what a picture is called, beneath it: its caption)
+                if at.is_some() && !it.exact && it.style & DIM != 0 && items[..k - 1].iter().any(|m| matches!(m.kind, Kind::Media { .. }) && m.s == it.s && m.e == it.e) {
+                    close(&mut link, &link_at, out);
+                    out.push_str(&format!("<figcaption{}>", of(i)));
+                    esc_html(&it.text, out);
+                    out.push_str("</figcaption>");
+                    continue;
+                }
+                let marks: [(u8, &str, &str); 5] = [(BOLD, "<b", "</b>"), (ITAL, "<i", "</i>"), (MONO, "<code", "</code>"), (STRIKE, "<s", "</s>"), (MARK, "<mark", "</mark>")];
+                let shown = it.style & !given;
+                for m in marks.iter().filter(|m| shown & m.0 != 0) {
                     out.push_str(m.1);
+                    out.push_str(&of(i));
+                    out.push('>');
                 }
                 esc_html(&it.text, out);
-                for m in marks.iter().rev().filter(|m| it.style & m.0 != 0) {
+                for m in marks.iter().rev().filter(|m| shown & m.0 != 0) {
                     out.push_str(m.2);
                 }
             }
             Kind::Bullet if !in_list => out.push_str("• "),
+            Kind::Check(done) if at.is_some() => {
+                out.push_str(&format!("<input type=\"checkbox\"{}{}> ", if done { " checked" } else { "" }, of(i)));
+            }
+            Kind::Rule if at.is_some() => out.push_str(&format!("<hr{}>", of(i))),
+            Kind::Sketch { .. } if at.is_some() => out.push_str(&format!("<span class=\"sketch\"{}></span>", of(i))),
+            Kind::Media { what, .. } if at.is_some() => {
+                // a picture, a film, a sound: the element a page has for it - but with no `src`: it is
+                // there to be asked, and is to fetch nothing. (A page in a frame is a box of class `frame`.)
+                let said = if it.depth == 0 { text.get(it.s as usize..it.e as usize).and_then(|l| media_line(l.trim())).map(|m| m.0.split('|').next().unwrap_or("")).unwrap_or("") } else { "" };
+                out.push_str(match what {
+                    IMAGE => "<img",
+                    VIDEO => "<video",
+                    AUDIO => "<audio controls",
+                    WIDGET => "<div class=\"widget\"",
+                    _ => "<div class=\"frame\"",
+                });
+                out.push_str(" alt=\"");
+                esc_html(said, out);
+                out.push_str("\" data-src=\"");
+                // (an address that is the thing itself says only what kind of thing it is)
+                esc_html(if it.text.starts_with("data:") { it.text.split([';', ',']).next().unwrap_or("") } else { &it.text }, out);
+                out.push_str(&format!("\"{}>{}", of(i), match what {
+                    IMAGE => "",
+                    VIDEO => "</video>",
+                    AUDIO => "</audio>",
+                    _ => "</div>",
+                }));
+            }
             Kind::Check(done) => {
                 out.push_str("<span role=\"checkbox\" aria-checked=\"");
                 out.push_str(if done { "true\"" } else { "false\"" });
@@ -3609,7 +3688,17 @@ fn items_html(text: &str, lay: &Layout, items: &[Item], in_list: bool, out: &mut
             _ => {}
         }
     }
-    close(&mut link, out);
+    close(&mut link, &link_at, out);
+}
+
+/// A note as the page it would be, for the notebook's style sheet: the same heads,
+/// paragraphs, lists, tables, links and marks as `as_html` gives - a `#` is an `h1` here -,
+/// each saying which items of the layout it is made of (`data-i`: one, or a run `a-b`,
+/// or several of those). The browser is asked what its style sheet makes of each, and
+/// the items are painted accordingly: so whatever a page's CSS can take hold of, a
+/// notebook's can.
+pub fn as_dom(text: &str, lay: &Layout) -> String {
+    html_of(text, lay, true)
 }
 
 /// A note as the words it shows, for whoever reads the page and not the picture of
@@ -3618,6 +3707,15 @@ fn items_html(text: &str, lay: &Layout, items: &[Item], in_list: bool, out: &mut
 /// have put there - gathered into the paragraphs, heads, lists and tables the note
 /// is written in.
 pub fn as_html(text: &str, lay: &Layout) -> String {
+    html_of(text, lay, false)
+}
+
+fn html_of(text: &str, lay: &Layout, dom: bool) -> String {
+    // (for the style sheet: the items an element is made of, as it says them)
+    let run = |a: u32, b: u32| if dom { format!(" data-i=\"{a}-{}\"", b.saturating_sub(1).max(a)) } else { String::new() };
+    let places = |a: u32, b: u32| -> Option<Vec<u32>> { dom.then(|| (a..b).collect()) };
+    // (a line that shows a picture, a film, a page is a figure, with its caption)
+    let para = |its: &[Item]| if dom && its.iter().any(|i| matches!(i.kind, Kind::Media { .. })) { "figure" } else { "p" };
     // the lines of the note as written: where each begins and ends, and what it is
     let mut src: Vec<(usize, usize, LineKind)> = Vec::new();
     let (mut off, mut fence) = (0, false);
@@ -3677,9 +3775,12 @@ pub fn as_html(text: &str, lay: &Layout) -> String {
         let items = &lay.items[ln.i0 as usize..ln.i1 as usize];
         if items.is_empty() {
             // (an empty line ends what was open - but not a piece of code - and is room left empty)
+            // (for the style sheet nothing stands there: a paragraph after an empty line is the next one)
             if around != "pre" {
                 shut(&mut around, &mut out);
-                out.push_str("<div class=\"g\"></div>");
+                if !dom {
+                    out.push_str("<div class=\"g\"></div>");
+                }
             }
             n += 1;
             continue;
@@ -3687,9 +3788,10 @@ pub fn as_html(text: &str, lay: &Layout) -> String {
         // what another note, a list or a module has put here: line by line
         if items.iter().all(|i| i.depth > 0) {
             open("", &mut around, &mut out);
-            out.push_str("<p dir=\"auto\">");
-            items_html(text, lay, items, false, &mut out);
-            out.push_str("</p>");
+            let p = para(items);
+            out.push_str(&format!("<{p} dir=\"auto\"{}>", run(ln.i0, ln.i1)));
+            items_html(text, lay, items, places(ln.i0, ln.i1).as_deref(), false, &mut out);
+            out.push_str(&format!("</{p}>"));
             n += 1;
             continue;
         }
@@ -3700,6 +3802,8 @@ pub fn as_html(text: &str, lay: &Layout) -> String {
             m += 1;
         }
         let all = &lay.items[ln.i0 as usize..lay.lines[m - 1].i1 as usize];
+        let (i0, i1) = (ln.i0, lay.lines[m - 1].i1);
+        let at = places(i0, i1);
         let (ls, _, ref kind) = src[li];
         if let Some((head, cells)) = rows.get(&ls) {
             open("table", &mut around, &mut out);
@@ -3707,9 +3811,16 @@ pub fn as_html(text: &str, lay: &Layout) -> String {
             let cell = if *head { "th" } else { "td" };
             for (c, (a, _)) in cells.iter().enumerate() {
                 let to = cells.get(c + 1).map(|x| x.0).unwrap_or(usize::MAX);
-                let mine: Vec<Item> = all.iter().filter(|i| (i.s as usize) >= *a && (i.s as usize) < to).cloned().collect();
-                out.push_str(&format!("<{cell} dir=\"auto\">"));
-                items_html(text, lay, &mine, false, &mut out);
+                let own = |i: &Item| (i.s as usize) >= *a && (i.s as usize) < to;
+                let mine: Vec<Item> = all.iter().filter(|i| own(i)).cloned().collect();
+                let theirs: Option<Vec<u32>> = dom.then(|| all.iter().enumerate().filter(|(_, i)| own(i)).map(|(k, _)| i0 + k as u32).collect());
+                // (a cell says each of its items: they need not lie one after the other)
+                let said = match &theirs {
+                    Some(t) if !t.is_empty() => format!(" data-i=\"{}\"", t.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(" ")),
+                    _ => String::new(),
+                };
+                out.push_str(&format!("<{cell} dir=\"auto\"{said}>"));
+                items_html_of(text, lay, &mine, theirs.as_deref(), false, if dom && *head { BOLD } else { 0 }, &mut out);
                 out.push_str(&format!("</{cell}>"));
             }
             out.push_str("</tr>");
@@ -3719,15 +3830,16 @@ pub fn as_html(text: &str, lay: &Layout) -> String {
         match kind {
             LineKind::Heading(level) => {
                 open("", &mut around, &mut out);
-                let h = (*level + 1).clamp(2, 6);
-                out.push_str(&format!("<h{h} dir=\"auto\">"));
-                items_html(text, lay, all, false, &mut out);
+                // (among the words of a page a note's first head is a second one: the page has its own)
+                let h = if dom { (*level).clamp(1, 6) } else { (*level + 1).clamp(2, 6) };
+                out.push_str(&format!("<h{h} dir=\"auto\"{}>", run(i0, i1)));
+                items_html_of(text, lay, all, at.as_deref(), false, if dom { BOLD } else { 0 }, &mut out);
                 out.push_str(&format!("</h{h}>"));
             }
             LineKind::Bullet | LineKind::Task(_) => {
                 open("ul", &mut around, &mut out);
-                out.push_str("<li dir=\"auto\">");
-                items_html(text, lay, all, true, &mut out);
+                out.push_str(&format!("<li dir=\"auto\"{}>", run(i0, i1)));
+                items_html(text, lay, all, at.as_deref(), true, &mut out);
                 out.push_str("</li>");
             }
             LineKind::Code => {
@@ -3735,21 +3847,29 @@ pub fn as_html(text: &str, lay: &Layout) -> String {
                     out.push('\n');
                 }
                 open("pre", &mut around, &mut out);
+                // (each line of code a piece of its own: together they are what the `pre` is made of)
+                if dom {
+                    out.push_str(&format!("<span{}>", run(i0, i1)));
+                }
                 for i in all.iter().filter(|i| matches!(i.kind, Kind::Text)) {
                     esc_html(&i.text, &mut out);
+                }
+                if dom {
+                    out.push_str("</span>");
                 }
             }
             LineKind::Quote => {
                 open("blockquote", &mut around, &mut out);
-                out.push_str("<p dir=\"auto\">");
-                items_html(text, lay, all, false, &mut out);
+                out.push_str(&format!("<p dir=\"auto\"{}>", run(i0, i1)));
+                items_html_of(text, lay, all, at.as_deref(), false, if dom { ITAL } else { 0 }, &mut out);
                 out.push_str("</p>");
             }
             _ => {
                 open("", &mut around, &mut out);
-                out.push_str("<p dir=\"auto\">");
-                items_html(text, lay, all, false, &mut out);
-                out.push_str("</p>");
+                let p = para(all);
+                out.push_str(&format!("<{p} dir=\"auto\"{}>", run(i0, i1)));
+                items_html(text, lay, all, at.as_deref(), false, &mut out);
+                out.push_str(&format!("</{p}>"));
             }
         }
         n = m;
@@ -3762,9 +3882,158 @@ pub fn as_html(text: &str, lay: &Layout) -> String {
     out
 }
 
+/// Does a style sheet speak of what notes are made of - `h1`, `li`, `a`, `.tag`, `img`,
+/// `.note > *` - and not only of notes and sheets as wholes? (Only then is each note laid
+/// before it piece by piece: see `App::note_els` in app.rs.)
+///
+/// A selector speaks of wholes only when each of its parts is nothing but `.note`,
+/// `.sheet`, an `#id`, and what is asked of a note's or a sheet's own attributes and
+/// states. Whatever else it says - a name, another class, another attribute, `*` -
+/// may find a piece of a note: in doubt, it does.
+pub fn reaches_inside(css: &str) -> bool {
+    // (without what is only said beside it)
+    let mut text = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(i) = rest.find("/*") {
+        text.push_str(&rest[..i]);
+        rest = rest[i + 2..].split_once("*/").map(|x| x.1).unwrap_or("");
+    }
+    text.push_str(rest);
+    // what stands before each `{`: the selectors - but not the steps of an animation
+    let (mut from, mut depth, mut steps) = (0usize, 0i32, i32::MAX);
+    for (i, c) in text.char_indices() {
+        match c {
+            ';' => from = i + 1,
+            '}' => {
+                depth -= 1;
+                if depth < steps {
+                    steps = i32::MAX;
+                }
+                from = i + 1;
+            }
+            '{' => {
+                let head = text[from..i].trim();
+                depth += 1;
+                from = i + 1;
+                if depth > steps {
+                    continue;
+                }
+                if let Some(rule) = head.strip_prefix('@') {
+                    if rule.contains("keyframes") {
+                        steps = depth;
+                    }
+                    continue;
+                }
+                if selectors_reach(head) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// (of `reaches_inside`: a list of selectors, with commas between them)
+fn selectors_reach(list: &str) -> bool {
+    const OWN: [&str; 6] = ["data-tag", "data-tags", "data-title", "data-die", "data-face", "id"];
+    let b = list.as_bytes();
+    let name = |from: usize| -> usize { from + b[from..].iter().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_') || **c >= 0x80).count() };
+    // (where what was opened at `from` is shut)
+    let shut = |from: usize, open: u8, close: u8| -> usize {
+        let mut d = 0;
+        for (k, c) in b[from..].iter().enumerate() {
+            if *c == open {
+                d += 1;
+            } else if *c == close {
+                d -= 1;
+                if d == 0 {
+                    return from + k;
+                }
+            }
+        }
+        b.len()
+    };
+    // one part after the other: what stands between blanks, `>`, `+`, `~` and commas
+    let (mut i, mut any, mut anchored) = (0, false, false);
+    loop {
+        let c = b.get(i).copied().unwrap_or(b',');
+        match c {
+            b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'+' | b'~' | b',' => {
+                if any && !anchored {
+                    return true;
+                }
+                (any, anchored) = (false, false);
+                if i >= b.len() {
+                    return false;
+                }
+                i += 1;
+                continue;
+            }
+            b'.' => {
+                let e = name(i + 1);
+                if !matches!(&list[i + 1..e], "note" | "sheet") {
+                    return true;
+                }
+                (anchored, i) = (true, e);
+            }
+            b'#' => (anchored, i) = (true, name(i + 1).max(i + 1)),
+            b'[' => {
+                let e = shut(i, b'[', b']');
+                let inner = list[i + 1..e.min(list.len())].trim_start();
+                let n = inner.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or(inner.len());
+                if !OWN.contains(&inner[..n].to_ascii_lowercase().as_str()) {
+                    return true;
+                }
+                (anchored, i) = (true, e + 1);
+            }
+            b':' => {
+                let s = if b.get(i + 1) == Some(&b':') { i + 2 } else { i + 1 };
+                let e = name(s);
+                let what = list[s..e].to_ascii_lowercase();
+                i = e;
+                if b.get(e) == Some(&b'(') {
+                    let z = shut(e, b'(', b')');
+                    let inner = &list[e + 1..z.min(list.len())];
+                    match what.as_str() {
+                        "has" => return true,
+                        "not" | "is" | "where" | "matches" => {
+                            // (what is asked there is asked of the same thing: it need not say again what it is)
+                            if inner.split(',').any(|s| selectors_reach(&format!(".note{}", s.trim()))) {
+                                return true;
+                            }
+                            anchored |= what != "not";
+                        }
+                        _ => {}
+                    }
+                    i = z + 1;
+                }
+            }
+            _ => return true,
+        }
+        any = true;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_style_sheet_that_reaches_into_notes_is_known() {
+        // of notes and sheets as wholes: nothing a note is made of is spoken of
+        for css in ["[data-tag=\"urgent\"] { color: red; }", ".note:not([data-tag]) { opacity: .9; }", ".sheet[data-tag=\"night\"] { background: #223; }", "#n1f { color: red; }", "[data-title=\"Motto\"] { padding: 4px; }",
+            "@keyframes sway { from { opacity: 1; } to { opacity: .5; } }\n.note { animation: sway 2s; }", ".note[data-tag=\"a\"], .sheet { color: red; }"]
+        {
+            assert!(!reaches_inside(css), "{css}");
+        }
+        // of what stands in them
+        for css in ["h1 { color: red; }", "[data-tag=\"urgent\"] li { color: red; }", ".tag { color: red; }", ".note > * { opacity: .5; }", ".note img { border-radius: 4px; }", "a[href^=\"https:\"] { color: blue; }",
+            ".note { color: red; }\ntd:last-child { font-weight: bold; }", "@media (min-width: 600px) { p + p { color: red; } }", ".math, .sketch { opacity: .5; }", "LI { color: red; }"]
+        {
+            assert!(reaches_inside(css), "{css}");
+        }
+    }
 
     #[test]
     fn tables_stand_in_columns_and_sort() {
@@ -3862,6 +4131,13 @@ mod tests {
         assert!(h.contains("<p dir=\"auto\"><span role=\"math\">a^2 + b</span> so</p>"), "{h}");
         assert!(h.contains("<pre>code here\n  &amp; more</pre><blockquote><p dir=\"auto\"><i>quoted</i></p></blockquote>"), "{h}");
         assert!(h.contains("<span role=\"img\" aria-label=\"big.png\"></span>"), "{h}");
+        // for the style sheet the same, as the page it would be: a first head is an h1, a tag knows its
+        // name, a picture is an img - and each says which items of the layout it is made of
+        let d = as_dom("# Head\nA **bold** word, a #tag and [[Caesar]].\n- [x] done\n![a cat|80](cat.png)\n```\ncode\n```", &layout("# Head\nA **bold** word, a #tag and [[Caesar]].\n- [x] done\n![a cat|80](cat.png)\n```\ncode\n```", &Opts { width: 300.0, edit: false, unit: 0.001, rtl: false }, &mut T));
+        assert!(d.starts_with("<h1 dir=\"auto\" data-i=\"0-0\">Head</h1><p dir=\"auto\" data-i=\""), "{d}");
+        assert!(d.contains("<b data-i=\"2\">bold</b>") && d.contains("<a data-i=\"4-4\" class=\"tag\" data-name=\"tag\" tabindex=\"-1\" href=\"#\" data-go=\"tag\">#tag</a>"), "{d}");
+        assert!(d.contains("<input type=\"checkbox\" checked data-i=\"") && d.contains("<figure dir=\"auto\" data-i=\"") && d.contains("<img alt=\"a cat\" data-src=\"cat.png\" data-i=\"") && d.contains("\">a cat</figcaption></figure>") && d.contains("<pre><span data-i=\""), "{d}");
+        assert!(!h.contains("data-i"));
         // what a module says is among the words, and what it draws has a name
         let t2 = "{{stars: 3}}\n\n{{meter: 1/2}}";
         let h2 = as_html(t2, &layout(t2, &Opts { width: 300.0, edit: false, unit: 0.001, rtl: false }, &mut T));

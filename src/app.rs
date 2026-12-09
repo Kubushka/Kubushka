@@ -646,6 +646,20 @@ pub struct App {
     pub arrows_at: u32,
     pub review: Option<Review>,
     /// The card that is shown just now, as words (see `mirror`).
+    /// What the style sheet makes of each tag: by its name, the sheet it is on and the
+    /// note it is written in (0: it is one of the sheet's own). And whether the style
+    /// sheet speaks of tags at all.
+    pub tag_styles: HashMap<(String, usize, usize, u32), u32>,
+    pub tags_styled: bool,
+    /// Does the style sheet speak of what notes are made of - heads, paragraphs, links,
+    /// tags, pictures? Then each note is asked about: by its key (which says its tags and
+    /// its sheet's), the number of its text and its layout, what the style sheet makes of
+    /// its pieces (see `host::note_dom`).
+    pub els_styled: bool,
+    pub note_keys: HashMap<(usize, usize, u32), String>,
+    pub dom_cache: HashMap<(usize, usize, u32, bool), (Rc<Layout>, String, Rc<Vec<[u32; 4]>>)>,
+    /// What the style sheet makes of the pieces of the note that is being painted.
+    pub paint_els: Rc<Vec<[u32; 4]>>,
     pub card_said: String,
     /// The films, sounds and pages on the card that is shown: they are quiet, and shut, when the card goes.
     pub card_media: Vec<u32>,
@@ -909,6 +923,12 @@ impl App {
             cp_key: 0,
             cp_time: 0.0,
             ui: Vec::new(),
+            tag_styles: HashMap::new(),
+            tags_styled: false,
+            els_styled: false,
+            note_keys: HashMap::new(),
+            dom_cache: HashMap::new(),
+            paint_els: Rc::new(Vec::new()),
             card_said: String::new(),
             card_media: Vec::new(),
             card_seen: Vec::new(),
@@ -2260,6 +2280,8 @@ impl App {
         }
         self.css_epoch = self.store.epoch;
         self.styles.clear();
+        self.tag_styles.clear();
+        self.note_keys.clear();
         self.faces.clear();
         let mut css = String::new();
         for b in self.store.all_blocks() {
@@ -2283,6 +2305,9 @@ impl App {
         }
         if css != self.css {
             host::css(&css);
+            self.tags_styled = css.contains(".tag");
+            self.els_styled = mark::reaches_inside(&css);
+            self.dom_cache.clear();
             self.css = css;
             self.css_gen = self.css_gen.wrapping_add(1);
         }
@@ -2315,6 +2340,60 @@ impl App {
         let key = format!("{}\u{1}{}\u{1}{}\u{1}{}\u{1}{:x}\u{1}{}", clean(&tags.join(" ")), clean(&title), d, f + 1, id, clean(&self.store.dice[d].faces[f].tags));
         let h = host::style(&key);
         self.styles.insert((d, f, id), h);
+        self.note_keys.insert((d, f, id), key);
+        h
+    }
+
+    /// What the style sheet makes of the pieces of a note, laid out as `lay`: for each
+    /// piece it speaks of, the items it is made of, its style, and how its writing is to
+    /// be. Empty where the style sheet does not reach into notes.
+    pub fn note_els(&mut self, d: usize, f: usize, bi: usize, edit: bool, lay: &Rc<Layout>) -> Rc<Vec<[u32; 4]>> {
+        if !self.els_styled {
+            return Rc::new(Vec::new());
+        }
+        let id = self.store.dice[d].faces[f].blocks[bi].id;
+        // (its key is made with its style: who asks for the one has asked for the other)
+        self.note_style(d, f, bi);
+        let Some(key) = self.note_keys.get(&(d, f, id)) else { return Rc::new(Vec::new()) };
+        // (asked once for a layout and for what the note is - its tags, its title, its sheet's tags)
+        if let Some(c) = self.dom_cache.get(&(d, f, id, edit)) {
+            if Rc::ptr_eq(&c.0, lay) && c.1 == *key {
+                return c.2.clone();
+            }
+        }
+        let key = key.clone();
+        let html = mark::as_dom(&self.store.dice[d].faces[f].blocks[bi].text, lay);
+        let els = Rc::new(host::note_dom(&key, &html));
+        if self.dom_cache.len() > 2000 {
+            self.dom_cache.clear();
+        }
+        self.dom_cache.insert((d, f, id, edit), (lay.clone(), key, els.clone()));
+        els
+    }
+
+    /// What the style sheet makes of a tag a sheet carries beside its pips - `.tag`,
+    /// `.tag[data-name="x"]` -: 0 if it leaves it alone. (A tag written in a note is one
+    /// of the pieces of that note: see `note_els`.)
+    pub fn tag_style(&mut self, name: &str, d: usize, f: usize, id: u32) -> u32 {
+        if !self.tags_styled {
+            return 0;
+        }
+        let at = (name.to_string(), d, f, id);
+        if let Some(&h) = self.tag_styles.get(&at) {
+            return h;
+        }
+        let clean = |s: &str| s.replace(['\u{1}', '\n'], " ");
+        let on = d < self.store.dice.len() && f < 6;
+        // (its name, no address, no note around it; the die, the sheet and the sheet's tags; and what it is)
+        let key = format!(
+            "{}\u{1}\u{1}\u{1}{}\u{1}{}\u{1}\u{1}{}\u{1}tag",
+            clean(name),
+            if on { d.to_string() } else { String::new() },
+            if on { (f + 1).to_string() } else { String::new() },
+            if on { clean(&self.store.dice[d].faces[f].tags) } else { String::new() },
+        );
+        let h = host::style(&key);
+        self.tag_styles.insert(at, h);
         h
     }
 
@@ -3140,7 +3219,49 @@ impl App {
         self.fly(die, to, pivot, None);
     }
 
+    /// Before a flight to the die `die`: where the way there leaves the column the view
+    /// lies in - for another die of it, or for what lies in one - the view hangs on that
+    /// die of the column from the start. The dice of a column lie exactly beneath each
+    /// other: between them there is no way to be flown, and a flight that tried would
+    /// arrive without anything having moved (see `step_to`).
+    fn hop(&mut self, die: usize) {
+        // the dice the view lies in, innermost first
+        let mut way = Vec::new();
+        let mut b = self.base;
+        for _ in 0..=64 {
+            let Some(x) = self.store.dice.get(b) else { return };
+            way.push(b);
+            match x.parent {
+                Some((p, _)) => b = p,
+                None => break,
+            }
+        }
+        let mut a = die;
+        for _ in 0..=64 {
+            let Some(x) = self.store.dice.get(a) else { return };
+            if x.above != NONE || x.below != NONE {
+                let top = self.store.top(a);
+                if let Some(b) = way.iter().copied().find(|b| *b != a && self.store.top(*b) == top) {
+                    let was = self.frame_of(b);
+                    let down = self.store.rank(a) > self.store.rank(b);
+                    // (the die gone to lies where the one that is left lay)
+                    (self.base, self.cam) = (a, was);
+                    self.cam.t.z = 0.0;
+                    (self.here, self.diving) = (a, false);
+                    self.stand(a);
+                    self.stepping = Some((b, was, self.now, down));
+                    return;
+                }
+            }
+            match x.parent {
+                Some((p, _)) => a = p,
+                None => return,
+            }
+        }
+    }
+
     fn fly(&mut self, die: usize, to: Sim, pivot: V3, rot: Option<Quat>) {
+        self.hop(die);
         // (a flight says anew where the view is: what was raised for a keyboard is forgotten)
         self.raise = 0.0;
         // (to another die: the dice in the middle of the sheets open for the way there)
@@ -3220,6 +3341,16 @@ impl App {
             if goal.is_some() || self.frame_of(die).k >= 0.29 * self.fit_k() {
                 (self.here, self.landed) = (goal.unwrap_or(die), true);
                 self.stand(self.here);
+                // the view hangs on the die it rests on, or on one that lies in it or around
+                // it - not on one it has left sideways, for another well or another column:
+                // from there nothing that is reckoned outwards would find the die in view
+                let h = self.here;
+                if !self.leads(h, self.base) && !self.leads(self.base, h) {
+                    let fr = self.frame_of(h);
+                    (self.base, self.cam) = (h, fr);
+                    self.cam.t.z = 0.0;
+                    self.normalize();
+                }
             }
             self.dive_check();
             return false;

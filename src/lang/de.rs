@@ -182,7 +182,18 @@ Ein Block zwischen drei Backticks mit `css` ist ein Stylesheet für das ganze No
 }
 ```
 
-Was CSS über einen Kasten sagt, wird gemalt: Verläufe in Schichten, Ränder aus Bildern, Umrisse, `::before` und `::after` — und eine `animation` läuft. Auch die Schrift folgt: ihre Art, ihre Größe, der Raum zwischen Buchstaben und Zeilen, Schatten, wo die Zeilen stehen.",
+Was CSS über einen Kasten sagt, wird gemalt: Verläufe in Schichten, Ränder aus Bildern, Umrisse, `::before` und `::after` — und eine `animation` läuft. Auch die Schrift folgt: ihre Art, ihre Größe, der Raum zwischen Buchstaben und Zeilen, Schatten, wo die Zeilen stehen.
+
+Alles, woraus eine Notiz besteht, ist für das Stylesheet das Element, das eine Webseite dort hätte: eine Überschrift ist `h1`, `h2`, ein Absatz `p`, ein Eintrag einer Liste `li`, ein Zitat `blockquote`, eine Zelle einer Tabelle `th` oder `td`, fette und schräge Wörter `b` und `i`, ein Link `a`, ein Bild `img` mit seiner Unterschrift in `alt`. So färbt `h2 { color: red }` die Überschriften, die mit `##` geschrieben sind, `li:nth-child(odd)` ist jeder zweite Eintrag, und `[data-tag=\"x\"] img { border-radius: 12px }` rundet die Bilder in Notizen mit dem Schlagwort *x*. Gemalt werden Tinte, Grund, Rand, Platz innen, Schatten, Deckkraft und Filter, fett und schräg, Linien unter und durch die Wörter — verschoben wird dadurch nichts.
+
+Ein Schlagwort selbst — ein Wort, das mit `#` geschrieben ist, oder ein Schlagwort eines Blattes neben seinen Augen — ist `.tag`, und das Schlagwort *x* ist `.tag[data-name=\"x\"]`. Gemalt werden seine Tinte, ein Grund, ein Rand, Platz innen und ein Schatten, und es wird fett oder schräg geschrieben:
+
+```css
+.tag[data-name=\"Motto\"] {
+  color: #b5472f;
+  font-weight: bold;
+}
+```",
         styled: "Diese Notiz trägt das Schlagwort #Motto — und das Stylesheet nebenan färbt sie ein.",
         media: "## Bilder, Ton, Film
 `![eine Bildunterschrift](Adresse)` in einer eigenen Zeile zeigt, was an der Adresse liegt: ein Bild, einen Film, einen Ton, ein PDF, eine Webseite. Adressen im Netz funktionieren, ebenso Dateien neben dieser hier. Oder lass eine Datei aufs Papier fallen — **anhängen** tut dasselbe —, und sie reist im Notizbuch mit.

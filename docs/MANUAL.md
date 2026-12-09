@@ -942,6 +942,77 @@ the tags in turn, so `[data-tag="idea"]` finds whatever is tagged idea, among
 other things or not; what carries two tags at once is found by `data-tags`,
 which holds them all: `[data-tags~="idea"][data-tags~="urgent"]`.
 
+**Everything a note is made of can be styled by itself, as on a web page.** To
+the style sheet a note is the page it would be, and what stands in it are the
+elements that page would have:
+
+| Written in the note | To the style sheet |
+|---|---|
+| `# Head`, `## Head`, … | `<h1>`, `<h2>`, … `<h6>` |
+| a line of text | `<p>` |
+| `- entry` | `<li>` in a `<ul>` |
+| `- [ ] task`, `- [x] done` | `<li>` holding `<input type="checkbox">` (`:checked` when done) |
+| `> quote` | `<p>` in a `<blockquote>` |
+| a fenced block | `<pre>` |
+| a table | `<table>`, its rows `<tr>`, its cells `<th>` and `<td>` |
+| `**bold**`, `*slanted*`, `` `code` ``, `~~struck~~`, `==marked==` | `<b>`, `<i>`, `<code>`, `<s>`, `<mark>` |
+| `[[Link]]` | `<a data-go="Link">` |
+| `[words](address)` | `<a href="address">` |
+| `#tag` | `<a class="tag" data-name="tag">` |
+| `$formula$` | `<span class="math">` |
+| `---` | `<hr>` |
+| `![caption](address)` | `<figure>` holding `<img alt="caption" data-src="address">` and `<figcaption>` — a film is `<video>`, a sound `<audio>`, a page in a frame `<div class="frame">`, a widget `<div class="widget">` |
+| a sketch | `<span class="sketch">` |
+
+They lie inside their note's `<div class="note" …>`, and that inside its
+sheet's `<div class="sheet" …>`. So every selector says what it would say of a
+page — names, classes, attributes, `>`, `+`, `~`, `:first-child`,
+`:nth-child()`, `:not()`, `:has()`, `:checked`:
+
+    h1 { color: #b5472f; border-bottom: 2px solid; }
+    li:nth-child(odd) { background: rgba(60, 120, 200, .14); }
+    li:has(input:checked) { opacity: .5; }
+    td:last-child { font-weight: bold; }
+    a[href^="https:"] { color: #315f9b; }
+    [data-tag="recipe"] img { border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+    img[alt="portrait"] { filter: grayscale(1); }
+    .tag { color: #315f9b; }
+    .tag[data-name="urgent"] { color: #fff; background: #b5472f; border-radius: 9px; padding: 1px 6px; text-decoration: none; }
+
+(An empty line is nothing to the style sheet: the paragraph after it is the
+next paragraph, and `p + p` finds it. An address that is the thing itself — a
+picture kept inside the notebook — says only its kind: `data-src="data:image/png"`.)
+
+Of what CSS says about such a piece, this is painted:
+
+- its ink (`color`), and whether it is written bold or slanted — or no longer
+  (`font-weight`, `font-style`);
+- a line under it or through it, or none (`text-decoration`);
+- a box: `background` (a colour, gradients), `border`, `border-radius`,
+  `padding`, `box-shadow`;
+- `opacity`, `filter`, `mix-blend-mode`;
+- `display: none` and `visibility: hidden` leave it unpainted.
+
+**Nothing is moved by it.** The notebook has laid the note out already, and
+the style sheet paints what is there: the box of a head, a paragraph, a quote
+or a list lies around its lines, as wide as the note (an entry of a list from
+where it begins, a cell of a table as wide as its column), and padding makes
+it larger outward. Words in a box of their own are written a little smaller,
+so that the box lies over none of the words beside them; a picture keeps to
+its room, and its border and padding take from that — it is cut to its round
+corners. Bold words are wider and are written a little smaller for it. What
+would move things is left unsaid for a piece: `margin`, `width`, `height`,
+`font-size`, `font-family`, `line-height`, `text-align`, `float`, `position`.
+For a note as a whole the properties of its writing do all hold — see below.
+
+The tags a sheet carries beside its pips are styled too: each is
+`<span class="tag" data-name="its name">` inside its sheet, so `.tag` and
+`.tag[data-name="x"]` reach them as they reach the tags written in notes, and
+`.sheet[data-tag="night"] .tag` the tags of one sheet. (The name of a tag is
+in `data-name`, not in `data-tag`: a bare `[data-tag="urgent"]`, which is how
+notes are reached, would otherwise colour the word as well as the note. A tag
+written in a note is a link, and what is said of `a` is said of it.)
+
 **Whatever CSS says about a box is painted** - the box of a note, or of a
 sheet. Colour and gradients, borders and corners, shadows, opacity, filters
 and blending the notebook paints itself, as shapes: their edges stay sharp

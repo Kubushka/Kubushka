@@ -182,7 +182,18 @@ Un blocco delimitato da tre apici inversi, con `css` in apertura, è un foglio d
 }
 ```
 
-Tutto ciò che CSS dice di un riquadro viene dipinto: sfumature a strati, bordi fatti di immagini, contorni, `::before` e `::after` — e una `animation` si muove. Anche la scrittura segue: il carattere, la grandezza, lo spazio tra lettere e righe, le ombre, dove stanno le righe.",
+Tutto ciò che CSS dice di un riquadro viene dipinto: sfumature a strati, bordi fatti di immagini, contorni, `::before` e `::after` — e una `animation` si muove. Anche la scrittura segue: il carattere, la grandezza, lo spazio tra lettere e righe, le ombre, dove stanno le righe.
+
+Tutto ciò di cui è fatta una nota è, per il foglio di stile, l’elemento che una pagina web avrebbe in quel punto: un titolo è `h1`, `h2`, un paragrafo `p`, una voce di un elenco `li`, una citazione `blockquote`, una cella di una tabella `th` o `td`, le parole in grassetto e in corsivo `b` e `i`, un collegamento `a`, un’immagine `img` con la sua didascalia in `alt`. Così `h2 { color: red }` colora i titoli scritti con `##`, `li:nth-child(odd)` è una voce sì e una no, e `[data-tag=\"x\"] img { border-radius: 12px }` arrotonda le immagini nelle note con l’etichetta *x*. Vengono dipinti l’inchiostro, uno sfondo, un bordo, spazio all’interno, un’ombra, l’opacità e i filtri, il grassetto e il corsivo, le linee sotto le parole e attraverso — nulla viene spostato per questo.
+
+Un’etichetta stessa — una parola scritta con `#`, o l’etichetta di un foglio accanto ai suoi puntini — è `.tag`, e l’etichetta *x* è `.tag[data-name=\"x\"]`. Vengono dipinti il suo inchiostro, uno sfondo, un bordo, spazio all’interno e un’ombra, ed è scritta in grassetto o in corsivo:
+
+```css
+.tag[data-name=\"Motto\"] {
+  color: #b5472f;
+  font-weight: bold;
+}
+```",
         styled: "Questa nota porta l’etichetta #Motto — e il foglio di stile qui accanto la colora.",
         media: "## Immagini, suoni, filmati
 `![una didascalia](indirizzo)` su una riga a sé mostra ciò che si trova all’indirizzo: un’immagine, un filmato, un suono, un PDF, una pagina web. Funzionano gli indirizzi del web, e anche i file che stanno accanto a questo. Oppure lascia cadere un file sulla carta — **allega** fa lo stesso — e viaggerà dentro il taccuino.

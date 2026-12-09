@@ -182,7 +182,18 @@ Un bloque entre tres acentos graves con `css` es una hoja de estilo para todo el
 }
 ```
 
-Todo lo que CSS dice de una caja se pinta: degradados en capas, bordes hechos de imágenes, contornos, `::before` y `::after` — y una `animation` se mueve. La escritura también obedece: su fuente, su tamaño, el espacio entre letras y líneas, las sombras, dónde quedan las líneas.",
+Todo lo que CSS dice de una caja se pinta: degradados en capas, bordes hechos de imágenes, contornos, `::before` y `::after` — y una `animation` se mueve. La escritura también obedece: su fuente, su tamaño, el espacio entre letras y líneas, las sombras, dónde quedan las líneas.
+
+Todo aquello de lo que está hecha una nota es, para la hoja de estilo, el elemento que una página web tendría allí: un título es `h1`, `h2`, un párrafo `p`, una entrada de una lista `li`, una cita `blockquote`, una celda de una tabla `th` o `td`, las palabras en negrita y en cursiva `b` e `i`, un enlace `a`, una imagen `img` con su leyenda en `alt`. Así, `h2 { color: red }` colorea los títulos escritos con `##`, `li:nth-child(odd)` es una de cada dos entradas, y `[data-tag=\"x\"] img { border-radius: 12px }` redondea las imágenes de las notas con la etiqueta *x*. Se pintan la tinta, un fondo, un borde, espacio por dentro, una sombra, la opacidad y los filtros, la negrita y la cursiva, las líneas bajo las palabras y a través de ellas; nada se mueve por ello.
+
+Una etiqueta misma — una palabra escrita con `#`, o la etiqueta de una hoja junto a sus puntos — es `.tag`, y la etiqueta *x* es `.tag[data-name=\"x\"]`. Se pintan su tinta, un fondo, un borde, espacio por dentro y una sombra, y se escribe en negrita o en cursiva:
+
+```css
+.tag[data-name=\"Lema\"] {
+  color: #b5472f;
+  font-weight: bold;
+}
+```",
         styled: "Esta nota lleva la etiqueta #Lema, y la hoja de estilo de al lado la colorea.",
         media: "## Imágenes, sonido, cine
 `![un pie de foto](dirección)` en una línea propia muestra lo que hay en la dirección: una imagen, un vídeo, un sonido, un PDF, una página web. Sirven las direcciones de la web y también los archivos que estén junto a este. O suelta un archivo sobre el papel — **adjuntar** hace lo mismo — y viajará dentro del cuaderno.

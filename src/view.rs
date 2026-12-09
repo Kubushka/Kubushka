@@ -51,6 +51,29 @@ fn own_ink() -> u32 {
 }
 /// What the search panel has found is marked on the sheet with a yellow marker
 /// (a thinner one on dark paper, where the writing over it is light).
+/// How an item of a note is written when the notebook's style sheet speaks of the
+/// element it belongs to (see `App::paint_pieces`).
+#[derive(Clone, Copy, Default)]
+struct Piece {
+    /// What its writing is given (bold, slanted), and what is taken from it.
+    on: u8,
+    off: u8,
+    /// The style whose ink it is written in, or 0.
+    ink: u32,
+    /// A line under it: 1 given, -1 taken away. And through it, the same.
+    line: i8,
+    strike: i8,
+    /// The style whose opacity, filter and blending it takes, or 0.
+    veil: u32,
+    /// It stands in a box of its own, smaller by `fit` about `c`.
+    boxed: bool,
+    c: f64,
+    fit: f64,
+    hidden: bool,
+    /// A picture or a film: the style of its box, or 0.
+    media: u32,
+}
+
 fn found_ink() -> u32 {
     if night() {
         0xffc40062
@@ -265,7 +288,7 @@ pub const FRAME_HEAD: f64 = 20.0;
 ///
 /// Between the two, the level of the die (what it says, and how wide that is written at
 /// the size of the tags): a number in a small frame, which is pressed for the other levels.
-fn draw_mark(tags: &str, level: Option<(&str, f64)>, f: usize, aff: &Aff, k: f64) {
+fn draw_mark(tags: &str, styled: &[(String, f64, f64, u32, u32)], level: Option<(&str, f64)>, f: usize, aff: &Aff, k: f64) {
     let (mx, my, ms) = MARK_AT;
     if ms * k < 5.0 {
         return;
@@ -292,8 +315,23 @@ fn draw_mark(tags: &str, level: Option<(&str, f64)>, f: usize, aff: &Aff, k: f64
     if !tags.is_empty() && TAG_SIZE * k >= 4.5 {
         let label = tag_label(tags);
         host::xf(&aff.at(x0 + mx + after, y0 + my + (ms - TAG_SIZE * 1.1) / 2.0, TAG_SIZE / EM));
-        host::font(ITAL | if mark::reads_rtl(&label).unwrap_or(false) { RTL } else { 0 }, EM);
-        host::text(&label, 0.0, EM * 0.85, ink(0.62));
+        if styled.is_empty() {
+            host::font(ITAL | if mark::reads_rtl(&label).unwrap_or(false) { RTL } else { 0 }, EM);
+            host::text(&label, 0.0, EM * 0.85, ink(0.62));
+        } else {
+            // (the style sheet speaks of one of them: each is written by itself, where it stands in the row -
+            // its name, how far along it begins and how wide it is, its style and what that says of the writing)
+            for (said, at, wide, h, how) in styled {
+                let bits = ITAL | (how & 1) as u8;
+                host::font(bits, EM);
+                if how & 16 != 0 {
+                    host::style_box(*h, *at, EM * 0.01, *wide, EM * 1.12);
+                    host::font(bits, EM);
+                }
+                let how = how & 255;
+                host::text(said, *at, EM * 0.85, if how & 4 != 0 { host::style_color(*h) } else { ink(0.62) });
+            }
+        }
     }
 }
 
@@ -306,6 +344,33 @@ fn level_frame(wide: f64) -> (f64, f64, f64, f64) {
 }
 
 impl App {
+    /// The tags a sheet carries, each with what the style sheet makes of it: what it says,
+    /// how far along the row of them it begins and how wide it is (the writing sixteen
+    /// high), its style, and what that says of the writing. Empty where no style speaks of any of them - then
+    /// they are written in one go, as ever (and so are those that read from the right).
+    fn mark_styles(&mut self, d: usize, f: usize, tags: &str) -> Vec<(String, f64, f64, u32, u32)> {
+        if !self.tags_styled || tags.is_empty() || mark::reads_rtl(tags).unwrap_or(false) {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        let mut at = 0.0;
+        for t in tags.split_whitespace() {
+            let h = self.tag_style(t, d, f, 0);
+            let said = format!("#{t}");
+            let how = if h != 0 { host::style_tag(h) } else { 0 };
+            let bits = ITAL | (how & 1) as u8;
+            let (wide, step) = (self.meas.width(bits, EM, &said), self.meas.width(bits, EM, &format!("{said} ")));
+            // (a tag in a box has the room its box takes at its sides)
+            let room = (how >> 8) as f64 / 10.0;
+            out.push((said, at + room / 2.0, wide, h, how));
+            at += step + room;
+        }
+        if out.iter().all(|t| t.3 == 0) {
+            out.clear();
+        }
+        out
+    }
+
     /// The level of a die as it stands on its sheets, and how wide it is written there.
     fn level_mark(&mut self, d: usize) -> (String, f64) {
         let said = self.level_said(d);
@@ -670,7 +735,11 @@ impl App {
             host::style_on(style);
         }
         let level = if mini { None } else { real.map(|d| self.level_mark(d)) };
-        draw_mark(&tags, level.as_ref().map(|l| (l.0.as_str(), l.1)), f, aff, if mini { k * 1.6 } else { k });
+        let styled = match real {
+            Some(d) if !mini => self.mark_styles(d, f, &tags),
+            _ => Vec::new(),
+        };
+        draw_mark(&tags, &styled, level.as_ref().map(|l| (l.0.as_str(), l.1)), f, aff, if mini { k * 1.6 } else { k });
         if let Some(d) = real {
             self.draw_content(d, f, aff, vb);
         }
@@ -913,7 +982,12 @@ impl App {
         let (mx, my, ms) = MARK_AT;
         let (x0, y0, _, _) = sheet();
         let tags = tag_label(&self.store.dice[d].faces[f].tags);
-        let tw = if tags.is_empty() { 0.0 } else { ms * 0.3 + self.meas.width(ITAL, EM, &tags) * TAG_SIZE / EM };
+        let mut tw = if tags.is_empty() { 0.0 } else { ms * 0.3 + self.meas.width(ITAL, EM, &tags) * TAG_SIZE / EM };
+        // (tags in boxes of their own stand further apart)
+        let own = self.store.dice[d].faces[f].tags.clone();
+        if let Some(last) = self.mark_styles(d, f, &own).last() {
+            tw = tw.max(ms * 0.3 + (last.1 + last.2 + (last.4 >> 8) as f64 / 20.0) * TAG_SIZE / EM);
+        }
         // (between the pips and the tags stands the level of the die, in its frame)
         let (bx, _, bw, _) = level_frame(self.level_mark(d).1);
         (x0 + mx - ms * 0.2, y0 + my - ms * 0.2, x0 + bx + bw + tw.max(ms * 0.1), y0 + my + ms * 1.2)
@@ -1083,7 +1157,9 @@ impl App {
                 (ylo, yhi) = (ylo.max(top - 3.0), yhi.min(top + tall + 3.0));
                 self.clip_y = (top, top + tall);
             }
+            self.paint_els = self.note_els(d, f, bi, editing, &lay);
             self.paint(&lay, &xf, px, ylo, yhi, &hl, &found, caret);
+            self.paint_els = std::rc::Rc::new(Vec::new());
             if sn.long {
                 host::restore();
                 self.clip_y = (f64::NEG_INFINITY, f64::INFINITY);
@@ -1126,6 +1202,146 @@ impl App {
     /// Paint a laid out block. The transform `xf` maps layout units to the screen;
     /// `px` is screen pixels per layout unit, and decides between letters and smudges.
     #[allow(clippy::too_many_arguments)]
+    /// What the style sheet makes of the pieces of a note (`els`: see `note_els`), for the
+    /// lines that are in sight: the boxes of its blocks and of the words in boxes are
+    /// painted here, under all the writing, and for each item it says how it is written.
+    ///
+    /// Nothing is moved by it: a box takes its room outward from the lines it holds - but
+    /// words in a box of their own are written smaller by what the box takes at its
+    /// sides, so that it lies over none of the words beside it.
+    fn paint_pieces(&mut self, lay: &Layout, els: &[[u32; 4]], first: usize, yhi: f64) -> std::collections::HashMap<u32, Piece> {
+        let mut pieces: std::collections::HashMap<u32, Piece> = std::collections::HashMap::new();
+        let end = first + lay.lines[first..].partition_point(|l| l.top <= yhi);
+        if end <= first {
+            return pieces;
+        }
+        let (lo, hi) = (lay.lines[first].i0, lay.lines[end - 1].i1);
+        let line_of = |i: u32| lay.lines.partition_point(|l| l.i1 <= i).min(lay.lines.len() - 1);
+        let room = |h: u32| -> [f64; 4] { [host::style_num(h, 0), host::style_num(h, 1), host::style_num(h, 2), host::style_num(h, 3)] };
+        for &[a, b, h, how] in els {
+            if b < a || a as usize >= lay.items.len() {
+                continue;
+            }
+            let b = b.min(lay.items.len() as u32 - 1);
+            // a block in a box: around all its lines, as wide as the note - an entry of a list from
+            // where it begins, a cell of a table as wide as its column
+            if how & 16 != 0 && how & (32 | 2048) != 0 && how & 1024 == 0 {
+                let (l0, l1) = (line_of(a), line_of(b));
+                let (top, bottom) = (lay.lines[l0].top, lay.lines[l1].top + lay.lines[l1].h);
+                if bottom >= lay.lines[first].top && top <= yhi {
+                    let its = &lay.items[a as usize..=b as usize];
+                    let (ix0, ix1) = its.iter().filter(|i| i.w > 0.0).fold((f64::INFINITY, f64::NEG_INFINITY), |m, i| (m.0.min(i.x), m.1.max(i.x + i.w)));
+                    let (mut x0, mut x1) = (0.0, lay.w);
+                    if how & 2048 != 0 && ix0 <= ix1 {
+                        // (the column: the head of the table above it says how wide it is)
+                        let mid = (ix0 + ix1) / 2.0;
+                        match lay.heads.iter().filter(|c| c.1 <= top + 0.5 && c.0 <= mid && mid <= c.0 + c.2).max_by(|p, q| p.1.total_cmp(&q.1)) {
+                            Some(c) => (x0, x1) = (c.0, c.0 + c.2),
+                            None => (x0, x1) = (ix0, ix1),
+                        }
+                    } else if how & 16384 != 0 && ix0 <= ix1 {
+                        if its[0].rtl {
+                            x1 = ix1;
+                        } else {
+                            x0 = ix0;
+                        }
+                    }
+                    host::style_box(h, x0, top, x1 - x0, bottom - top);
+                }
+            }
+            if b < lo || a >= hi {
+                continue;
+            }
+            // words in a box: the box of each line they stand in
+            let inline = how & 16 != 0 && how & (32 | 2048 | 1024) == 0;
+            let mut fits: Vec<(u32, u32, f64, f64)> = Vec::new();
+            if inline {
+                let sides = room(h);
+                for li in line_of(a.max(lo))..=line_of(b.min(hi - 1)) {
+                    let line = &lay.lines[li];
+                    let (s0, s1) = (a.max(line.i0), b.min(line.i1.saturating_sub(1)));
+                    if li < first || li >= end || s1 < s0 || line.i1 <= line.i0 {
+                        continue;
+                    }
+                    let seg = &lay.items[s0 as usize..=s1 as usize];
+                    let shown = |i: &&mark::Item| i.w > 0.0 && !matches!(i.kind, Kind::Indent) && !(matches!(i.kind, Kind::Text) && i.text.trim().is_empty());
+                    let Some(last) = seg.iter().rev().find(shown) else { continue };
+                    let (mut x0, mut x1) = seg.iter().filter(shown).fold((f64::INFINITY, f64::NEG_INFINITY), |m, i| (m.0.min(i.x), m.1.max(i.x + i.w)));
+                    // (not the blank its last word ends with)
+                    if matches!(last.kind, Kind::Text) && last.text.ends_with(' ') {
+                        let blank = last.w - self.meas.raw(last.style & 7, last.px, last.text.trim_end());
+                        if last.rtl {
+                            x0 += blank;
+                        } else {
+                            x1 -= blank;
+                        }
+                    }
+                    let was = x1 - x0;
+                    if was <= 0.0 {
+                        continue;
+                    }
+                    let words = seg.iter().all(|i| matches!(i.kind, Kind::Text | Kind::Indent));
+                    let tall = seg.iter().filter(shown).fold(0.0f64, |m, i| m.max(i.px));
+                    let (c, mut fit) = ((x0 + x1) / 2.0, 1.0);
+                    if words {
+                        // (a box that would make them less than three quarters reaches out beyond them)
+                        fit = ((was - sides[1] - sides[3]) / was).clamp(0.75, 1.0);
+                        host::style_box(h, c - was * fit / 2.0, last.y - tall * fit * 0.84, was * fit, tall * fit * 1.12);
+                    } else {
+                        // (a formula, a box to tick: as it is, in the line it stands in)
+                        host::style_box(h, x0, line.top + line.h * 0.08, was, line.h * 0.84);
+                    }
+                    fits.push((s0, s1, c, fit));
+                }
+            }
+            for i in a.max(lo)..=b.min(hi - 1) {
+                let p = pieces.entry(i).or_default();
+                if how & 1 != 0 {
+                    (p.on, p.off) = (p.on | BOLD, p.off & !BOLD);
+                }
+                if how & 256 != 0 {
+                    (p.on, p.off) = (p.on & !BOLD, p.off | BOLD);
+                }
+                if how & 2 != 0 {
+                    (p.on, p.off) = (p.on | ITAL, p.off & !ITAL);
+                }
+                if how & 512 != 0 {
+                    (p.on, p.off) = (p.on & !ITAL, p.off | ITAL);
+                }
+                if how & 4 != 0 {
+                    p.ink = h;
+                }
+                if how & 8 != 0 {
+                    p.line = -1;
+                }
+                if how & 64 != 0 {
+                    p.line = 1;
+                }
+                if how & 128 != 0 {
+                    p.strike = 1;
+                }
+                if how & 8192 != 0 {
+                    p.strike = -1;
+                }
+                if how & 4096 != 0 && how & 1024 == 0 {
+                    p.veil = h;
+                }
+                if how & 32768 != 0 {
+                    p.hidden = true;
+                }
+                if how & 1024 != 0 {
+                    p.media = h;
+                }
+                if inline {
+                    if let Some(f) = fits.iter().find(|f| f.0 <= i && i <= f.1) {
+                        (p.boxed, p.c, p.fit) = (true, f.2, f.3);
+                    }
+                }
+            }
+        }
+        pieces
+    }
+
     fn paint(&mut self, lay: &Layout, xf: &Aff, px: f64, ylo: f64, yhi: f64, hl: &[(u32, u32)], found: &[(u32, u32)], caret: Option<u32>) {
         host::xf(xf);
         for d in &lay.decos {
@@ -1144,13 +1360,27 @@ impl App {
             });
         }
         let first = lay.lines.partition_point(|l| l.top + l.h < ylo);
+        // what the notebook's style sheet makes of the pieces of this note: their boxes lie under
+        // all the writing, and each item is written as its piece is styled
+        let els = self.paint_els.clone();
+        let pieces = if els.is_empty() { std::collections::HashMap::new() } else { self.paint_pieces(lay, &els, first, yhi) };
         let mut sketches: Vec<(u32, Aff, f64)> = Vec::new();
         for line in &lay.lines[first..] {
             if line.top > yhi {
                 break;
             }
-            for it in &lay.items[line.i0 as usize..line.i1 as usize] {
+            for (nth, it) in lay.items[line.i0 as usize..line.i1 as usize].iter().enumerate() {
                 let bits = it.style & 7;
+                let piece = if pieces.is_empty() { Piece::default() } else { pieces.get(&(line.i0 + nth as u32)).copied().unwrap_or_default() };
+                // (an ink of its own; what is written faintly - a caption, the signs of the markup - stays faint)
+                let own_ink = |otherwise: u32| match piece.ink {
+                    0 => otherwise,
+                    h if it.style & DIM != 0 => {
+                        let c = host::style_color(h);
+                        (c & !0xff) | ((c & 0xff) * 45 / 100)
+                    }
+                    h => host::style_color(h),
+                };
                 if it.depth == 0 {
                     for (&(hs, he), colour) in hl.iter().map(|r| (r, ink(0.17))).chain(found.iter().map(|r| (r, found_ink()))) {
                         if hs < it.e && he > it.s {
@@ -1172,30 +1402,39 @@ impl App {
                         }
                     }
                 }
+                if piece.hidden && !matches!(it.kind, Kind::Media { what, .. } if what != mark::IMAGE) {
+                    continue;
+                }
+                // (veiled: what is painted of it takes its element's opacity, filter and blending)
+                let veiled = piece.veil != 0 && !matches!(it.kind, Kind::Media { .. } | Kind::Sketch { .. } | Kind::Indent);
+                if veiled {
+                    host::style_on(piece.veil);
+                }
+                'item: {
                 match it.kind {
                     Kind::Indent => {}
                     Kind::Bullet => {
                         host::begin();
                         host::circle(it.x + it.w * if it.rtl { 0.62 } else { 0.38 }, it.y - it.px * 0.3, it.px * 0.11);
-                        host::fill(ink(0.9));
+                        host::fill(own_ink(ink(0.9)));
                     }
                     Kind::Check(on) => {
                         let s = it.px * 0.74;
                         let (x, y) = (if it.rtl { it.x + it.w - s - it.px * 0.04 } else { it.x + it.px * 0.04 }, it.y - s * 0.9);
                         rrect(x, y, s, s, s * 0.14);
-                        host::stroke(ink(0.8), it.px * 0.07);
+                        host::stroke(own_ink(ink(0.8)), it.px * 0.07);
                         if on {
                             host::begin();
                             host::move_to(x + 0.2 * s, y + 0.52 * s);
                             host::line_to(x + 0.43 * s, y + 0.76 * s);
                             host::line_to(x + 0.85 * s, y + 0.18 * s);
-                            host::stroke(ink(0.95), it.px * 0.11);
+                            host::stroke(own_ink(ink(0.95)), it.px * 0.11);
                         }
                     }
                     Kind::Rule => {
                         host::begin();
                         host::rect(it.x, it.y - 0.6, it.w, 1.2);
-                        host::fill(ink(0.45));
+                        host::fill(own_ink(ink(0.45)));
                     }
                     Kind::Bar { h } => {
                         host::begin();
@@ -1269,7 +1508,28 @@ impl App {
                         sketches.push((g, xf.at(it.x - ox * k, it.y - oy * k, k), px * k));
                     }
                     Kind::Media { id, what, h } => {
-                        self.paint_media(id, what, &it.text, it.x, it.y, it.w, h, xf, px);
+                        // a picture, a film, a page may have a style of its own (`img`, `video`, `.frame` in the
+                        // notebook's CSS): a border with round corners, room inside, a shadow, and how it is shown
+                        let styled = if h > 0.0 && it.w > 0.0 { piece.media } else { 0 };
+                        if styled != 0 {
+                            // (it keeps to the room it was laid out in: its box takes what it needs of that)
+                            let room: Vec<f64> = (0..4).map(|i| host::style_num(styled, i)).collect();
+                            let fit = ((it.w - room[1] - room[3]) / it.w).min((h - room[0] - room[2]) / h).clamp(0.4, 1.0);
+                            let (iw, ih) = (it.w * fit, h * fit);
+                            let (ix, iy) = (it.x + (it.w - iw) / 2.0, it.y + (h - ih) / 2.0);
+                            host::style_box(styled, ix, iy, iw, ih);
+                            host::style_on(styled);
+                            // (and is cut to its corners)
+                            let round = (host::style_num(styled, 4) - room[0].max(room[3])).max(0.0);
+                            if round > 0.0 {
+                                rrect(ix, iy, iw, ih, round);
+                                host::clip();
+                            }
+                            self.paint_media(id, what, &it.text, ix, iy, iw, ih, xf, px);
+                            host::style_off();
+                        } else {
+                            self.paint_media(id, what, &it.text, it.x, it.y, it.w, h, xf, px);
+                        }
                         host::xf(xf);
                         if it.depth == 0 && !self.on_card && what != mark::WIDGET && px * 10.0 >= 4.0 && it.w * px >= 30.0 {
                             // the corner to pull at: at the far end, a little outside
@@ -1290,7 +1550,7 @@ impl App {
                                 host::rect(it.x, it.y - it.px * 0.5, it.w, it.px * 0.4);
                                 host::fill(ink(if it.style & DIM != 0 { 0.2 } else { 0.42 }));
                             }
-                            continue;
+                            break 'item;
                         }
                         let mut missing = false;
                         if it.link != 0 && it.style & LINK != 0 {
@@ -1298,14 +1558,38 @@ impl App {
                                 missing = l.kind != LinkKind::Url && !mark::marker_tag(&l.name) && self.index.resolve(&l.name).is_none();
                             }
                         }
+                        // as its element is styled (see `paint_pieces`): bold or slanted or neither, and - in a
+                        // box - smaller by what the box takes at its sides, about the middle of the box.
+                        // Bold writing is wider: it is written smaller by as much, and keeps to its room
+                        let tbits = (bits | piece.on) & !piece.off;
+                        let (mut dpx, mut dx, mut dw) = (it.px, it.x, it.w);
+                        if piece.fit > 0.0 && piece.fit < 1.0 {
+                            dpx *= piece.fit;
+                            dw *= piece.fit;
+                            dx = piece.c + (it.x - piece.c) * piece.fit;
+                        }
+                        if tbits != bits && !blank {
+                            let now = self.meas.raw(tbits, dpx, &it.text).max(1e-6);
+                            if now > dw {
+                                dpx *= (dw / now).max(0.75);
+                            }
+                            if it.rtl {
+                                // (written from the right, it ends where it would have begun)
+                                dx = dx + dw - self.meas.raw(tbits, dpx, &it.text);
+                            }
+                        }
                         if it.style & MARK != 0 {
                             // (as a marker does it: yellow that the paper shows through, under the writing)
                             // (not the blank a line ends with)
                             let last = std::ptr::eq(it, &lay.items[line.i1 as usize - 1]);
                             let mw = if last && it.text.ends_with(' ') { self.meas.raw(bits, it.px, it.text.trim_end()) } else { it.w };
-                            host::begin();
-                            host::rect(if it.rtl { it.x + it.w - mw } else { it.x }, it.y - it.px * 0.84, mw, it.px * 1.12);
-                            host::fill(marked_ink());
+                            // (a marked word the style sheet has given a ground has that one)
+                            if !piece.boxed {
+                                host::begin();
+                                host::rect(if it.rtl { it.x + it.w - mw } else { it.x }, it.y - it.px * 0.84, mw, it.px * 1.12);
+                                host::fill(marked_ink());
+                            }
+                        } else if piece.boxed {
                         } else if it.style & MONO != 0 && (it.style & DIM == 0 || it.style & ITAL != 0) && it.px > 13.5 && !lay.decos.iter().any(|d| d.kind == DecoKind::Code && it.y > d.y && it.y < d.y + d.h) {
                             // (a block of code has its ground already: only code within a line gets one)
                             host::begin();
@@ -1319,33 +1603,39 @@ impl App {
                         } else {
                             0.93
                         };
+                        let colour = own_ink(if it.style & mark::TINT != 0 { tint(alpha) } else { ink(alpha) });
                         if !blank {
                             // (code is written from the left wherever it stands: `=sum`, not `sum=`)
-                            host::font(bits | if it.rtl && it.style & MONO == 0 { RTL } else { 0 }, it.px);
-                            host::text(&it.text, it.x, it.y, if it.style & mark::TINT != 0 { tint(alpha) } else { ink(alpha) });
+                            host::font(tbits | if it.rtl && it.style & MONO == 0 { RTL } else { 0 }, dpx);
+                            host::text(&it.text, dx, it.y, colour);
                         }
-                        if it.style & LINK != 0 && it.style & DIM == 0 {
-                            let tw = if it.text.ends_with(' ') { self.meas.raw(bits, it.px, it.text.trim_end()) } else { it.w };
-                            let ux = if it.rtl { it.x + it.w - tw } else { it.x };
+                        let lined = if it.style & LINK != 0 { it.style & DIM == 0 && piece.line >= 0 } else { piece.line > 0 && !blank };
+                        if lined {
+                            let tw = if it.text.ends_with(' ') { self.meas.raw(tbits, dpx, it.text.trim_end()).min(dw) } else { dw };
+                            let ux = if it.rtl { dx + self.meas.raw(tbits, dpx, &it.text).min(dw) - tw } else { dx };
                             if missing {
                                 host::dash(it.px * 0.14, it.px * 0.14);
                                 host::begin();
                                 host::move_to(ux, it.y + it.px * 0.15);
                                 host::line_to(ux + tw, it.y + it.px * 0.15);
-                                host::stroke(ink(0.55), it.px * 0.055);
+                                host::stroke(own_ink(ink(0.55)), it.px * 0.055);
                                 host::dash(0.0, 0.0);
                             } else {
                                 host::begin();
                                 host::rect(ux, it.y + it.px * 0.12, tw, it.px * 0.055);
-                                host::fill(ink(0.7));
+                                host::fill(own_ink(ink(0.7)));
                             }
                         }
-                        if it.style & STRIKE != 0 && !blank {
+                        if (it.style & STRIKE != 0 && piece.strike >= 0 || piece.strike > 0) && !blank {
                             host::begin();
-                            host::rect(it.x, it.y - it.px * 0.3, it.w, it.px * 0.06);
-                            host::fill(ink(0.8));
+                            host::rect(dx, it.y - dpx * 0.3, dw, dpx * 0.06);
+                            host::fill(own_ink(ink(0.8)));
                         }
                     }
+                }
+                }
+                if veiled {
+                    host::style_off();
                 }
             }
         }

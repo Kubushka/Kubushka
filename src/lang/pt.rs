@@ -182,7 +182,18 @@ Um bloco delimitado por três acentos graves, com `css`, é uma folha de estilo 
 }
 ```
 
-Tudo o que o CSS diz sobre uma caixa é pintado: gradientes em camadas, bordas feitas de imagens, contornos, `::before` e `::after` — e uma `animation` anda. A escrita também obedece: a fonte, o tamanho, o espaço entre letras e linhas, as sombras, o lugar das linhas.",
+Tudo o que o CSS diz sobre uma caixa é pintado: gradientes em camadas, bordas feitas de imagens, contornos, `::before` e `::after` — e uma `animation` anda. A escrita também obedece: a fonte, o tamanho, o espaço entre letras e linhas, as sombras, o lugar das linhas.
+
+Tudo aquilo de que uma nota é feita é, para a folha de estilo, o elemento que uma página web teria ali: um título é `h1`, `h2`, um parágrafo `p`, uma entrada de uma lista `li`, uma citação `blockquote`, uma célula de uma tabela `th` ou `td`, as palavras em negrito e em itálico `b` e `i`, uma ligação `a`, uma imagem `img` com a sua legenda em `alt`. Assim, `h2 { color: red }` pinta os títulos escritos com `##`, `li:nth-child(odd)` é uma em cada duas entradas, e `[data-tag=\"x\"] img { border-radius: 12px }` arredonda as imagens das notas com a etiqueta *x*. São pintados a tinta, um fundo, uma borda, espaço por dentro, uma sombra, a opacidade e os filtros, o negrito e o itálico, as linhas por baixo das palavras e através delas — nada sai do lugar por isso.
+
+Uma etiqueta em si — uma palavra escrita com `#`, ou a etiqueta de uma folha ao lado das suas pintas — é `.tag`, e a etiqueta *x* é `.tag[data-name=\"x\"]`. São pintados a sua tinta, um fundo, uma borda, espaço por dentro e uma sombra, e ela é escrita em negrito ou em itálico:
+
+```css
+.tag[data-name=\"Lema\"] {
+  color: #b5472f;
+  font-weight: bold;
+}
+```",
         styled: "Esta nota leva a etiqueta #Lema — e é a folha de estilo ao lado que a pinta.",
         media: "## Imagens, som, filme
 `![uma legenda](endereço)` sozinho numa linha mostra o que há no endereço: uma imagem, um filme, um som, um PDF, uma página da web. Valem endereços da web, e também arquivos que estejam ao lado deste. Ou solte um arquivo sobre o papel — **anexar** faz o mesmo — e ele passa a viajar dentro do caderno.

@@ -182,7 +182,18 @@ Un bloc entre trois accents graves suivi de `css` est une feuille de style pour 
 }
 ```
 
-Tout ce que CSS dit d’une boîte est peint : dégradés en couches, bordures faites d’images, contours, `::before` et `::after` — et une `animation` s’anime. L’écriture suit aussi : sa police, sa taille, l’espace entre les lettres et les lignes, les ombres, la place des lignes.",
+Tout ce que CSS dit d’une boîte est peint : dégradés en couches, bordures faites d’images, contours, `::before` et `::after` — et une `animation` s’anime. L’écriture suit aussi : sa police, sa taille, l’espace entre les lettres et les lignes, les ombres, la place des lignes.
+
+Tout ce dont une note est faite est, pour la feuille de style, l’élément qu’une page web aurait à cet endroit : un titre est `h1`, `h2`, un paragraphe `p`, une entrée de liste `li`, une citation `blockquote`, une cellule de tableau `th` ou `td`, les mots en gras et en italique `b` et `i`, un lien `a`, une image `img` avec sa légende dans `alt`. Ainsi `h2 { color: red }` colore les titres écrits avec `##`, `li:nth-child(odd)` est une entrée sur deux, et `[data-tag=\"x\"] img { border-radius: 12px }` arrondit les images des notes portant l’étiquette *x*. Sont peints l’encre, un fond, une bordure, de la place à l’intérieur, une ombre, l’opacité et les filtres, le gras et l’italique, les traits sous les mots et à travers — rien n’est déplacé pour autant.
+
+Une étiquette elle-même — un mot écrit avec `#`, ou l’étiquette d’une feuille à côté de ses points — est `.tag`, et l’étiquette *x* est `.tag[data-name=\"x\"]`. Son encre, un fond, une bordure, de la place à l’intérieur et une ombre sont peints, et elle s’écrit en gras ou en italique :
+
+```css
+.tag[data-name=\"Devise\"] {
+  color: #b5472f;
+  font-weight: bold;
+}
+```",
         styled: "Cette note porte l’étiquette #Devise — et la feuille de style d’à côté la colore.",
         media: "## Images, son, film
 `![une légende](adresse)` seul sur sa ligne montre ce qui se trouve à l’adresse : une image, un film, un son, un PDF, une page web. Les adresses du web fonctionnent, tout comme les fichiers voisins de celui-ci. Ou déposez un fichier sur le papier — **joindre** fait de même — et il voyage dans le carnet.

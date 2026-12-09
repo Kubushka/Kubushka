@@ -81,6 +81,9 @@ mod sys {
         pub fn h_css(p: *const u8, n: usize);
         pub fn h_style(p: *const u8, n: usize) -> u32;
         pub fn h_style_color(h: u32) -> u32;
+        pub fn h_style_tag(h: u32) -> u32;
+        pub fn h_style_num(h: u32, which: u32) -> f64;
+        pub fn h_note_dom(kp: *const u8, kn: usize, hp: *const u8, hn: usize, out: *mut u32, cap: usize) -> usize;
         pub fn h_style_box(h: u32, x: f64, y: f64, w: f64, hh: f64);
         pub fn h_style_sheet(h: u32, x: f64, y: f64, w: f64, hh: f64);
         pub fn h_style_on(h: u32);
@@ -212,6 +215,18 @@ mod sys {
         0
     }
     pub unsafe fn h_style_color(h: u32) -> u32 {
+        0
+    }
+    pub unsafe fn h_style_tag(h: u32) -> u32 {
+        let _ = h;
+        0
+    }
+    pub unsafe fn h_style_num(h: u32, which: u32) -> f64 {
+        let _ = (h, which);
+        0.0
+    }
+    pub unsafe fn h_note_dom(kp: *const u8, kn: usize, hp: *const u8, hn: usize, out: *mut u32, cap: usize) -> usize {
+        let _ = (kp, kn, hp, hn, out, cap);
         0
     }
     pub unsafe fn h_style_box(h: u32, x: f64, y: f64, w: f64, hh: f64) {}
@@ -738,6 +753,34 @@ pub fn style(key: &str) -> u32 {
 /// The colour of a styled note's ink, as `rgba` packs it.
 pub fn style_color(h: u32) -> u32 {
     unsafe { sys::h_style_color(h) }
+}
+/// How the style of a tag has it written: 1 bold, 2 slanted, 4 in an ink of its own
+/// (`style_color`), 8 without the line under it, 16 in a box (`style_box`). Above these
+/// bits (`>> 8`): the room its box takes beside the word, left and right together, in
+/// tenths of the units a note is laid out in.
+pub fn style_tag(h: u32) -> u32 {
+    unsafe { sys::h_style_tag(h) }
+}
+/// Of the style of what lies in a note - a tag, a picture -: 0 to 3 the room its box takes
+/// at the top, the right, the bottom and the left (border and padding), 4 how round its corners are.
+pub fn style_num(h: u32, which: u32) -> f64 {
+    unsafe { sys::h_style_num(h, which) }
+}
+/// What the style sheet makes of the pieces of a note - its heads, paragraphs, links,
+/// marks, pictures. `html` is the note as the page it would be (`mark::as_dom`), `key`
+/// what the note is (as for `style`). For each piece the style sheet speaks of: the
+/// first and the last of the items of the layout it is made of, its style, and how its
+/// writing is to be (the bits are told in `noteDom`, in boot.js).
+pub fn note_dom(key: &str, html: &str) -> Vec<[u32; 4]> {
+    let mut buf = vec![0u32; 4 * 256];
+    let mut n = unsafe { sys::h_note_dom(key.as_ptr(), key.len(), html.as_ptr(), html.len(), buf.as_mut_ptr(), buf.len()) };
+    if n > buf.len() && n <= 4 * 200_000 {
+        // (a long note of which much is said: once more, with room for all of it)
+        buf = vec![0u32; n];
+        n = unsafe { sys::h_note_dom(key.as_ptr(), key.len(), html.as_ptr(), html.len(), buf.as_mut_ptr(), buf.len()) };
+    }
+    let n = n.min(buf.len());
+    buf[..n - n % 4].chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
 }
 /// Paint what lies behind and around a styled note: background, border, shadow.
 pub fn style_box(h: u32, x: f64, y: f64, w: f64, hh: f64) {

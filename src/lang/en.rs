@@ -182,7 +182,18 @@ A block fenced with three backticks and `css` is a style sheet for the whole not
 }
 ```
 
-Whatever CSS says about a box is painted: gradients in layers, borders that are images, outlines, `::before` and `::after` — and an `animation` runs. The writing follows as well: its font, its size, the room between letters and lines, shadows, where the lines stand.",
+Whatever CSS says about a box is painted: gradients in layers, borders that are images, outlines, `::before` and `::after` — and an `animation` runs. The writing follows as well: its font, its size, the room between letters and lines, shadows, where the lines stand.
+
+Everything a note is made of is, to the style sheet, the element a web page would have there: a head is `h1`, `h2`, a paragraph `p`, an entry of a list `li`, a quote `blockquote`, a cell of a table `th` or `td`, bold and slanted words `b` and `i`, a link `a`, a picture `img` with its caption in `alt`. So `h2 { color: red }` colours the heads written with `##`, `li:nth-child(odd)` is every other entry, and `[data-tag=\"x\"] img { border-radius: 12px }` rounds the pictures in notes tagged *x*. Painted are ink, ground, border, room inside, shadow, opacity and filters, bold and slanted, lines under and through the words — nothing is moved by it.
+
+A tag itself — a word written with `#`, or a sheet's tag beside its pips — is `.tag`, and the tag *x* is `.tag[data-name=\"x\"]`. Its ink, a ground, a border, room inside and a shadow are painted, and it is written bold or slanted:
+
+```css
+.tag[data-name=\"Motto\"] {
+  color: #b5472f;
+  font-weight: bold;
+}
+```",
         styled: "This note carries the tag #Motto — and the style sheet beside it paints it.",
         media: "## Pictures, sound, film
 `![a caption](address)` on a line of its own shows what is at the address: a picture, a film, a sound, a PDF, a web page. Addresses on the web work, and so do files next to this one. Or drop a file on the paper — **attach** does the same — and it travels inside the notebook.

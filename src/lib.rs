@@ -211,6 +211,9 @@ pub extern "C" fn styles_changed(all: u32, now: f64) {
         app.clear_layouts();
         if all != 0 {
             app.styles.clear();
+            app.tag_styles.clear();
+            app.note_keys.clear();
+            app.dom_cache.clear();
         }
     });
     host::frame();

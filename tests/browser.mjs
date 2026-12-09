@@ -2238,6 +2238,120 @@ try {
     await p.close();
   }
 
+  // a tag has a style of its own: `.tag` is every tag, `.tag[data-name="x"]` the tag x - in a note and beside the pips of a sheet
+  {
+    const rules = ['.tag { color: #1f4fd0; }', '.tag[data-name="urgent"] { color: #fff; background: #c81e1e; border-radius: 9px; padding: 1px 6px; font-weight: bold; }', '[data-tag="boxed"] { background: #f3dfbd; }'];
+    const book = (css) => ({ v: 1, stamp: '', rev: 5, lang: 'en', next: 100, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [{ t: 'urgent calm', b: [
+      [1, 0.1, 0.2, 0.6, 0.03, 'This is #urgent and that is #calm, in a note that is #boxed.'],
+      [3, 0.1, 0.6, 0.7, 0.02, ['```css'].concat(css, ['```']).join('\n')]] }, {}, {}, {}, {}, {}] }] });
+    const put = (path, css) => pages.set(path, Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(book(css)) + b)));
+    put('/tagged.html', rules);
+    put('/tagged0.html', rules.slice(2));
+    // (of the pixels in a box of the window: how many are the red of the tag's ground, how many the blue of its ink)
+    const count = (x, y, w, h) => p.eval(`(() => { const c = document.getElementById('paper'), k = c.width / c.clientWidth, d = c.getContext('2d').getImageData(Math.round(${x} * k), Math.round(${y} * k), Math.max(1, Math.round(${w} * k)), Math.max(1, Math.round(${h} * k))).data;
+      let red = 0, blue = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 170 && d[i + 1] < 70 && d[i + 2] < 70) red++; else if (d[i + 2] > 150 && d[i] < 90 && d[i + 1] < 130) blue++; } return [red, blue]; })()`);
+    const word = (name) => p.eval(`(() => { kubushka.mirror(); const a = [...document.querySelectorAll('#mirror article a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}); if (!a) return null; const r = a.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
+    const seen = [];
+    for (const [path, phone] of [['/tagged.html', false], ['/tagged.html', true], ['/tagged0.html', false]]) {
+      p = await launch(origin + path + '?lang=en', phone ? { width: 412, height: 915, phone: true } : { width: 1280, height: 800 });
+      await p.settle();
+      await sleep(200);
+      await p.tick(3);
+      const urgent = await word('#urgent'), calm = await word('#calm'), boxed = await word('#boxed');
+      // (the tags of the sheet stand beside its pips, after the frame of its level)
+      const lv = (await p.probe()).level_btn;
+      seen.push([await count(...urgent), await count(...calm), await count(...boxed), await count(lv[0] + 8, lv[1] - 12, 150, 24), p.logs.length]);
+      await p.close();
+    }
+    const [desk, phone, bare] = seen;
+    const styled = (v) => v[0][0] > 60 && v[0][1] === 0 && v[1][0] === 0 && v[1][1] > 8 && v[2][0] === 0 && v[2][1] > 8 && v[3][0] > 40 && v[3][1] > 4 && v[4] === 0;
+    check('a tag is styled by itself: every tag as `.tag`, one by its name - in a note and beside the pips of a sheet, on a phone too - and what reaches the notes of a tag leaves the word alone',
+      styled(desk) && styled(phone) && bare.slice(0, 4).every((c) => c[0] === 0 && c[1] === 0) && bare[4] === 0, JSON.stringify(seen));
+  }
+
+  // everything a note is made of is an element the notebook's CSS can take hold of, as on a page: heads, paragraphs,
+  // entries of lists, quotes, cells of tables, bold words, pictures - by their names, and by all a selector can say
+  {
+    const rules = ['h1 { color: #c81e1e; }', 'b { color: #1f4fd0; }', 'li:nth-child(2) { background: #1f4fd0; }', 'td:last-child { background: #c81e1e; }', 'blockquote { border: 3px solid #1f4fd0; }',
+      'img { border: 4px solid #c81e1e; border-radius: 10px; }', '[data-tag="calm"] p + p { color: #1f4fd0; text-decoration: underline; }'];
+    const dot = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const book = (css) => ({ v: 1, stamp: '', rev: 5, lang: 'en', next: 100, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [{ b: [
+      [1, 0.03, 0.06, 0.38, 0.03, '# Head\nPlain and **bold** words.\n\n- one\n- two\n\n> quoted\n\n| a | b |\n|---|---|\n| c | d |'],
+      [2, 0.03, 0.56, 0.3, 0.03, '![|60](data:image/png;base64,' + dot + ')'],
+      [4, 0.03, 0.72, 0.38, 0.03, 'A #calm note.\n\nIts second line.'],
+      [3, 0.5, 0.06, 0.46, 0.012, ['```css'].concat(css, ['```']).join('\n')]] }, {}, {}, {}, {}, {}] }] });
+    const put = (path, css) => pages.set(path, Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(book(css)) + b)));
+    put('/pieces.html', rules);
+    put('/pieces0.html', ['.note { opacity: 1; }']);
+    // (of the pixels where an element of the words of the sheet stands: how many are red, how many blue. The words lie
+    // about where they are painted, not to the pixel: a box is taken a little smaller, or larger, than they say - and
+    // a picture is no word: it is looked for where its note begins, in a square as wide as the note)
+    const count = (sel, nth, grow = 0, square = false) => p.eval(`(() => { kubushka.mirror(); const el = [...document.querySelectorAll('#mirror ' + ${JSON.stringify(sel)})][${nth}]; if (!el) return null;
+      const r = el.getBoundingClientRect(), c = document.getElementById('paper'), k = c.width / c.clientWidth, g = ${grow}, tall = ${square} ? r.width : r.height;
+      const d = c.getContext('2d').getImageData(Math.round((r.x - g) * k), Math.round((r.y - g) * k), Math.max(1, Math.round((r.width + 2 * g) * k)), Math.max(1, Math.round((tall + 2 * g) * k))).data;
+      let red = 0, blue = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 170 && d[i + 1] < 70 && d[i + 2] < 70) red++; else if (d[i + 2] > 150 && d[i] < 90 && d[i + 1] < 130) blue++; } return [red, blue]; })()`);
+    const seen = [];
+    for (const [path, phone] of [['/pieces.html', false], ['/pieces.html', true], ['/pieces0.html', false]]) {
+      p = await launch(origin + path + '?lang=en', phone ? { width: 412, height: 915, phone: true } : { width: 1280, height: 800 });
+      await p.settle();
+      await sleep(200);
+      await p.tick(3);
+      seen.push({ head: await count('h2', 0), bold: await count('p b', 0), one: await count('li', 0, -5), two: await count('li', 1, -5), quote: await count('blockquote', 0, 6), b: await count('th', 1, -4), d: await count('td', 1, -4),
+        pic: await count('article[data-id="2"]', 0, 8, true), first: await count('article[data-id="4"] p', 0), second: await count('article[data-id="4"] p', 1), logs: p.logs.length });
+      await p.close();
+    }
+    const [desk, phone, bare] = seen;
+    const styled = (v) => v.head && v.head[0] > 100 && v.head[1] === 0 && v.bold[1] > 20 && v.bold[0] === 0 && v.one[1] === 0 && v.two[1] > 1000 && v.quote[1] > 300 && v.b[0] === 0 && v.d[0] > 100
+      && v.pic[0] > 200 && v.first[1] === 0 && v.second[1] > 30 && v.logs === 0;
+    check('what a note is made of is styled piece by piece, as the elements of a page: a head, a bold word, the second entry of a list, the last cell of a row, a quote, a picture, the paragraph after another in a note with a tag - on a phone too',
+      styled(desk) && styled(phone) && Object.values(bare).every((c) => c === 0 || (c && c[0] === 0 && c[1] === 0)), JSON.stringify(seen));
+  }
+
+  // links among the dice of columns: the dice of a column lie exactly beneath each other, so between
+  // them there is no way to be flown - a link leads there all the same, and what is seen is the die it leads to
+  {
+    const settle = async () => { for (let i = 0; i < 100; i++) { await sleep(40); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(3); };
+    // (each link on a line of its own: in a narrow window too it is in sight)
+    const sheet = (id, text) => ({ f: [{ b: [[id, 0.1, 0.15, 0.5, 0.03, text.replace('to ', '').replace(/ and /g, '\n')]] }, {}, {}, {}, {}, {}] });
+    // (a column of three in the first sheet of the outermost die, a column of two in its second; and a die inside one of each)
+    const dice = [
+      sheet(1, '# Roof\nto [[Second]] and [[Far two]]'),
+      { p: [0, 0], ...sheet(11, '# First\nto [[Second]] and [[Third]] and [[Far two]] and [[Within far]]') },
+      { p: [0, 0], a: 1, ...sheet(12, '# Second\nto [[First]] and [[Third]] and [[Far two]]') },
+      { p: [0, 0], a: 2, ...sheet(13, '# Third\nto [[First]] and [[Second]]') },
+      { p: [0, 1], ...sheet(14, '# Far one\nto [[Second]] and [[Far two]]') },
+      { p: [0, 1], a: 4, ...sheet(15, '# Far two\nto [[Third]] and [[Far one]] and [[First]]') },
+      { p: [3, 0], ...sheet(16, '# Within third\nto [[Within far]] and [[First]]') },
+      { p: [5, 0], ...sheet(17, '# Within far\nto [[Within third]] and [[Roof]]') }];
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 100, cam: { base: 1, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice };
+    pages.set('/crossing.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    // (what is seen, as the words of the sheet in view say it; and where the notebook holds itself to be)
+    const seen = async () => { const q = await p.probe(); return [await p.eval(`(() => { kubushka.mirror(); const h = document.querySelector('#mirror article'); return h && h.firstElementChild ? h.firstElementChild.textContent.trim() : ''; })()`), q.front[0], q.base, q.here].join(' '); };
+    const link = (name) => p.eval(`(() => { kubushka.mirror(); const a = [...document.querySelectorAll('#mirror article a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}); if (!a) return null; const r = a.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const phone of [false, true]) {
+      p = await launch(origin + '/crossing.html?lang=en', phone ? { width: 412, height: 915, phone: true } : { width: 1280, height: 800 });
+      await settle();
+      const went = [await seen()];
+      const follow = async (name) => {
+        const at = await link(name);
+        // (in a narrow window a tap on small print only brings it close: then the link is tapped where it is now)
+        if (at) await p.reach(() => link(name), phone ? 'tap' : 'click');
+        await settle();
+        went.push(at ? await seen() : 'no link ' + name);
+      };
+      // down the column and up again; across to the other column, and within that; into dice that lie in dice of columns; and out
+      for (const name of ['Second', 'Third', 'First', 'Far two', 'Far one', 'Second', 'Far two', 'Third', 'First', 'Within far', 'Within third', 'First', 'Within far', 'Roof']) await follow(name);
+      // (and the way back leads through the same dice)
+      const back = [];
+      for (let i = 0; i < 3; i++) { await p.key('b'); await settle(); back.push(await seen()); }
+      check((phone ? 'on a phone too: ' : '') + 'a link leads to another die of the same column, to a die of another column and to what lies in one - the die it leads to is the one that is seen - and the way back leads back',
+        went.join(' | ') === ['First 1 1 1', 'Second 2 2 2', 'Third 3 3 3', 'First 1 1 1', 'Far two 5 5 5', 'Far one 4 4 4', 'Second 2 2 2', 'Far two 5 5 5', 'Third 3 3 3', 'First 1 1 1',
+          'Within far 7 7 7', 'Within third 6 6 6', 'First 1 1 1', 'Within far 7 7 7', 'Roof 0 0 0'].join(' | ')
+        && back.join(' | ') === 'Within far 7 7 7 | First 1 1 1 | Within third 6 6 6' && p.logs.length === 0, went.join(' | ') + ' / ' + back.join(' | ') + p.logs.join(' | '));
+      await p.close();
+    }
+  }
+
   // cards of several lines, with what is not writing on them: a picture is shown, a sound is played
   {
     // (two seconds of a low hum: 8000 samples a second, a byte each)

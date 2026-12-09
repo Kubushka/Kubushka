@@ -437,6 +437,20 @@
     // (of the type in force: how many times larger its writing is, how far apart its lines, and whether there is anything to it at all)
     h_face_num(which) { return !curType ? 0 : which === 0 ? curType.k : which === 1 ? curType.leading : which === 3 ? curType.align : 1; },
     h_style_color(h) { const st = styleList[h]; used(h); return st ? st.color : ink(); },
+    // (of the style of a tag: how it is written - see `tagMade`)
+    h_style_tag(h) { const st = styleList[h]; return st && st.tag ? st.tag : 0; },
+    // What the style sheet makes of the pieces of a note (see `noteDom`): four numbers for each, as
+    // many as there is room for. Returns how many numbers there are: with too little room it is asked again.
+    h_note_dom(kp, kn, hp, hn, out, cap) {
+      if (!styleRoot) return 0;
+      let list = [];
+      try { list = noteDom(str(kp, kn), str(hp, hn)); } catch (e) { console.error(e); }
+      const n = Math.min(list.length, cap - cap % 4);
+      new Uint32Array(ex.memory.buffer, out, n).set(list.slice(0, n));
+      return list.length;
+    },
+    // (of the style of what lies in a note: 0 to 3 the room its box takes at the top, right, bottom and left, 4 how round its corners are)
+    h_style_num(h, which) { const st = styleList[h]; return !st ? 0 : which < 4 ? (st.room ? st.room[which] : 0) : st.radius || 0; },
     h_style_box(h, x, y, w, hh) { const st = styleList[h]; used(h); if (st) styleBox(st, x, y, w, hh); },
     h_style_sheet(h, x, y, w, hh) {
       // (the box of a sheet is the sheet: its border and padding lie inside)
@@ -731,7 +745,11 @@
   const ink = () => (night ? NIGHT_INK : DAY_INK);
   const bases = [];
   const baseCss = () => ':host{all:initial}:where(.sheet){all:initial;display:block;box-sizing:border-box;color:' + (night ? 'rgb(241,230,205)' : 'rgb(24,32,62)') + ';font:16px Georgia,serif}'
-    + ':where(.note){all:initial;display:block;box-sizing:border-box;color:inherit;font:inherit}';
+    + ':where(.note){all:initial;display:block;box-sizing:border-box;color:inherit;font:inherit}'
+    // (the pieces of a note as the notebook itself paints them: a link and a marked word in the ink
+    // of the note, a quote and a caption slanted, a ruled line a line and no box - said here so that the
+    // notebook's style sheet can say otherwise)
+    + ':where(.note a,.note mark,.note hr){color:inherit}:where(.note mark){background:none}:where(.note hr){border:none}:where(.note blockquote,.note figcaption){font-style:italic}';
   let styleRoot = null, plainRoot = null, userStyle = null, plainStyle, plainSheet = null;
   const styleIds = new Map(), styleList = [null];
   const WATCH = ['color', 'backgroundColor', 'backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundBlendMode',
@@ -1529,9 +1547,192 @@
     }
     return { st: made, moves: !!cs.moves };
   }
+  // A tag a sheet carries beside its pips can be styled by itself. It is
+  //
+  //   <span class="tag" data-name="its-name">
+  //
+  // inside its sheet. `.tag` is every tag, `.tag[data-name="x"]` the tag x, `.sheet[data-tag="y"] .tag` a
+  // tag on a sheet tagged y. (Its name is not in `data-tag`: a bare `[data-tag="x"]`, which is how a
+  // notebook reaches the notes tagged x, would take hold of the word too.) What the style sheet gives it
+  // beyond the writing around it is painted: its ink, a ground, a border with its corners, room inside,
+  // a shadow - and it is written bold or slanted if that is said. (A tag written in a note is one of
+  // the pieces of that note, an `<a class="tag" data-name>`: see `noteDom`.)
+  //
+  // The key says what it is - its name, the die and the sheet, and the tags of the sheet.
+  function innerMade(key) {
+    const [name, , tags, die, face, id, sheetTags] = key.split('\u0001');
+    const set = (el, attrs) => { for (const k in attrs) if (attrs[k] !== '') el.setAttribute(k, attrs[k]); };
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    set(sheet, { 'data-tags': sheetTags, 'data-die': die, 'data-face': face });
+    let note = null;
+    if (id !== '') {
+      note = document.createElement('div');
+      note.className = 'note';
+      set(note, { 'data-tags': tags, 'data-die': die, 'data-face': face, id: 'n' + id });
+      sheet.appendChild(note);
+    }
+    // (beside it a word that is nothing in particular: what the two differ in is what it was given)
+    const el = document.createElement('span'), other = document.createElement('span');
+    el.className = 'tag';
+    el.setAttribute('data-name', name);
+    (note || sheet).append(el, other);
+    styleRoot.appendChild(sheet);
+    const ask = (st, nt) => {
+      if (st) sheet.setAttribute('data-tag', st); else sheet.removeAttribute('data-tag');
+      if (note) { if (nt) note.setAttribute('data-tag', nt); else note.removeAttribute('data-tag'); }
+      const a = getComputedStyle(el), b = getComputedStyle(other), out = [{}, {}];
+      for (const k of WATCH) { out[0][k] = a[k]; out[1][k] = b[k]; }
+      return out;
+    };
+    // (without a tag of its sheet or its note first; then what each of those tags adds - see `styleMade`)
+    const [cs, plain] = ask('', ''), [bare, bareOther] = [{ ...cs }, { ...plain }];
+    for (const st of [''].concat(sheetTags ? sheetTags.split(' ') : [])) for (const nt of [''].concat(tags ? tags.split(' ') : [])) {
+      if (!st && !nt) continue;
+      const [a, b] = ask(st, nt);
+      for (const k of WATCH) { if (a[k] !== bare[k]) cs[k] = a[k]; if (b[k] !== bareOther[k]) plain[k] = b[k]; }
+    }
+    sheet.remove();
+    if (!WATCH.some((k) => cs[k] !== plain[k])) return null;
+    const px = (k) => parseFloat(cs[k]) || 0;
+    const side = (s) => ({ w: cs['border' + s + 'Style'] === 'none' || cs['border' + s + 'Style'] === 'hidden' ? 0 : px('border' + s + 'Width'), style: cs['border' + s + 'Style'], color: cs['border' + s + 'Color'] });
+    const st = {
+      color: packed(cs.color, ink()),
+      background: packed(cs.backgroundColor, 0) & 255 ? cs.backgroundColor : null,
+      grounds: groundsOf(cs),
+      frame: frameOf(cs),
+      opacity: 1,
+      filter: null,
+      blend: null,
+      backdrop: null,
+      radius: px('borderTopLeftRadius'),
+      pad: [px('paddingTop'), px('paddingRight'), px('paddingBottom'), px('paddingLeft')],
+      border: ['Top', 'Right', 'Bottom', 'Left'].map(side),
+      shadows: shadows(cs.boxShadow),
+      pic: null,
+      hold: null,
+      type: null,
+    };
+    const boxed = !!st.background || st.grounds.length > 0 || !!st.frame || st.border.some((b) => b.w > 0) || st.shadows.length > 0;
+    // (the room its box takes at each side: top, right, bottom, left)
+    st.room = [0, 1, 2, 3].map((i) => (boxed ? st.pad[i] + st.border[i].w : 0));
+    {
+      const lined = words(cs.textDecorationLine || 'none').includes('underline');
+      // 1 bold, 2 slanted, 4 an ink of its own, 8 no line under it (it stands in a box, and no line was asked for), 16 in a box
+      st.tag = ((Math.round(parseFloat(cs.fontWeight)) || 400) >= 600 ? 1 : 0) | (cs.fontStyle && cs.fontStyle !== 'normal' ? 2 : 0)
+        | (cs.color !== plain.color ? 4 : 0) | (boxed && !lined ? 8 : 0) | (boxed ? 16 : 0);
+      // (and above those: how much room its box takes beside the word, left and right together, in tenths)
+      st.tag |= Math.max(0, Math.min(4000, Math.round((st.room[1] + st.room[3]) * 10))) << 8;
+    }
+    return st;
+  }
+  // Everything a note is made of can be styled by itself. The note is laid before the style sheet as
+  // the page it would be (`as_dom` in mark.rs: heads, paragraphs, lists, tables, links, marks, tags,
+  // pictures) - once under the notebook's style sheet and once under none. Where the two differ, the
+  // style sheet has said something of that element, and that is handed back: which items of the
+  // note's layout the element is made of, the style made of it (for `styleBox` and the like), and
+  // how its writing is to be: 1 bold, 2 slanted, 4 an ink of its own, 8 no line under it, 16 in a box,
+  // 32 a block (its box is as wide as the note), 64 a line under it, 128 struck through, 256 not bold,
+  // 512 not slanted, 1024 a picture or a film, 2048 a cell of a table, 4096 veiled (opacity, a filter),
+  // 8192 not struck through, 16384 an entry of a list, 32768 not shown (display: none, visibility: hidden).
+  // Selectors, cascade, variables, :nth-child, :not, :has - all of it is the browser's own doing.
+  function noteDom(key, html) {
+    const [tags, title, die, face, id, sheetTags = ''] = key.split('\u0001');
+    const set = (el, attrs) => { for (const k in attrs) if (attrs[k] !== '') el.setAttribute(k, attrs[k]); };
+    const build = (root) => {
+      const sheet = document.createElement('div'), note = document.createElement('div');
+      sheet.className = 'sheet';
+      note.className = 'note';
+      set(sheet, { 'data-tags': sheetTags, 'data-die': die, 'data-face': face });
+      set(note, { 'data-tags': tags, 'data-title': title, 'data-die': die, 'data-face': face, id: 'n' + id });
+      note.innerHTML = html;
+      sheet.appendChild(note);
+      root.appendChild(sheet);
+      return [sheet, note];
+    };
+    const [sheet, note] = build(styleRoot), [psheet, pnote] = build(plainRoot);
+    const els = [note, ...note.querySelectorAll('*')], twins = [pnote, ...pnote.querySelectorAll('*')];
+    const snap = (list) => list.map((el) => { const c = getComputedStyle(el), o = {}; for (const k of WATCH) o[k] = c[k]; o.display = c.display; o.visibility = c.visibility; return o; });
+    const plain = snap(twins), cs = snap(els), bare = cs.map((o) => ({ ...o }));
+    // (and what each tag of the sheet and of the note adds: see `styleMade`)
+    const sheetTagList = sheetTags ? sheetTags.split(' ') : [], noteTagList = tags ? tags.split(' ') : [];
+    for (const st of [''].concat(sheetTagList)) for (const nt of [''].concat(noteTagList)) {
+      if (!st && !nt) continue;
+      if (st) sheet.setAttribute('data-tag', st); else sheet.removeAttribute('data-tag');
+      if (nt) note.setAttribute('data-tag', nt); else note.removeAttribute('data-tag');
+      const t = snap(els);
+      for (let i = 0; i < t.length; i++) for (const k in t[i]) if (t[i][k] !== bare[i][k]) cs[i][k] = t[i][k];
+    }
+    sheet.remove();
+    psheet.remove();
+    const index = new Map();
+    els.forEach((el, i) => index.set(el, i));
+    const out = [];
+    const px = (v) => parseFloat(v) || 0;
+    for (let i = 1; i < els.length; i++) {
+      const el = els[i], c = cs[i], t = plain[i], p = index.get(el.parentElement);
+      // (what it has from the element it lies in is said of that element, once)
+      const own = (k) => c[k] !== t[k] && !(p !== undefined && cs[p][k] === c[k] && plain[p][k] === t[k]);
+      // the items it is made of: its own, or those of what lies in it
+      const said = el.hasAttribute('data-i') ? [el] : [...el.querySelectorAll('[data-i]')];
+      const at = [];
+      for (const e of said) for (const part of e.getAttribute('data-i').split(' ')) { const [a, b = a] = part.split('-').map(Number); if (a >= 0 && b >= a) at.push([a, b]); }
+      if (!at.length) continue;
+      at.sort((x, y) => x[0] - y[0]);
+      const runs = [];
+      for (const r of at) { const l = runs[runs.length - 1]; if (l && r[0] <= l[1] + 1) l[1] = Math.max(l[1], r[1]); else runs.push([r[0], r[1]]); }
+      const replaced = /^(IMG|VIDEO|AUDIO)$/.test(el.tagName) || el.matches('.frame,.widget');
+      const side = (s) => ({ w: c['border' + s + 'Style'] === 'none' || c['border' + s + 'Style'] === 'hidden' ? 0 : px(c['border' + s + 'Width']), style: c['border' + s + 'Style'], color: c['border' + s + 'Color'] });
+      const st = {
+        color: packed(c.color, ink()),
+        background: packed(c.backgroundColor, 0) & 255 ? c.backgroundColor : null,
+        grounds: groundsOf(c),
+        frame: frameOf(c),
+        opacity: Math.max(0, Math.min(1, parseFloat(c.opacity))),
+        filter: c.filter && c.filter !== 'none' ? c.filter : null,
+        blend: c.mixBlendMode && c.mixBlendMode !== 'normal' ? c.mixBlendMode : null,
+        backdrop: null,
+        radius: px(c.borderTopLeftRadius),
+        pad: [px(c.paddingTop), px(c.paddingRight), px(c.paddingBottom), px(c.paddingLeft)],
+        border: ['Top', 'Right', 'Bottom', 'Left'].map(side),
+        shadows: shadows(c.boxShadow),
+        pic: null,
+        hold: null,
+        type: null,
+      };
+      const boxed = !!st.background || st.grounds.length > 0 || !!st.frame || st.border.some((b) => b.w > 0) || st.shadows.length > 0;
+      st.room = [0, 1, 2, 3].map((n) => (boxed || replaced ? st.pad[n] + st.border[n].w : 0));
+      const heavy = (v) => (Math.round(parseFloat(v)) || 400) >= 600, slant = (v) => !!v && v !== 'normal';
+      const lines = (v) => words(v || 'none'), had = lines(t.textDecorationLine), has = lines(c.textDecorationLine);
+      const block = !/^(inline|contents|none|ruby)/.test(c.display);
+      const weight = own('fontWeight'), style = own('fontStyle'), gone = (o) => o.display === 'none' || o.visibility === 'hidden' || o.visibility === 'collapse';
+      const how = (weight && heavy(c.fontWeight) && !heavy(t.fontWeight) ? 1 : 0) | (style && slant(c.fontStyle) && !slant(t.fontStyle) ? 2 : 0)
+        | (own('color') ? 4 : 0) | (had.includes('underline') && !has.includes('underline') ? 8 : 0) | (boxed ? 16 : 0)
+        | (block ? 32 : 0) | (has.includes('underline') && !had.includes('underline') ? 64 : 0) | (has.includes('line-through') && !had.includes('line-through') ? 128 : 0)
+        | (weight && !heavy(c.fontWeight) && heavy(t.fontWeight) ? 256 : 0) | (style && !slant(c.fontStyle) && slant(t.fontStyle) ? 512 : 0)
+        | (replaced ? 1024 : 0) | (c.display === 'table-cell' ? 2048 : 0) | (st.opacity < 1 || st.filter || st.blend ? 4096 : 0)
+        | (had.includes('line-through') && !has.includes('line-through') ? 8192 : 0) | (el.tagName === 'LI' ? 16384 : 0)
+        | (gone(c) && !gone(t) ? 32768 : 0);
+      // (a picture is cut to its corners and keeps room around it, box or none)
+      if (!(how & ~(32 | 2048 | 1024 | 16384)) && !(replaced && (st.radius > 0 || st.room.some((r) => r > 0)))) continue;
+      // (one style for all that look alike: the list of them does not grow with every word that is written)
+      const sig = 'dom\u0001' + [st.color, c.backgroundColor, c.backgroundImage, c.backgroundSize, c.backgroundPosition, c.backgroundRepeat, c.borderImageSource, st.opacity, st.filter, st.blend, st.radius, st.pad, c.boxShadow,
+        st.border.map((b) => [b.w, b.style, b.color])].join('\u0002');
+      let h = styleIds.get(sig);
+      if (h === undefined) { h = styleList.push(st) - 1; styleIds.set(sig, h); }
+      for (const [a, b] of runs) out.push(a, b, h, how);
+    }
+    return out;
+  }
   function styleFor(key) {
     let h = styleIds.get(key);
     if (h !== undefined) return h;
+    if (/\u0001(tag|img|video)$/.test(key)) {
+      const st = innerMade(key);
+      h = st ? styleList.push(st) - 1 : 0;
+      styleIds.set(key, h);
+      return h;
+    }
     const kept = [];
     const made = styleMade(key, (i, sheetAttrs, noteAttrs) => read(styleRoot, sheetAttrs, noteAttrs, kept));
     h = made.st ? styleList.push(made.st) - 1 : 0;
