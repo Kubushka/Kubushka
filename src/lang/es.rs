@@ -124,6 +124,8 @@ pub static LANG: Lang = Lang {
         hide_workings: "ocultar las explicaciones",
         hide_threads: "ocultar los hilos",
         show_threads: "mostrar los hilos",
+        whole_screen: "pantalla completa",
+        whole_screen_off: "salir de pantalla completa",
         show_workings: "mostrar las explicaciones",
         created: "creada",
         modified: "modificada",
@@ -366,7 +368,7 @@ El programa que vino de otra parte espera. Hasta entonces, una nota muestra *⋯
         links: "# Enlaces
 `[[Nombre]]` lleva a la nota cuyo título es *Nombre*. Si aún no existe, seguir el enlace la empieza. `[[Nombre|otras palabras]]` muestra otras palabras, `#etiqueta` abrevia `[[etiqueta]]`, y `((b7))` señala un único bloque — **ref** copia un puntero así. Mientras escribes un enlace, bajo el cursor se ofrecen los nombres a los que podría llevar: **↑ ↓** eligen, **Intro** o **Tab** escribe uno, y también un clic o un toque; **Esc** los despide.
 
-Cada enlace es también un **hilo**, tendido de la palabra a su nota — o que parte hacia ella, cuando la nota no está a la vista. Haz clic en un hilo para recorrerlo; **atrás** te devuelve. El cuadrado con un hilo, en la esquina, oculta todos los hilos y los vuelve a mostrar.",
+Cada enlace es también un **hilo**, tendido de la palabra a su nota — o que parte hacia ella, cuando la nota no está a la vista. Haz clic en un hilo para recorrerlo; **atrás** te devuelve. El cuadrado con un hilo, en la esquina, oculta todos los hilos y los vuelve a mostrar. En un móvil, el cuadrado de al lado toma toda la pantalla.",
         backlinks: "## Retroenlaces
 Pon el cursor en una nota: las notas que enlazan *hacia* ella aparecen en su esquina superior derecha, cada una con la línea donde está su enlace. Casi todo enlaza a [[Kubushka]].",
         transclusion: "## Transclusión

@@ -124,6 +124,8 @@ pub static LANG: Lang = Lang {
         hide_workings: "masquer les explications",
         hide_threads: "masquer les fils",
         show_threads: "montrer les fils",
+        whole_screen: "plein écran",
+        whole_screen_off: "quitter le plein écran",
         show_workings: "afficher les explications",
         created: "créée",
         modified: "modifiée",
@@ -366,7 +368,7 @@ Un programme venu d'ailleurs attend. D'ici là, une note affiche *⋯ → lancer
         links: "# Liens
 `[[Nom]]` mène à la note dont le titre est *Nom*. S’il n’y en a pas encore, suivre le lien la commence. `[[Nom|d’autres mots]]` affiche d’autres mots, `#étiquette` abrège `[[étiquette]]`, et `((b7))` désigne un seul bloc — **réf** copie un tel pointeur. Pendant que vous écrivez un lien, les noms vers lesquels il pourrait mener sont proposés sous le curseur : **↑ ↓** choisissent, **Entrée** ou **Tab** en écrit un, un clic ou un toucher aussi ; **Échap** les renvoie.
 
-Chaque lien est aussi un **fil**, tendu du mot à sa note — ou qui part vers elle, quand elle est hors de vue. Cliquez sur un fil pour le suivre ; **retour** vous ramène. Le carré au fil, dans le coin, masque tous les fils, puis les montre de nouveau.",
+Chaque lien est aussi un **fil**, tendu du mot à sa note — ou qui part vers elle, quand elle est hors de vue. Cliquez sur un fil pour le suivre ; **retour** vous ramène. Le carré au fil, dans le coin, masque tous les fils, puis les montre de nouveau. Sur un téléphone, le carré d’à côté prend tout l’écran.",
         backlinks: "## Rétroliens
 Placez le curseur dans une note : les notes qui pointent *vers* elle s’affichent à son coin supérieur droit, chacune avec la ligne où se trouve son lien. Presque tout pointe vers [[Kubushka]].",
         transclusion: "## Transclusion

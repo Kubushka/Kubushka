@@ -3050,7 +3050,7 @@ impl App {
         if self.history.len() > 60 {
             self.history.remove(0);
         }
-        self.talk = Some(Talk { slides, at, stir: self.now });
+        self.talk = Some(Talk { slides, at, stir: self.now, had_whole: self.whole == 2 });
         if full {
             host::fullscreen(true);
         }
@@ -3058,8 +3058,10 @@ impl App {
     }
 
     pub fn talk_end(&mut self) {
-        if self.talk.take().is_some() {
-            host::fullscreen(false);
+        if let Some(talk) = self.talk.take() {
+            if !talk.had_whole {
+                host::fullscreen(false);
+            }
             host::frame();
         }
     }
@@ -3264,6 +3266,11 @@ impl App {
             BtnId::Me => {
                 let me = self.me.clone();
                 self.open_prompt(PromptKind::Me, &me);
+            }
+            BtnId::Whole => {
+                // (the page says when it has the screen, or has given it back: see `whole` in lib.rs)
+                host::fullscreen(self.whole != 2);
+                host::frame();
             }
             BtnId::Threads => {
                 // (a way of looking at the notebook: nothing in it changes, and it is kept with it)

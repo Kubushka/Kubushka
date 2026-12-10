@@ -118,6 +118,14 @@ pub extern "C" fn resize(w: f64, h: f64) {
 #[no_mangle]
 pub extern "C" fn hands(fingers: u32, now: f64) {
     with(now, |app| app.fingers = fingers != 0);
+}
+
+/// Whether the page can have the whole screen (1), has it (2), or cannot (0).
+#[no_mangle]
+pub extern "C" fn whole(state: u32, now: f64) {
+    with(now, |app| {
+        app.whole = state.min(2) as u8;
+    });
     host::frame();
 }
 
@@ -219,11 +227,16 @@ pub extern "C" fn styles_changed(all: u32, now: f64) {
     host::frame();
 }
 
-/// A style that moves says something else than it did: what was painted with it is painted anew.
+/// A style says something else than it did: what was painted with it is painted anew.
+/// (`moving`: because it is one that moves, and time has gone by - not because
+/// something it waited for has arrived.)
 #[no_mangle]
-pub extern "C" fn restyle(now: f64) {
+pub extern "C" fn restyle(moving: u32, now: f64) {
     with(now, |app| {
         app.css_gen = app.css_gen.wrapping_add(1);
+        if moving != 0 {
+            app.css_moved = app.css_moved.wrapping_add(1);
+        }
         app.faces.clear();
     });
     host::frame();

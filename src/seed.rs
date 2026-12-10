@@ -190,8 +190,8 @@ pub fn plant(s: &mut Store, t: &Seed) {
     s.add_block(album, 3, 0.6, 0.1, 0.37, 0.0175 * z, &ways);
     // three
     s.add_block(r, 2, 0.08, 0.07, 0.84, 0.019 * z, t.links);
-    s.add_block(r, 2, 0.07, 0.36, 0.325, 0.0178 * z, t.backlinks);
-    s.add_block(r, 2, 0.615, 0.36, 0.315, 0.0178 * z, t.transclusion);
+    s.add_block(r, 2, 0.07, 0.385, 0.325, 0.0178 * z, t.backlinks);
+    s.add_block(r, 2, 0.615, 0.385, 0.315, 0.0178 * z, t.transclusion);
     s.add_block(r, 2, 0.08, 0.74, 0.6, 0.0195 * z, t.motto_note);
     // on the die in its well: what a notebook is put to work with, each with something to try
     let work = s.ensure_child(r, 2);

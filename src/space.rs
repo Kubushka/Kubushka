@@ -190,6 +190,9 @@ pub struct Space {
     pub seen_leaves: Vec<(usize, Vec<(f64, f64)>, bool)>,
     pub seen_strands: Vec<(usize, Vec<(f64, f64)>)>,
     pub pieces: u32,
+    /// How many sheets in sight had no picture when the room was last drawn, and how many an older one.
+    pub blank: u32,
+    pub old: u32,
     /// The sheets whose tags were written on them when the room was last drawn: die, sheet, how high the letters stood.
     pub tagged: Vec<(usize, usize, f64)>,
 }
@@ -532,6 +535,8 @@ impl App {
             seen_leaves: Vec::new(),
             seen_strands: Vec::new(),
             pieces: 0,
+            blank: 0,
+            old: 0,
             tagged: Vec::new(),
             about: None,
             chosen: None,
@@ -979,8 +984,10 @@ impl App {
     }
 
     /// The picture of a sheet for the room, `want` pixels of the page along its longer side
-    /// - made now if `paint` allows, or else the one there is.
-    fn space_layer(&mut self, d: usize, f: usize, want: f64, paint: &mut u32) -> Option<(u32, Aff)> {
+    /// - made now if `paint` allows, or else the one there is, and whether that one is
+    /// as the sheet is now. (An older picture stays until the newer one is there: a sheet
+    /// in the room never goes blank for a frame.)
+    fn space_layer(&mut self, d: usize, f: usize, want: f64, paint: &mut u32) -> Option<(u32, Aff, bool)> {
         let key = (d, f, 2u8);
         let (x0, y0, x1, y1) = sheet();
         let (pa, pb) = shape();
@@ -997,9 +1004,11 @@ impl App {
             }
         }
         let k = level / pm;
-        // (what the picture shows: the notebook as it is, its style, the paper, the screen)
+        // (what the picture shows: the notebook as it is, its style, the paper, the screen.
+        // A style that moves is shown as it was when the picture was made: seen from the
+        // room it is a speck, and painting every sheet anew for it, again and again, is not.)
         let mut stamp = 0xcbf2_9ce4_8422_2325u64;
-        for v in [self.store.epoch as u64, self.css_gen as u64, night() as u64, dpr.to_bits(), pa.to_bits(), pb.to_bits()] {
+        for v in [self.store.epoch as u64, self.css_gen.wrapping_sub(self.css_moved) as u64, night() as u64, dpr.to_bits(), pa.to_bits(), pb.to_bits()] {
             stamp = (stamp ^ v).wrapping_mul(0x0000_0100_0000_01b3);
         }
         let frame_no = self.frame_no;
@@ -1008,8 +1017,9 @@ impl App {
             *l
         });
         if let Some(l) = have {
-            if l.sum == stamp && ((l.la.a - k).abs() < 1e-9 || *paint == 0) {
-                return Some((l.id, l.la));
+            let fresh = l.sum == stamp;
+            if (fresh && (l.la.a - k).abs() < 1e-9) || *paint == 0 {
+                return Some((l.id, l.la, fresh));
             }
         }
         if *paint == 0 {
@@ -1041,7 +1051,7 @@ impl App {
         host::layer_end();
         self.layer_paints = self.layer_paints.wrapping_add(1);
         self.layers.insert(key, Layer { id, la, w: w as u32, h: h as u32, sum: stamp, used: frame_no });
-        Some((id, la))
+        Some((id, la, true))
     }
 
     /// The room, drawn.
@@ -1132,6 +1142,7 @@ impl App {
         let mut paint = if moving { 1 } else { 3 };
         let mut waiting = false;
         let mut pieces = 0u32;
+        let (mut blank, mut old) = (0u32, 0u32);
         let mut seen: Vec<(usize, Vec<(f64, f64)>, bool)> = Vec::new();
         let mut tagged: Vec<(usize, usize, f64)> = Vec::new();
         let over_leaf = if let Over::Leaf(i) = sp.over { Some(i) } else { None };
@@ -1171,10 +1182,15 @@ impl App {
                     let size = 2.0 * l.u.len().max(l.v.len()) * f / ahead;
                     let layer = if in_sight && front && size > 14.0 {
                         let got = self.space_layer(l.d, l.f, size * 0.9, &mut paint);
-                        if got.is_none() || got.map(|g| (g.1.a * pa.max(pb)) < size * 0.45).unwrap_or(false) {
+                        if got.is_none() || got.map(|g| !g.2 || (g.1.a * pa.max(pb)) < size * 0.45).unwrap_or(false) {
                             waiting = true;
                         }
-                        got
+                        match got {
+                            None => blank += 1,
+                            Some(g) if !g.2 => old += 1,
+                            _ => {}
+                        }
+                        got.map(|g| (g.0, g.1))
                     } else {
                         // (kept while the room is open: a turn of the camera brings it back)
                         if let Some(lay) = self.layers.get_mut(&(l.d, l.f, 2)) {
@@ -1295,6 +1311,8 @@ impl App {
         }
         sp.seen_leaves = seen;
         sp.pieces = pieces;
+        sp.blank = blank;
+        sp.old = old;
         sp.tagged = tagged;
 
         // -- what holds the dice together: from the middle of a sheet to the die that lies on it
@@ -1706,7 +1724,9 @@ impl App {
         self.chip(self.w - margin - bw, y, "3D", on, Some(BtnId::Space), BOLD, px, pad);
         // the threads out of sight, or back: beside it - and in the room, beside the whole room again
         let side = px * 2.2;
-        self.threads_button(self.w - margin - bw - (side + 8.0) * if on { 2.0 } else { 1.0 }, y, side);
+        let x = self.w - margin - bw - (side + 8.0) * if on { 2.0 } else { 1.0 };
+        let beside = if self.threads_button(x, y, side) { side + 8.0 } else { 0.0 };
+        self.whole_button(x - beside, y, side);
     }
 
     /// What a test wants to know of the room.
@@ -1734,7 +1754,7 @@ impl App {
             })
             .collect();
         format!(
-            "{{\"yaw\":{:.4},\"pitch\":{:.4},\"r\":{:.4},\"t\":[{:.4},{:.4},{:.4}],\"flying\":{},\"busy\":{},\"focus\":{},\"dice\":{},\"sheets\":{},\"threads\":{},\"pieces\":{},\"tagged\":[{}],\"about\":{},\"chosen\":{},\"seen\":[{}],\"lines\":[{}]}}",
+            "{{\"yaw\":{:.4},\"pitch\":{:.4},\"r\":{:.4},\"t\":[{:.4},{:.4},{:.4}],\"flying\":{},\"busy\":{},\"focus\":{},\"dice\":{},\"sheets\":{},\"threads\":{},\"pieces\":{},\"blank\":{},\"old\":{},\"tagged\":[{}],\"about\":{},\"chosen\":{},\"seen\":[{}],\"lines\":[{}]}}",
             c.yaw,
             c.pitch,
             c.r,
@@ -1748,6 +1768,8 @@ impl App {
             sp.leaves.iter().filter(|l| !l.empty).count(),
             sp.strands.len(),
             sp.pieces,
+            sp.blank,
+            sp.old,
             sp.tagged.iter().map(|t| format!("[{},{},{:.1}]", t.0, t.1, t.2)).collect::<Vec<_>>().join(","),
             // (the die the room was last turned about by hand, and where its middle is in the window)
             sp.about

@@ -548,6 +548,8 @@ the note that links here — if several do, they are laid out to choose from.
 Put the caret into a note to see what links to it.
 
 **The threads out of sight.** The small square with a thread on it, in the
+
+**The whole screen.** On a phone or a tablet the browser's own bars take room the sheet needs. Where a finger works the page and the browser lets a page have the screen, a square with four corners stands beside the square of the threads: a tap gives the notebook the whole screen, and the square — its corners turned inward now — gives it back; so does the gesture or key the device has for that. A talk that begins while the notebook has the screen leaves it the screen when it ends. On a desktop the browser's own key (F11) does this, and there is no square; an iPhone gives no page the screen, and shows none either. The app for Android has the square too: there it puts away the bars of the system.
 corner above the tools, takes all threads out of sight — on the sheets, with
 the marks of the notes that are linked to, and in the room of the overview —
 and brings them back; it is struck out while they are gone. The links stay
@@ -1114,6 +1116,8 @@ the above its style changes, for as long as it is in sight.
 
 A sheet that moves is painted anew many times a second, as long as it is in
 view - which a sheet that stands still is not, and which a battery notices.
+In the overview in space a style that moves stands still: a sheet there is
+shown as it was when its picture was made, and keeps that picture.
 
 **The writing takes its type from the style sheet too.** `font-family`,
 `font-style`, `font-weight`, `font-stretch`, `font-variant-caps`,

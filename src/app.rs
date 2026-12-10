@@ -370,12 +370,15 @@ pub struct Talk {
     pub at: usize,
     /// When a hand was last on the pointer or the keys: the steps show for a while after.
     pub stir: f64,
+    /// The page had the whole screen before the talk began: then it keeps it after.
+    pub had_whole: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum BtnId {
     /// The threads between the notes: out of sight, or back.
     Threads,
+    Whole,
     /// Begin a talk, or end it.
     Talk,
     /// A slide on, or back.
@@ -733,6 +736,8 @@ pub struct App {
     pub dpr: f64,
     /// Counts the changes of the notebook's style sheet.
     pub css_gen: u32,
+    /// How often of those only because a style that moves had moved on.
+    pub css_moved: u32,
     /// The style whose type is in force (0: none; see `type_on`).
     pub typed: u32,
     cache: HashMap<(u32, bool), Cached>,
@@ -837,6 +842,8 @@ pub struct App {
     pub settle: f64,
     /// The hand is a finger: the buttons are larger, and none of them names a key.
     pub fingers: bool,
+    /// The whole screen: 0 the page cannot have it, 1 it can, 2 it has it.
+    pub whole: u8,
     /// How much of the foot of the window lies under a keyboard on the screen, and how
     /// far the view has been raised so that the line being written shows above it.
     pub cover: f64,
@@ -929,6 +936,7 @@ impl App {
             soft: false,
             dpr: 1.0,
             css_gen: 0,
+            css_moved: 0,
             typed: 0,
             cache: HashMap::new(),
             cache_room: 4000,
@@ -1003,6 +1011,7 @@ impl App {
             backs: None,
             settle: 0.0,
             fingers: false,
+            whole: 0,
             can_share: false,
             code: String::new(),
             code_epoch: u32::MAX,
@@ -3536,7 +3545,7 @@ impl App {
         if let Some(f) = &self.film {
             o.push_str(&format!(",\"film\":{{\"at\":{},\"n\":{},\"playing\":{},\"here\":{}}}", f.at, f.list.len(), f.playing, !f.asked));
         }
-        o.push_str(&format!(",\"plain\":{},\"aside\":{},\"unthreaded\":{}", self.store.plain, self.store.aside_count(), self.store.unthreaded));
+        o.push_str(&format!(",\"plain\":{},\"aside\":{},\"unthreaded\":{},\"whole\":{}", self.store.plain, self.store.aside_count(), self.store.unthreaded, self.whole));
         // what is offered for the link that is being written: the names, the one picked, and where they stand
         if let Some(sg) = &self.suggest {
             o.push_str(&format!(",\"suggest\":{{\"pick\":{},\"items\":[", sg.pick));
@@ -3594,6 +3603,7 @@ impl App {
         at("roll_btn", BtnId::Roll);
         at("workings_btn", BtnId::Workings);
         at("threads_btn", BtnId::Threads);
+        at("whole_btn", BtnId::Whole);
         at("me_btn", BtnId::Me);
         at("run_all_btn", BtnId::RunAll);
         at("run_one_btn", BtnId::RunModule(0));

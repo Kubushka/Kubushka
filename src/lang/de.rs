@@ -124,6 +124,8 @@ pub static LANG: Lang = Lang {
         hide_workings: "Erklärungen ausblenden",
         hide_threads: "Fäden ausblenden",
         show_threads: "Fäden zeigen",
+        whole_screen: "Vollbild",
+        whole_screen_off: "Vollbild verlassen",
         show_workings: "Erklärungen einblenden",
         created: "angelegt",
         modified: "geändert",
@@ -366,7 +368,7 @@ Programm, das von anderswo kam, wartet. Bis dahin zeigt eine Notiz *⋯ → Modu
         links: "# Verweise
 `[[Name]]` führt zu der Notiz mit der Überschrift *Name*. Gibt es sie noch nicht, beginnt man sie, indem man dem Verweis folgt. `[[Name|andere Worte]]` zeigt andere Worte, `#Schlagwort` ist kurz für `[[Schlagwort]]`, und `((b7))` zeigt auf einen einzelnen Block — **Ref** kopiert einen solchen Zeiger. Während du einen Verweis schreibst, werden unter der Schreibmarke die Namen angeboten, zu denen er führen könnte: **↑ ↓** wählen, **Enter** oder **Tab** schreibt einen aus, ein Klick oder Tipp ebenso; **Esc** schickt sie fort.
 
-Jeder Verweis ist auch ein **Faden**, gespannt vom Wort zu seiner Notiz — oder er bricht zu ihr auf, wenn sie außer Sicht ist. Klick auf einen Faden, um ihm zu folgen; **zurück** bringt dich wieder her. Das Quadrat mit dem Faden, in der Ecke, blendet alle Fäden aus und wieder ein.",
+Jeder Verweis ist auch ein **Faden**, gespannt vom Wort zu seiner Notiz — oder er bricht zu ihr auf, wenn sie außer Sicht ist. Klick auf einen Faden, um ihm zu folgen; **zurück** bringt dich wieder her. Das Quadrat mit dem Faden, in der Ecke, blendet alle Fäden aus und wieder ein. Auf dem Telefon nimmt das Quadrat daneben den ganzen Bildschirm.",
         backlinks: "## Rückverweise
 Setz die Schreibmarke in eine Notiz: Die Notizen, die *auf sie* verweisen, erscheinen an ihrer rechten oberen Ecke, jede mit der Zeile, in der ihr Verweis steht. Auf [[Kubushka]] verweist fast alles.",
         transclusion: "## Transklusion

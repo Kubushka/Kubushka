@@ -124,6 +124,8 @@ pub static LANG: Lang = Lang {
         hide_workings: "nascondi le spiegazioni",
         hide_threads: "nascondi i fili",
         show_threads: "mostra i fili",
+        whole_screen: "schermo intero",
+        whole_screen_off: "esci da schermo intero",
         show_workings: "mostra le spiegazioni",
         created: "creato",
         modified: "modificato",
@@ -366,7 +368,7 @@ Il programma arrivato da altrove aspetta. Fino ad allora una nota mostra *⋯ �
         links: "# Link
 `[[Nome]]` porta alla nota il cui titolo è *Nome*. Se ancora non esiste, seguire il link la fa nascere. `[[Nome|altre parole]]` mostra altre parole, `#etichetta` è l’abbreviazione di `[[etichetta]]`, e `((b7))` indica un singolo blocco — **rif** copia un riferimento di questo tipo. Mentre scrivi un link, sotto il cursore vengono proposti i nomi a cui potrebbe portare: **↑ ↓** scelgono, **Invio** o **Tab** ne scrive uno, e così un clic o un tocco; **Esc** li manda via.
 
-Ogni link è anche un **filo**, teso dalla parola alla sua nota — o che si avvia verso di essa, quando la nota è fuori vista. Fai clic su un filo per percorrerlo; **indietro** ti riporta al punto di partenza. Il quadrato con un filo, nell'angolo, nasconde tutti i fili e li mostra di nuovo.",
+Ogni link è anche un **filo**, teso dalla parola alla sua nota — o che si avvia verso di essa, quando la nota è fuori vista. Fai clic su un filo per percorrerlo; **indietro** ti riporta al punto di partenza. Il quadrato con un filo, nell'angolo, nasconde tutti i fili e li mostra di nuovo. Su un telefono, il quadrato accanto prende tutto lo schermo.",
         backlinks: "## Backlink
 Metti il cursore in una nota: le note che contengono un link *verso* di essa sono elencate nel suo angolo in alto a destra, ciascuna con la riga in cui si trova il link. Quasi tutto rimanda ad [[Kubushka]].",
         transclusion: "## Transclusione

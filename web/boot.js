@@ -948,7 +948,7 @@
         if (over) { for (const p of L.kept) p.sheet.remove(); live.delete(key); liveByNumber.delete(L.h); }
       }
       // (what is painted next says which of them are still in sight)
-      if (any) { for (const L of live.values()) L.used = false; ex.restyle(now()); }
+      if (any) { for (const L of live.values()) L.used = false; ex.restyle(1, now()); }
       else if (!watched) return false;
     }
     watch();
@@ -1378,7 +1378,7 @@
   const xml = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const svgUrl = (w, h, inner) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="0" y="0" width="' + w + '" height="' + h + '"><div xmlns="' + XHTML + '" style="position:relative;width:' + w + 'px;height:' + h + 'px;overflow:hidden">' + inner + '</div></foreignObject></svg>');
   function repaintSoon() {
-    if (!picturesDue) picturesDue = requestAnimationFrame(() => { picturesDue = 0; if (ex) ex.restyle(now()); });
+    if (!picturesDue) picturesDue = requestAnimationFrame(() => { picturesDue = 0; if (ex) ex.restyle(0, now()); });
   }
   {
     const img = new Image();
@@ -4189,7 +4189,10 @@
   if (paperWish ? paperWish === 'dark' : deviceDark()) setNight(true);
 
   // Esc gives the screen back - and that ends a talk.
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) ex.talk(0, now()); });
+  // (and the page says whether it has the whole screen, or can have it: the square in the corner goes by that)
+  const wholeScreen = () => (document.fullscreenElement ? 2 : document.fullscreenEnabled && document.documentElement.requestFullscreen ? 1 : 0);
+  document.addEventListener('fullscreenchange', () => { ex.whole(wholeScreen(), now()); if (!document.fullscreenElement) ex.talk(0, now()); });
+  ex.whole(wholeScreen(), now());
   addEventListener('resize', () => resize(false));
   if (window.matchMedia) {
     const watch = () => matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)').addEventListener('change', () => { resize(false); watch(); }, { once: true });

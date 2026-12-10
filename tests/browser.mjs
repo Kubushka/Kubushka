@@ -3073,6 +3073,37 @@ try {
       JSON.stringify([movingAtFirst, hasMoved, sheetThen, sheetNow, lampThen, lampNow, movingAtLast, sheetStill, p.logs]));
     await p.close();
 
+    // in the overview in space a style that moves is left as it stood when a sheet was painted:
+    // the pictures of the sheets stay, none is painted anew for it and none goes blank
+    p = await launch(origin + '/kubushka.html?lang=en');
+    await p.settle();
+    await p.click(1120, 470);
+    await p.type('```css\n.sheet { animation: wandering 12s linear infinite; }\n@keyframes wandering { from { background-color: rgb(255, 0, 0); } to { background-color: rgb(0, 0, 255); } }\n```');
+    await p.key('Escape');
+    await p.settle();
+    const wandering = await p.eval('kubushka.moving()');
+    await p.key('m');
+    await p.tick(3);
+    const to3d = await p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === '3D'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await p.click(...to3d);
+    let roomNow = null;
+    for (let i = 0; i < 200; i++) { await sleep(30); await p.tick(); roomNow = await p.probe(); if (roomNow.space && !roomNow.space.busy && !roomNow.space.blank && !roomNow.space.old) break; }
+    await p.tick(3);
+    const paintedThen = (await p.probe()).layer_paints, picturesThen = (await p.probe()).layers;
+    let blankWorst = 0, movedOn = 0;
+    for (let i = 0; i < 30; i++) {
+      await sleep(50);
+      if (await p.eval('kubushka.moved()')) movedOn++;
+      await p.tick();
+      const s = (await p.probe()).space;
+      blankWorst = Math.max(blankWorst, s ? s.blank + s.old : 99);
+    }
+    const paintedNow = (await p.probe()).layer_paints;
+    check('in the overview in space a style that moves leaves the pictures of the sheets as they are: none is painted anew, none goes blank',
+      wandering > 0 && !!roomNow.space && picturesThen >= 3 && movedOn >= 3 && paintedNow === paintedThen && blankWorst === 0 && p.logs.length === 0,
+      JSON.stringify([wandering, picturesThen, movedOn, paintedThen, paintedNow, blankWorst, p.logs]));
+    await p.close();
+
     // a border that is an image (stripes round a letter sent by air); and what no painter of the
     // notebook knows - a double border, what a sheet says after itself, a clip path - the browser
     // paints itself: a picture of the box, also of one that moves
@@ -4218,6 +4249,33 @@ try {
       check('the square in the corner takes the threads out of sight, and brings them back; nothing in the notebook is changed by it', !!with0.threads_btn && with0.threads_btn[0] > W3 - 140 && with0.threads_btn[1] > H3 - 110 && with0.threads > 0 && !with0.unthreaded &&
         without.threads === 0 && without.unthreaded && again.threads === with0.threads && !again.unthreaded && said0.join() === 'hide the threads' && said1.join() === 'show the threads' && without.links === with0.links && (await p.eval('kubushka.ex.changed()')) === 0,
         JSON.stringify([with0.threads_btn, with0.threads, without.threads, again.threads, said0, said1]));
+    }
+    // -- the whole screen: where a finger works the page, a square beside that of the threads takes it for the notebook and gives it back
+    {
+      const said = async () => (await chips()).filter((t) => /full screen$/.test(t)).join();
+      const desk = await p.probe();
+      await p.eval('kubushka.hands(1)');
+      await p.tick(3);
+      const hand = await p.probe();
+      const said2 = await said();
+      await p.click(...(hand.whole_btn || [5, 5]));
+      await sleep(500);
+      await p.tick(4);
+      const full = await p.probe();
+      const isFull = await p.eval('!!document.fullscreenElement');
+      const said3 = await said();
+      await p.click(...(full.whole_btn || [5, 5]));
+      await sleep(500);
+      await p.tick(4);
+      const back = await p.probe();
+      const isBack = await p.eval('!document.fullscreenElement');
+      await p.eval('kubushka.hands(0)');
+      await p.tick(3);
+      const deskAgain = await p.probe();
+      check('where a finger works the page, a square beside that of the threads gives the notebook the whole screen and takes it back; a pointer with keys is shown no such square',
+        !desk.whole_btn && desk.whole === 1 && !!hand.whole_btn && hand.whole_btn[0] < hand.threads_btn[0] && hand.threads_btn[0] - hand.whole_btn[0] < 60 && Math.abs(hand.whole_btn[1] - hand.threads_btn[1]) < 1 &&
+        said2 === 'full screen' && isFull && full.whole === 2 && said3 === 'leave full screen' && isBack && back.whole === 1 && !deskAgain.whole_btn,
+        JSON.stringify([desk.whole, desk.whole_btn, hand.whole_btn, hand.threads_btn, said2, isFull, full.whole, said3, isBack, back.whole, deskAgain.whole_btn]));
     }
     await p.key('m');
     await p.tick(3);

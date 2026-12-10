@@ -124,6 +124,8 @@ pub static LANG: Lang = Lang {
         hide_workings: "hide how it works",
         hide_threads: "hide the threads",
         show_threads: "show the threads",
+        whole_screen: "full screen",
+        whole_screen_off: "leave full screen",
         show_workings: "show how it works",
         created: "created",
         modified: "modified",
@@ -366,7 +368,7 @@ Program that came from elsewhere waits. As long as it waits, a note shows *⋯ �
         links: "# Links
 `[[Name]]` leads to the note whose heading is *Name*. If there is none yet, following the link begins it. `[[Name|other words]]` shows other words, `#tag` is short for `[[tag]]`, and `((b7))` points at one single block — **ref** copies such a pointer. While you write a link the names it could lead to are offered under the caret: **↑ ↓** choose, **Enter** or **Tab** writes one out, and so does a click or a tap; **Esc** sends them away.
 
-Every link is also a **thread**, drawn from the word to its note — or setting off towards it, when the note is out of sight. Click a thread to travel along it; **back** returns. The square with a thread, in the corner, hides all threads, and shows them again.",
+Every link is also a **thread**, drawn from the word to its note — or setting off towards it, when the note is out of sight. Click a thread to travel along it; **back** returns. The square with a thread, in the corner, hides all threads, and shows them again. On a phone, the square beside it takes the whole screen.",
         backlinks: "## Backlinks
 Put the caret into a note: the notes that link *to* it are listed at its top right corner, each with the line its link stands on. [[Kubushka]] is linked from nearly everywhere.",
         transclusion: "## Transclusion

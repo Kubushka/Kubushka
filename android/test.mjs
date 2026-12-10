@@ -634,6 +634,38 @@ try {
   check('put away by the phone while it was out of sight, the app has the notebook open again when it is come back to - with what was written and not yet saved',
     killed && back && tabs.length === 1 && tabs[0][0] === 'Journal' && tabs[0][1] && draftKept, JSON.stringify([killed, back, tabs, draftKept]));
   await diary.ev('kubushka.save(), 0');
+
+  // ---------------------------------------------------------------- the whole screen
+  {
+    // (the bars of the phone - the clock above, the keys below - as the system says they stand)
+    const barsShown = () => /mSource=InsetsSource[^\n]*type=statusBars[^\n]*visible=true/.test(sh('dumpsys window displays'));
+    // (a note that is still being written is closed first: a tap beside it would do no more than that)
+    const writing = !!(await probe(diary)).edit;
+    if (writing) { await diary.key('Escape'); await sleep(500); }
+    const before = await probe(diary);
+    const size0 = JSON.parse(await diary.ev('JSON.stringify([innerWidth, innerHeight])'));
+    const bars0 = barsShown();
+    if (before.whole_btn) await diary.tap(...before.whole_btn);
+    const took = await until(async () => (await probe(diary)).whole === 2, 6000);
+    await sleep(600);
+    const size1 = JSON.parse(await diary.ev('JSON.stringify([innerWidth, innerHeight])'));
+    const bars1 = barsShown();
+    screen('whole.png');
+    const during = await probe(diary);
+    if (during.whole_btn) await diary.tap(...during.whole_btn);
+    const gave = await until(async () => (await probe(diary)).whole === 1, 6000);
+    await sleep(600);
+    const size2 = JSON.parse(await diary.ev('JSON.stringify([innerWidth, innerHeight])'));
+    const bars2 = barsShown();
+    // (and the phone's own way back gives the screen back as well, and leaves the notebook open)
+    await diary.tap(...(await probe(diary)).whole_btn);
+    const tookAgain = await until(async () => (await probe(diary)).whole === 2, 6000);
+    sh('input keyevent 4');
+    const backGave = await until(async () => (await probe(diary)).whole === 1, 6000);
+    check('a square in the corner of a notebook gives it the whole screen - the bars of the phone go - and gives the screen back; so does the phone\'s own way back, and the notebook stays open',
+      !!before.whole_btn && before.whole === 1 && took && bars0 && !bars1 && size1[1] > size0[1] && gave && bars2 && size2[1] === size0[1] && tookAgain && backGave && front() === PKG,
+      JSON.stringify([writing, before.bar_h, before.cover, before.whole, before.whole_btn, took, bars0, bars1, size0, size1, gave, bars2, size2, tookAgain, backGave]));
+  }
   await until(async () => !(await touched(diary)));
   // (saved, the draft is let go - and that, too, the browser in the app lays down some seconds late. What follows
   // puts other words into the file than were ever saved from here: beside those a draft that was never let go

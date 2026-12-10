@@ -2265,9 +2265,39 @@ impl App {
 
     /// The threads out of sight, or back: a small square with a thread on it - struck out where
     /// there are none to be seen. (Not where the notebook has no thread at all.)
-    pub(crate) fn threads_button(&mut self, x: f64, y: f64, side: f64) {
+    /// The whole screen for the notebook, or the screen given back: a square in the corner, where a finger
+    /// works the page (a phone, a tablet: there the browser's own bars take what the sheet needs) and the
+    /// page may have the screen - and wherever it has it, so that there is a way back. `true` if drawn.
+    pub(crate) fn whole_button(&mut self, x: f64, y: f64, side: f64) -> bool {
+        let on = self.whole == 2;
+        if !(on || (self.whole == 1 && self.fingers)) {
+            return false;
+        }
+        let x = if self.rtl() { self.w - x - side } else { x };
+        host::xf_id();
+        rrect(x, y, side, side, side * 0.28);
+        host::fill(ground(0.95));
+        host::stroke(ink(0.35), 1.0);
+        // (four corners: of the screen, when it is to be had; turned inward, when it is to be given back)
+        let (near, far, arm) = (side * 0.27, side * 0.73, side * 0.17);
+        for (cx, cy, sx, sy) in [(near, near, 1.0, 1.0), (far, near, -1.0, 1.0), (near, far, 1.0, -1.0), (far, far, -1.0, -1.0)] {
+            // the corner stands at (cx, cy) and opens to the middle; turned inward it stands nearer the middle and opens outward
+            let (px, py, dx, dy) = if on { (x + cx + sx * arm, y + cy + sy * arm, -sx, -sy) } else { (x + cx, y + cy, sx, sy) };
+            host::begin();
+            host::move_to(px + dx * arm, py);
+            host::line_to(px, py);
+            host::line_to(px, py + dy * arm);
+            host::stroke(ink(0.85), 1.6);
+        }
+        let u = self.t();
+        self.ui.push(Btn { x, y, w: side, h: side, id: BtnId::Whole, label: (if on { u.whole_screen_off } else { u.whole_screen }).to_string(), on });
+        true
+    }
+
+    /// (`true` if drawn)
+    pub(crate) fn threads_button(&mut self, x: f64, y: f64, side: f64) -> bool {
         if !self.store.unthreaded && !self.index.links.iter().any(|l| l.to.is_some()) {
-            return;
+            return false;
         }
         let off = self.store.unthreaded;
         let x = if self.rtl() { self.w - x - side } else { x };
@@ -2298,6 +2328,7 @@ impl App {
         }
         let u = self.t();
         self.ui.push(Btn { x, y, w: side, h: side, id: BtnId::Threads, label: (if off { u.show_threads } else { u.hide_threads }).to_string(), on: off });
+        true
     }
 
     pub(crate) fn chip_w(&mut self, label: &str, bits: u8, px: f64, pad: f64) -> f64 {
@@ -3662,7 +3693,10 @@ impl App {
             // the threads out of sight, or back: in the corner (the overview has it beside its own - see `space_button`)
             let margin = (self.w * 0.045).clamp(14.0, 56.0);
             let side = 14.0 * 2.2;
-            self.threads_button(self.w - margin - side, self.h - self.bar_h - side - 12.0, side);
+            let (x, y) = (self.w - margin - side, self.h - self.bar_h - side - 12.0);
+            // and the whole screen, where a finger works the page: beside it
+            let beside = if self.threads_button(x, y, side) { side + 8.0 } else { 0.0 };
+            self.whole_button(x - beside, y, side);
         }
         let map = self.map;
 
