@@ -115,9 +115,15 @@ pub extern "C" fn resize(w: f64, h: f64) {
 }
 
 /// What the hand is: a finger (1) wants larger buttons than a pointer does, and has no keys beside it.
+/// On Android (2, with the finger) the device's own text field is written in, and a tap writes only in a
+/// note that is chosen.
 #[no_mangle]
 pub extern "C" fn hands(fingers: u32, now: f64) {
-    with(now, |app| app.fingers = fingers != 0);
+    with(now, |app| {
+        app.fingers = fingers & 1 != 0;
+        app.android = fingers & 2 != 0;
+    });
+    host::frame();
 }
 
 /// Whether the page can have the whole screen (1), has it (2), or cannot (0).
@@ -307,6 +313,14 @@ pub unsafe extern "C" fn editor_input(p: *mut u8, n: usize, s: u32, e: u32, back
 #[no_mangle]
 pub extern "C" fn editor_sel(s: u32, e: u32, back: u32, now: f64) {
     with(now, |app| app.editor_sel(s as usize, e as usize, back != 0));
+}
+
+/// The host has measured the text field that lies over the note being written in (see `FieldShape`):
+/// how high its writing is, where its caret is, and where its selection begins and ends - in letters of the field.
+#[no_mangle]
+pub extern "C" fn field_shape(h: f64, cx: f64, ct: f64, cb: f64, st: f64, sb: f64, now: f64) {
+    with(now, |app| app.field_shaped(h, cx, ct, cb, st, sb));
+    host::frame();
 }
 
 /// Write the notebook as JSON; returns its length. The bytes are at `out_ptr()`.

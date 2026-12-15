@@ -1,7 +1,9 @@
 'use strict';
 // Kubushka's launcher: one window, a slim strip of tabs, and nothing else of a
 // browser. The first tab is an overview of the notebooks in a folder; every
-// other tab is a notebook.
+// other tab is a notebook. A notebook can be taken out of the strip into a
+// window of its own - so that another one is seen beneath it, or beside it -,
+// and put back.
 //
 // A notebook is a page that saves itself by sending itself back to where it
 // came from (see "Saving" in web/boot.js). So each notebook is given an address
@@ -10,7 +12,7 @@
 // the file on the disk, and what a notebook sends back is written to that file.
 // Notebooks need not know they are in a launcher, and old ones work as new ones do.
 
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, nativeTheme, session, net, Menu } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, nativeTheme, session, net, Menu, screen } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('node:url');
 const fs = require('fs');
@@ -35,7 +37,7 @@ const settingsFile = path.join(dataDir, 'settings.json');
 
 // ---------------------------------------------------------------- what is kept between sittings
 
-let settings = { lang: '', paper: 'device', me: '', dir: '', sort: 'recent', bounds: null, updates: true, update: {}, auto: false };
+let settings = { lang: '', paper: 'device', me: '', dir: '', sort: 'recent', bounds: null, own: null, updates: true, update: {}, auto: false };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile, 'utf8'))); } catch (_) { /* the first sitting */ }
 if (!['device', 'light', 'dark'].includes(settings.paper)) settings.paper = 'device';
 if (!CODES.includes(settings.lang)) settings.lang = '';
@@ -176,18 +178,31 @@ let ask = null;
 
 const tell = (channel, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(channel, ...args); };
 const tabOf = (key) => tabs.find((t) => t.key === key);
+/// Those that lie in the strip: the others have a window of their own (`own`).
+const docked = () => tabs.filter((t) => !t.own);
+const shown = (t) => ({ key: t.key, file: t.book.file, name: t.book.file.replace(/\.html?$/i, ''), color: t.color, touched: t.touched, loading: t.loading });
 const state = () => ({
-  tabs: tabs.map((t) => ({ key: t.key, file: t.book.file, name: t.book.file.replace(/\.html?$/i, ''), color: t.color, touched: t.touched, loading: t.loading })),
+  tabs: docked().map(shown),
   active, full,
   ask: ask && { names: ask.keys.map((k) => tabOf(k)).filter(Boolean).map((t) => t.book.file.replace(/\.html?$/i, '')) },
 });
-const tellState = () => tell('state', state());
+const tellOwn = (t, channel, ...args) => { if (t.own && !t.own.isDestroyed()) t.own.webContents.send(channel, ...args); };
+const ownState = (t) => ({ tab: shown(t), full: t.full, ask: t.asking });
+const tellState = () => {
+  tell('state', state());
+  for (const t of tabs) tellOwn(t, 'state', ownState(t));
+};
 
 function layout() {
+  for (const t of tabs) {
+    if (!t.own || t.own.isDestroyed()) continue;
+    const [w, h] = t.own.getContentSize(), top = t.full ? 0 : STRIP + (t.asking ? BAR : 0);
+    t.view.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
+  }
   if (!win || win.isDestroyed()) return;
   const [w, h] = win.getContentSize();
   const top = full ? 0 : STRIP + (ask ? BAR : 0);
-  for (const t of tabs) t.view.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
+  for (const t of docked()) t.view.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
 }
 
 // (a notebook carries the program it was saved with: one from the time when that was called Alea answers to that name)
@@ -204,7 +219,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /// A small picture of a notebook as it is right now, for the overview. Never of one
 /// that is under lock: its picture would lie in the open.
 async function snap(t) {
-  if (!t.book.lib || t.loading || !t.ready) return;
+  if (!t.book.lib || t.loading || !t.ready || !tabs.includes(t)) return;
   try {
     // (asked every time, and before anything else: a notebook that was locked a moment ago
     // must lose the picture it has, however lately that was taken)
@@ -215,7 +230,8 @@ async function snap(t) {
       await fsp.rm(file, { force: true });
       return;
     }
-    if (active !== t.key || Date.now() - t.snapped < 4000 || !win || win.isMinimized()) return;
+    const host = t.own || win;
+    if ((!t.own && active !== t.key) || Date.now() - t.snapped < 4000 || !host || host.isDestroyed() || host.isMinimized()) return;
     t.snapped = Date.now();
     const img = await t.view.webContents.capturePage();
     if (img.isEmpty()) return;
@@ -232,11 +248,20 @@ async function snap(t) {
 
 function select(key) {
   if (key !== 'start' && !tabOf(key)) return;
+  const apart = key !== 'start' && tabOf(key).own;
+  if (apart) {
+    // (it has a window of its own: that one comes to the front)
+    if (apart.isMinimized()) apart.restore();
+    apart.show();
+    apart.focus();
+    tabOf(key).view.webContents.focus();
+    return;
+  }
   const was = tabOf(active);
   if (was && was.key !== key) {
     // (looked at once more, for its picture, before it goes out of sight)
     const leave = was;
-    Promise.race([snap(leave), pause(160)]).then(() => { if (active !== leave.key && !leave.view.webContents.isDestroyed()) leave.view.setVisible(false); });
+    Promise.race([snap(leave), pause(160)]).then(() => { if (active !== leave.key && !leave.own && !leave.view.webContents.isDestroyed()) leave.view.setVisible(false); });
   }
   active = key;
   const t = tabOf(key);
@@ -261,7 +286,7 @@ function openTab(book, opt = {}) {
     },
   });
   view.setBackgroundColor(paper());
-  const t = { key: nextKey++, book, view, color: opt.color || 0, touched: false, loading: true, ready: false, locked: !!opt.locked, snapped: 0 };
+  const t = { key: nextKey++, book, view, color: opt.color || 0, touched: false, loading: true, ready: false, locked: !!opt.locked, snapped: 0, own: null, asking: false, full: false };
   tabs.push(t);
   watchTabs();
   const wc = view.webContents;
@@ -281,8 +306,8 @@ function openTab(book, opt = {}) {
     setTimeout(() => { t.ready = true; snap(t); }, 1500);
   });
   wc.on('did-fail-load', (_e, code, _d, _u, main) => { if (main && code !== -3) { t.loading = false; tellState(); } });
-  wc.on('enter-html-full-screen', () => { full = true; layout(); tellState(); });
-  wc.on('leave-html-full-screen', () => { full = false; layout(); tellState(); });
+  wc.on('enter-html-full-screen', () => { if (t.own) t.full = true; else full = true; layout(); tellState(); });
+  wc.on('leave-html-full-screen', () => { if (t.own) t.full = false; else full = false; layout(); tellState(); });
   wc.on('render-process-gone', () => closeTab(t.key, true));
   wc.loadURL(addressOf(book, opt.fresh));
   select(t.key);
@@ -345,23 +370,91 @@ async function saveTab(t) {
 }
 
 function dropTab(t) {
-  const i = tabs.indexOf(t);
-  if (i < 0) return;
-  tabs.splice(i, 1);
+  const i = docked().indexOf(t);
+  if (!tabs.includes(t)) return;
+  tabs.splice(tabs.indexOf(t), 1);
   watchTabs();
   if (ask) ask.keys = ask.keys.filter((k) => k !== t.key);
-  try { win.contentView.removeChildView(t.view); } catch (_) { /* the window is gone already */ }
+  const own = t.own;
+  try { (own || win).contentView.removeChildView(t.view); } catch (_) { /* the window is gone already */ }
+  t.own = null;
+  if (own && !own.isDestroyed()) own.destroy();
   if (!t.view.webContents.isDestroyed()) t.view.webContents.close({ waitForBeforeUnload: false });
   if (!tabs.some((x) => x.book.id === t.book.id)) books.delete(t.book.id);
   if (active === t.key) {
     active = 'start';
-    const next = tabs[i] || tabs[i - 1];
-    if (next) select(next.key);
-    else win.webContents.focus();
+    nextTo(i);
   }
-  if (full && !tabs.length) full = false;
+  if (full && !docked().length) full = false;
   layout();
   tellState();
+}
+
+/// The tab that comes to the front when the one that lay at this place in the strip is gone.
+function nextTo(i) {
+  const left = docked(), next = left[i] || left[i - 1];
+  if (next) select(next.key);
+  else win.webContents.focus();
+}
+
+/// Take a notebook out of the strip, into a window of its own: the very page that is open - nothing is
+/// loaded anew, and what is being written stays as it is. It is smaller than the launcher's window and
+/// lies a little aside, so that what comes to the front there is seen beneath it. `at`: where on the
+/// screen it was let go of.
+function undock(key, at) {
+  const t = tabOf(key);
+  if (!t || t.own || !win) return;
+  const i = docked().indexOf(t), b = win.getBounds(), kept = settings.own || {};
+  const { workArea } = screen.getDisplayMatching(b);
+  const width = Math.min(workArea.width, Math.max(420, kept.width || Math.round(b.width * 0.62))), height = Math.min(workArea.height, Math.max(320, kept.height || Math.round(b.height * 0.72)));
+  const x = Math.round(at ? at.x - 90 : b.x + b.width - width * 0.8), y = Math.round(at ? at.y - STRIP / 2 : b.y + b.height - height * 0.85);
+  const own = new BrowserWindow({
+    ...looks(), width, height, title: shown(t).name + ' — Kubushka',
+    x: Math.max(workArea.x, Math.min(x, workArea.x + workArea.width - width)), y: Math.max(workArea.y, Math.min(y, workArea.y + workArea.height - height)),
+  });
+  t.own = own;
+  t.full = false;
+  own.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  own.webContents.on('will-navigate', (e) => e.preventDefault());
+  own.webContents.on('did-finish-load', () => tellOwn(t, 'state', ownState(t)));
+  shortcuts(own.webContents);
+  own.loadFile(path.join(__dirname, 'own.html'));
+  for (const what of ['resize', 'enter-full-screen', 'leave-full-screen']) own.on(what, layout);
+  own.on('close', (e) => {
+    if (quitting || t.own !== own) return;
+    e.preventDefault();
+    closeTab(t.key);
+  });
+  own.on('resized', () => { if (!own.isMaximized() && !own.isFullScreen()) { const s = own.getBounds(); settings.own = { width: s.width, height: s.height }; keepSettings(); } });
+  if (win.contentView.children.includes(t.view)) win.contentView.removeChildView(t.view);
+  own.contentView.addChildView(t.view);
+  t.view.setVisible(true);
+  if (ask && ask.keys.includes(t.key)) ask = null;
+  if (active === t.key) {
+    active = 'start';
+    nextTo(i);
+  }
+  layout();
+  tellState();
+  own.focus();
+  t.view.webContents.focus();
+}
+
+/// … and back: it lies in the strip again, as the last tab, and in front.
+function dock(key) {
+  const t = tabOf(key);
+  if (!t || !t.own || !win) return;
+  const own = t.own;
+  own.contentView.removeChildView(t.view);
+  t.own = null;
+  t.asking = false;
+  t.full = false;
+  own.destroy();
+  tabs.splice(tabs.indexOf(t), 1);
+  tabs.push(t);
+  if (win.isMinimized()) win.restore();
+  select(t.key);
+  win.focus();
 }
 
 async function closeTab(key, sure) {
@@ -369,11 +462,38 @@ async function closeTab(key, sure) {
   if (!t) return;
   if (!sure && !(await settled(t))) {
     t.touched = true;
+    if (t.own) {
+      // (asked in its own window)
+      t.asking = true;
+      layout();
+      tellState();
+      return select(t.key);
+    }
     ask = { keys: [t.key], then: null };
     select(t.key);
     return;
   }
-  if (active === t.key) await Promise.race([snap(t), pause(160)]);
+  if (t.own || active === t.key) await Promise.race([snap(t), pause(160)]);
+  dropTab(t);
+}
+
+/// A notebook that is left with something unsaved in it keeps that as a draft, as it does in a browser:
+/// it is told that it is being left, and given a moment for it.
+const leaveDraft = (t) => Promise.race([ask_page(t, 'dispatchEvent(new Event("pagehide")), 0').then(() => pause(t.locked ? 250 : 0)), pause(2000)]);
+
+/// What is answered in a window of its own, to the same question.
+async function answerOwn(t, what) {
+  if (!t.asking) return;
+  if (what === 'save' && !(await saveTab(t))) {
+    tellOwn(t, 'toast', 'not_saved', shown(t).name);
+    what = 'stay';
+  }
+  t.asking = false;
+  if (what === 'stay') {
+    layout();
+    return tellState();
+  }
+  if (what !== 'save') await leaveDraft(t);
   dropTab(t);
 }
 
@@ -397,9 +517,7 @@ async function answer(what) {
       select(t.key);
       return;
     }
-    // (closed without saving, a notebook keeps what was written as a draft, as it does in a browser:
-    // it is told that it is being left, and given a moment for it)
-    if (what !== 'save') await Promise.race([ask_page(t, 'dispatchEvent(new Event("pagehide")), 0').then(() => pause(t.locked ? 250 : 0)), pause(2000)]);
+    if (what !== 'save') await leaveDraft(t);
     dropTab(t);
   }
   ask = null;
@@ -415,18 +533,23 @@ function shortcuts(wc) {
   wc.on('before-input-event', (e, k) => {
     if (k.type !== 'keyDown') return;
     const mod = (k.control || k.meta) && !k.alt;
-    const order = ['start', ...tabs.map((t) => t.key)];
+    const order = ['start', ...docked().map((t) => t.key)];
+    // (pressed in a window of its own, a key means that window)
+    const apart = tabs.find((t) => t.own && !t.own.isDestroyed() && (t.own.webContents === wc || t.view.webContents === wc));
+    const here = apart ? apart.own : win;
+    const front = () => { if (apart) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
     const step = (by) => select(order[(order.indexOf(active) + by + order.length) % order.length]);
     let done = true;
-    if (k.key === 'F11') win.setFullScreen(!win.isFullScreen());
+    if (k.key === 'F11') here.setFullScreen(!here.isFullScreen());
     else if (!mod) done = false;
-    else if (k.key === 'Tab' || k.key === 'PageDown' || k.key === 'PageUp') step(k.shift || k.key === 'PageUp' ? -1 : 1);
+    else if (k.key === 'Tab' || k.key === 'PageDown' || k.key === 'PageUp') { front(); step(k.shift || k.key === 'PageUp' ? -1 : 1); }
+    else if (k.shift && k.key.toLowerCase() === 'd') { if (apart) dock(apart.key); else if (active !== 'start') undock(active); }
     else if (k.shift) done = process.env.KUBUSHKA_DEV && k.key.toLowerCase() === 'i' ? (wc.openDevTools({ mode: 'detach' }), true) : false;
-    else if (k.key.toLowerCase() === 'w') { if (active !== 'start') closeTab(active); }
-    else if (k.key.toLowerCase() === 't') select('start');
-    else if (k.key.toLowerCase() === 'n') { select('start'); tell('new'); }
+    else if (k.key.toLowerCase() === 'w') { if (apart) closeTab(apart.key); else if (active !== 'start') closeTab(active); }
+    else if (k.key.toLowerCase() === 't') { front(); select('start'); }
+    else if (k.key.toLowerCase() === 'n') { front(); select('start'); tell('new'); }
     else if (k.key.toLowerCase() === 'q') win.close();
-    else if (/^[1-9]$/.test(k.key)) { if (order[+k.key - 1] !== undefined) select(order[+k.key - 1]); }
+    else if (/^[1-9]$/.test(k.key)) { if (order[+k.key - 1] !== undefined) { front(); select(order[+k.key - 1]); } }
     else done = false;
     if (done) e.preventDefault();
   });
@@ -437,19 +560,23 @@ function tiling() {
   return /hyprland|sway|i3|niri|river|bspwm|awesome|qtile|dwm|xmonad/.test(desk);
 }
 
-function createWindow() {
-  const b = settings.bounds || {};
+/// What the launcher's window and those of single notebooks have in common.
+function looks() {
   const mac = process.platform === 'darwin', windows = process.platform === 'win32';
-  win = new BrowserWindow({
-    width: b.width || 1280, height: b.height || 860, minWidth: 420, minHeight: 320,
-    title: 'Kubushka', backgroundColor: paper(), show: true, autoHideMenuBar: true,
+  return {
+    minWidth: 420, minHeight: 320, backgroundColor: paper(), show: true, autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.png'),
     // (where windows are laid out as tiles there is nothing to drag a frame for)
     frame: mac || windows ? true : !tiling(),
     ...(mac ? { titleBarStyle: 'hiddenInset' } : {}),
     ...(windows ? { titleBarStyle: 'hidden', titleBarOverlay: { color: paper(), symbolColor: nativeTheme.shouldUseDarkColors ? '#f1e6cd' : '#18203e', height: STRIP } } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
-  });
+  };
+}
+
+function createWindow() {
+  const b = settings.bounds || {};
+  win = new BrowserWindow({ ...looks(), width: b.width || 1280, height: b.height || 860, title: 'Kubushka' });
   if (b.maximized) win.maximize();
   shortcuts(win.webContents);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -467,7 +594,10 @@ function createWindow() {
       if (dirty.length) {
         for (const t of dirty) t.touched = true;
         ask = { keys: dirty.map((t) => t.key), then: 'quit' };
-        if (!dirty.some((t) => t.key === active)) select(dirty[0].key);
+        const first = dirty.find((t) => !t.own);
+        if (first && !dirty.some((t) => t.key === active)) select(first.key);
+        // (the question stands in the launcher's window, also for those that have their own)
+        win.focus();
         layout();
         tellState();
         return;
@@ -478,13 +608,18 @@ function createWindow() {
       win.close();
     });
   });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => {
+    win = null;
+    // (the notebooks in windows of their own are the launcher's, and go with it: they have been asked)
+    for (const t of tabs) if (t.own && !t.own.isDestroyed()) t.own.destroy();
+  });
   nativeTheme.on('updated', () => {
     if (!win || win.isDestroyed()) return;
-    win.setBackgroundColor(paper());
+    const all = [win, ...tabs.map((t) => t.own).filter((o) => o && !o.isDestroyed())];
+    for (const w of all) w.setBackgroundColor(paper());
     for (const t of tabs) t.view.setBackgroundColor(paper());
     // (on Windows the buttons of the window are drawn into the strip, in its colours)
-    if (process.platform === 'win32') try { win.setTitleBarOverlay({ color: paper(), symbolColor: nativeTheme.shouldUseDarkColors ? '#f1e6cd' : '#18203e' }); } catch (_) { /* a window without them */ }
+    if (process.platform === 'win32') for (const w of all) try { w.setTitleBarOverlay({ color: paper(), symbolColor: nativeTheme.shouldUseDarkColors ? '#f1e6cd' : '#18203e' }); } catch (_) { /* a window without them */ }
   });
 }
 
@@ -562,6 +697,23 @@ const handle = (name, f) => ipcMain.handle(name, async (e, ...args) => {
   }
 });
 
+/// What the strip over a notebook in a window of its own may ask: these things, of that notebook alone.
+const handleOwn = (name, f) => ipcMain.handle('own-' + name, async (e, ...args) => {
+  const t = tabs.find((x) => x.own && !x.own.isDestroyed() && x.own.webContents === e.sender);
+  if (!t) throw new Error('not from here');
+  return f(t, ...args);
+});
+handleOwn('boot', (t) => ({ lang: lang(), frameless: process.platform === 'linux' && tiling(), platform: process.platform, state: ownState(t) }));
+handleOwn('dock', (t) => dock(t.key));
+handleOwn('close', (t) => closeTab(t.key));
+handleOwn('answer', (t, what) => answerOwn(t, String(what)));
+handle('undock', async (what, at) => {
+  // (a tab by its key; or a notebook of the folder by its file, which is opened first if it is not open)
+  if (typeof what === 'string') await openBook(what);
+  const t = typeof what === 'string' ? tabs.find((x) => x.book.lib && x.book.file === what) : tabOf(+what);
+  if (t) undock(t.key, at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: at.x, y: at.y } : null);
+});
+
 handle('boot', async () => ({
   settings: { ...settings, lang: lang(), dir: lib.dir }, books: await listing, state: state(), kinds: lib.templates.guide ? ['guide', 'blank'] : [],
   frameless: process.platform === 'linux' && tiling(), platform: process.platform, update: updater ? updater.view() : null,
@@ -585,7 +737,7 @@ handle('rename', async (file, name) => {
   for (const t of open) if (!(await settled(t))) return { error: 'unsaved' };
   const to = await lib.rename(String(file), name);
   // (its address has its name in it: it is opened again under the new one)
-  const at = open.length ? tabs.indexOf(open[0]) : -1, front = open.some((t) => t.key === active);
+  const at = open.length ? tabs.indexOf(open[0]) : -1, front = open.some((t) => t.key === active), apart = open.some((t) => t.own);
   for (const t of open) dropTab(t);
   await refresh();
   if (at >= 0) {
@@ -593,7 +745,8 @@ handle('rename', async (file, name) => {
     await openBook(to);
     const t = tabs.pop();
     tabs.splice(Math.min(at, tabs.length), 0, t);
-    if (!front) select(was);
+    if (apart) undock(t.key);
+    if (!front && (was === 'start' || tabOf(was))) select(was);
     else tellState();
   }
   return { file: to };

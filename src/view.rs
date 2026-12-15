@@ -329,11 +329,11 @@ fn clock(t: f64) -> String {
 pub const FRAME_HEAD: f64 = 20.0;
 
 /// The mark in the corner of a sheet: which side of the die this is, in small pips.
-/// After the pips, the tags the sheet carries.
+/// After the pips, the title the sheet was given (and how wide it is), and the tags it carries.
 ///
 /// Between the two, the level of the die (what it says, and how wide that is written at
 /// the size of the tags): a number in a small frame, which is pressed for the other levels.
-fn draw_mark(tags: &str, styled: &[(String, f64, f64, u32, u32)], level: Option<(&str, f64)>, f: usize, aff: &Aff, k: f64) {
+fn draw_mark(title: (&str, f64), tags: &str, styled: &[(String, f64, f64, u32, u32)], level: Option<(&str, f64)>, f: usize, aff: &Aff, k: f64) {
     let (mx, my, ms) = MARK_AT;
     if ms * k < 5.0 {
         return;
@@ -356,6 +356,12 @@ fn draw_mark(tags: &str, styled: &[(String, f64, f64, u32, u32)], level: Option<
         host::font(0, EM);
         host::text(said, (bw - wide) * u / 2.0, (bh * u - EM * 1.1) / 2.0 + EM * 0.85, ink(0.66));
         after = bx - mx + bw + ms * 0.3;
+    }
+    if !title.0.is_empty() && TAG_SIZE * k >= 4.5 {
+        host::xf(&aff.at(x0 + mx + after, y0 + my + (ms - TAG_SIZE * 1.1) / 2.0, TAG_SIZE / EM));
+        host::font(BOLD | if mark::reads_rtl(title.0).unwrap_or(false) { RTL } else { 0 }, EM);
+        host::text(title.0, 0.0, EM * 0.85, ink(0.85));
+        after += title.1 + ms * 0.4;
     }
     if !tags.is_empty() && TAG_SIZE * k >= 4.5 {
         let label = tag_label(tags);
@@ -520,6 +526,20 @@ impl App {
             self.draw_overlay();
         }
         host::frames_sweep();
+        // the page's text field lies over the note being written in, where this frame laid it - or nowhere.
+        // (The buttons that lie over it are cut out of it: they are seen, and pressed, as ever)
+        if !self.field_laid {
+            self.field_now = None;
+        }
+        self.field_laid = false;
+        let mut cuts = String::new();
+        if let Some(at) = self.field_now {
+            let (x0, y0, x1, y1) = (at.x, at.y + at.top, at.x + at.w, at.y + at.bot);
+            for b in self.ui.iter().filter(|b| b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0) {
+                cuts.push_str(&format!("{:.1},{:.1},{:.1},{:.1};", b.x, b.y, b.w, b.h));
+            }
+        }
+        host::field(self.field_now.as_ref(), &cuts);
         // pictures of sheets that are no longer in sight are let go
         let frame_no = self.frame_no;
         let gone: Vec<((usize, usize, u8), u32)> = self.layers.iter().filter(|(_, l)| l.used.wrapping_add(2) < frame_no).map(|(k, l)| (*k, l.id)).collect();
@@ -779,12 +799,14 @@ impl App {
         if style != 0 {
             host::style_on(style);
         }
+        let title = if mini { String::new() } else { real.map(|d| self.store.dice[d].faces[f].title.clone()).unwrap_or_default() };
+        let title_w = self.title_width(&title);
         let level = if mini { None } else { real.map(|d| self.level_mark(d)) };
         let styled = match real {
             Some(d) if !mini => self.mark_styles(d, f, &tags),
             _ => Vec::new(),
         };
-        draw_mark(&tags, &styled, level.as_ref().map(|l| (l.0.as_str(), l.1)), f, aff, if mini { k * 1.6 } else { k });
+        draw_mark((&title, title_w), &tags, &styled, level.as_ref().map(|l| (l.0.as_str(), l.1)), f, aff, if mini { k * 1.6 } else { k });
         if let Some(d) = real {
             self.draw_content(d, f, aff, vb);
         }
@@ -1021,8 +1043,26 @@ impl App {
         }
     }
 
-    /// The corner mark of a sheet with its tags, as a box on the paper: a click
-    /// there names the tags.
+    /// How wide the title of a sheet is written beside its pips, in paper units.
+    fn title_width(&mut self, title: &str) -> f64 {
+        if title.is_empty() { 0.0 } else { self.meas.width(BOLD, EM, title) * TAG_SIZE / EM }
+    }
+
+    /// Where the tags of a sheet begin in its corner, after its title: a click from there on
+    /// is for them. (A sheet without tags: nowhere.)
+    pub fn tags_from(&mut self, d: usize, f: usize) -> f64 {
+        if self.store.dice[d].faces[f].tags.is_empty() {
+            return f64::INFINITY;
+        }
+        let (mx, _, ms) = MARK_AT;
+        let (bx, _, bw, _) = level_frame(self.level_mark(d).1);
+        let title = self.store.dice[d].faces[f].title.clone();
+        let tw = self.title_width(&title);
+        sheet().0 + bx.max(mx) + bw + ms * 0.15 + if tw > 0.0 { tw + ms * 0.4 } else { 0.0 }
+    }
+
+    /// The corner mark of a sheet with its title and its tags, as a box on the paper: a click
+    /// there asks for them.
     pub fn mark_box(&mut self, d: usize, f: usize) -> (f64, f64, f64, f64) {
         let (mx, my, ms) = MARK_AT;
         let (x0, y0, _, _) = sheet();
@@ -1032,6 +1072,11 @@ impl App {
         let own = self.store.dice[d].faces[f].tags.clone();
         if let Some(last) = self.mark_styles(d, f, &own).last() {
             tw = tw.max(ms * 0.3 + (last.1 + last.2 + (last.4 >> 8) as f64 / 20.0) * TAG_SIZE / EM);
+        }
+        // (the title stands before them)
+        let title = self.store.dice[d].faces[f].title.clone();
+        if !title.is_empty() {
+            tw += self.title_width(&title) + ms * if tags.is_empty() { 0.3 } else { 0.4 };
         }
         // (between the pips and the tags stands the level of the die, in its frame)
         let (bx, _, bw, _) = level_frame(self.level_mark(d).1);
@@ -1182,6 +1227,18 @@ impl App {
             let found = if sought.is_empty() { Vec::new() } else { find_all(&self.store.dice[d].faces[f].blocks[bi].text, &sought) };
             let wl = if editing { bw / unit } else { (bw / unit).max(lay.w) };
             let (fl, fr, bar) = self.bar_sides(wl, sn.long);
+            // under fingers the note being written in is the page's own text field, laid over it: then
+            // its words, its caret and its selection are the field's, and only its frame is painted here
+            let field = if editing { self.field_here(d, f, id, style, &xf, wl, top, tall) } else { None };
+            if let Some(at) = field {
+                self.field_now = Some(at);
+                self.field_laid = true;
+                // (the line being written stays above a keyboard on the screen - with a line to spare, for the
+                // one that Enter begins: the browser would push the page to show the caret otherwise)
+                if let Some((_, _, _, cb, ..)) = self.field_lu() {
+                    self.caret_y = Some(at.y + cb * at.px + at.lh);
+                }
+            }
             if sn.long {
                 // too long for its sheet: a thin frame that ends above the buttons, and a bar to wind it by
                 let thin = 1.0 / px.max(0.05);
@@ -1202,9 +1259,11 @@ impl App {
                 (ylo, yhi) = (ylo.max(top - 3.0), yhi.min(top + tall + 3.0));
                 self.clip_y = (top, top + tall);
             }
-            self.paint_els = self.note_els(d, f, bi, editing, &lay);
-            self.paint(&lay, &xf, px, ylo, yhi, &hl, &found, caret);
-            self.paint_els = std::rc::Rc::new(Vec::new());
+            if field.is_none() {
+                self.paint_els = self.note_els(d, f, bi, editing, &lay);
+                self.paint(&lay, &xf, px, ylo, yhi, &hl, &found, caret);
+                self.paint_els = std::rc::Rc::new(Vec::new());
+            }
             if sn.long {
                 host::restore();
                 self.clip_y = (f64::NEG_INFINITY, f64::INFINITY);
@@ -1242,6 +1301,39 @@ impl App {
                 pen_sign(&aff.at(px, py, s / 16.0), ink(0.4));
             }
         }
+    }
+
+    /// Is the note being written in the page's own text field in this frame - and where does the field lie?
+    /// It is under fingers, where the note is seen squarely and upright - not on a die that turns, not
+    /// in the overview, a talk or the cards, not while a small field of the notebook's own asks for
+    /// something - and with letters large enough to be read. Elsewhere the note is painted as ever.
+    /// (`xf`: the note's layout to the canvas; `wl`: its width, `top`, `tall`: the part of it that shows -
+    /// all in units of its layout.)
+    #[allow(clippy::too_many_arguments)]
+    fn field_here(&mut self, d: usize, f: usize, id: u32, style: u32, xf: &Aff, wl: f64, top: f64, tall: f64) -> Option<FieldAt> {
+        if !self.own_field() || self.map || self.talk.is_some() || self.review.is_some() || self.prompt.is_some() || !self.is_editing(id) {
+            return None;
+        }
+        // (in a picture of the sheet: where that lies on the screen)
+        let scr = match self.lift {
+            Some(up) => up.after(xf),
+            None => *xf,
+        };
+        let m = scr.a.abs().max(1e-12);
+        if !(scr.a > 0.0 && (scr.d - scr.a).abs() < 1e-6 * m && scr.b.abs() < 1e-6 * m && scr.c.abs() < 1e-6 * m) {
+            return None;
+        }
+        if self.frame_of(d).m.mul_v(FN[f]).z < 0.999 {
+            return None;
+        }
+        let fc = self.face_of(style);
+        let (k, lead, face_id) = if fc.any { (fc.k, if fc.leading > 0.0 { fc.leading } else { 1.42 }, fc.id) } else { (1.0, 1.42, 0) };
+        let px = scr.a;
+        let font = EM * k * px;
+        if !font.is_finite() || font < FIELD_LEAST || !(scr.e.is_finite() && scr.f.is_finite()) {
+            return None;
+        }
+        Some(FieldAt { die: d, face: f, id, x: scr.e, y: scr.f, w: wl * px, px, font, lh: lead * font, ink: ink(0.93), rtl: self.rtl(), face_id, k, top: top * px, bot: (top + tall) * px })
     }
 
     /// Paint a laid out block. The transform `xf` maps layout units to the screen;
@@ -1526,7 +1618,7 @@ impl App {
                     Kind::Fence { h } => {
                         // a bracket as high as what it holds, drawn rather than written
                         let (x, y, w, th) = (it.x, it.y, it.w, (it.px * 0.065).max(0.6));
-                        let open = matches!(it.text.as_str(), "(" | "[" | "{");
+                        let open = matches!(it.text.as_str(), "(" | "[" | "{" | "⟨" | "⌊" | "⌈");
                         // (a closing bracket is the opening one, seen from the other side)
                         let at = |u: f64| if open { x + w * u } else { x + w * (1.0 - u) };
                         host::begin();
@@ -1534,6 +1626,27 @@ impl App {
                             "|" => {
                                 host::move_to(x + w / 2.0, y);
                                 host::line_to(x + w / 2.0, y + h);
+                            }
+                            "‖" => {
+                                host::move_to(x + w * 0.3, y);
+                                host::line_to(x + w * 0.3, y + h);
+                                host::move_to(x + w * 0.7, y);
+                                host::line_to(x + w * 0.7, y + h);
+                            }
+                            "⟨" | "⟩" => {
+                                host::move_to(at(0.9), y);
+                                host::line_to(at(0.15), y + h / 2.0);
+                                host::line_to(at(0.9), y + h);
+                            }
+                            "⌊" | "⌋" => {
+                                host::move_to(at(0.3), y);
+                                host::line_to(at(0.3), y + h);
+                                host::line_to(at(0.95), y + h);
+                            }
+                            "⌈" | "⌉" => {
+                                host::move_to(at(0.95), y);
+                                host::line_to(at(0.3), y);
+                                host::line_to(at(0.3), y + h);
                             }
                             "[" | "]" => {
                                 host::move_to(at(0.95), y);
@@ -2366,6 +2479,11 @@ impl App {
     /// Where the caret is on the screen: its x, and the top and the foot of its line.
     pub fn caret_screen(&mut self) -> Option<(f64, f64, f64)> {
         let ed = self.edit.clone()?;
+        // (in the page's text field, where that lies over the note: within what shows of it)
+        if let (Some(at), Some((_, cx, ct, cb, ..))) = (self.field_of(ed.id), self.field_lu()) {
+            let band = |v: f64| at.y + v.clamp(at.top, at.bot);
+            return Some((at.x + cx * at.px, band(ct * at.px), band(cb * at.px)));
+        }
         let bi = self.store.block_at(ed.die, ed.face, ed.id)?;
         let fr = self.frame_of(ed.die);
         if fr.m.mul_v(FN[ed.face]).z <= 0.05 {
@@ -2390,6 +2508,12 @@ impl App {
 
     /// The selection as a box on screen, to hang the tools on.
     pub fn sel_screen_box(&mut self) -> Option<(f64, f64, f64, f64)> {
+        if let Some(e) = self.edit.clone().filter(|e| e.s != e.e) {
+            if let (Some(at), Some((.., st, sb))) = (self.field_of(e.id), self.field_lu()) {
+                let band = |v: f64| at.y + v.clamp(at.top, at.bot);
+                return Some((at.x, band(st * at.px), at.x + at.w, band(sb * at.px)));
+            }
+        }
         let (die, face, bb) = if let Some(e) = self.edit.clone().filter(|e| e.s != e.e) {
             let bi = self.store.block_at(e.die, e.face, e.id)?;
             let lay = self.layout_for(e.die, e.face, bi, true);
@@ -2539,18 +2663,32 @@ impl App {
             }
             return out;
         }
-        // sheets, by the tags they carry: every word that is asked for is in one of them
+        // sheets, by the title they were given and the tags they carry: every word that is asked for is in one of them
         // (`death song`, `#death #song`: the sheets tagged with both)
         let words: Vec<&str> = q.split_whitespace().map(|w| w.trim_start_matches('#')).filter(|w| !w.is_empty()).collect();
         let mut sheets: Vec<(String, Target)> = Vec::new();
         if !words.is_empty() {
             for (di, d) in self.store.dice.iter().enumerate() {
+                // (a die that was given a name: its first sheet with something on it)
+                let name = d.name.to_lowercase();
+                if !name.is_empty() && !q.contains('#') && words.iter().all(|w| name.contains(w)) && sheets.len() < 8 {
+                    sheets.push((format!("⬡ {}", d.name), Target::Face { die: di, face: d.faces.iter().position(|f| !f.is_empty()).unwrap_or(0) }));
+                }
                 for (fi, f) in d.faces.iter().enumerate() {
-                    if f.tags.is_empty() {
+                    if f.tags.is_empty() && f.title.is_empty() {
                         continue;
                     }
                     let tags: Vec<String> = f.tags.split_whitespace().map(|t| t.to_lowercase()).collect();
-                    if !words.iter().all(|w| tags.iter().any(|t| t.contains(w))) {
+                    // (asked for with a #, a word is a tag)
+                    let title = if q.contains('#') { String::new() } else { f.title.to_lowercase() };
+                    if !words.iter().all(|w| title.contains(w) || tags.iter().any(|t| t.contains(w))) {
+                        continue;
+                    }
+                    if !f.title.is_empty() {
+                        if sheets.len() < 8 {
+                            let tags = tag_label(&f.tags);
+                            sheets.push((format!("▢ {}{}{tags}", f.title, if tags.is_empty() { "" } else { " · " }), Target::Face { die: di, face: fi }));
+                        }
                         continue;
                     }
                     // (called by its tags and by what it begins with - or, with no note on it, by its number)
@@ -2886,13 +3024,16 @@ impl App {
                 *slot = Some(titles[n.3].0.clone());
             }
         }
-        let die_name = |d: usize| first[d].clone().unwrap_or_else(|| unnamed[d].clone());
+        let own: Vec<String> = self.store.dice.iter().map(|d| d.name.clone()).collect();
+        // (the name it was given comes before both)
+        let die_name = |d: usize| Some(own[d].clone()).filter(|n| !n.is_empty()).or_else(|| first[d].clone()).unwrap_or_else(|| unnamed[d].clone());
 
         // first where everything goes, then - knowing how long the whole is - the painting
         struct Card {
             f: usize,
             x: f64,
             y: f64,
+            title: String,
             tags: String,
             names: Vec<(String, Target)>,
         }
@@ -2916,8 +3057,9 @@ impl App {
                     let from = names.partition_point(|n| (n.0, n.1) < (d, f));
                     let mine: Vec<(String, Target)> = names[from..].iter().take_while(|n| n.0 == d && n.1 == f).take(4).map(|n| titles[n.3].clone()).collect();
                     let tags = tag_label(&self.store.dice[d].faces[f].tags);
-                    tallest = tallest.max(mine.len() + usize::from(!tags.is_empty()));
-                    g.cards.push(Card { f, x: x0 + i as f64 * (s + gap), y, tags, names: mine });
+                    let title = self.store.dice[d].faces[f].title.clone();
+                    tallest = tallest.max(mine.len() + usize::from(!tags.is_empty()) + usize::from(!title.is_empty()));
+                    g.cards.push(Card { f, x: x0 + i as f64 * (s + gap), y, title, tags, names: mine });
                 }
                 y += th + 10.0 + tallest as f64 * lh + 20.0;
             }
@@ -2925,6 +3067,18 @@ impl App {
             groups.push(g);
         }
         let total = y + 90.0;
+        if let Some((v, t)) = self.map_glide {
+            // (slower by the same share in every moment, whatever time lies between two pictures)
+            const SLOWS: f64 = 0.0024;
+            let dt = (self.now - t).clamp(0.0, 64.0);
+            let left = v * (-SLOWS * dt).exp();
+            self.map_scroll += (v - left) / SLOWS;
+            let on = (0.0..=(total - h).max(0.0)).contains(&self.map_scroll) && left.abs() > 0.02;
+            self.map_glide = on.then_some((left, self.now));
+            if on {
+                host::frame();
+            }
+        }
         self.map_scroll = self.map_scroll.clamp(0.0, (total - h).max(0.0));
         // (on whole pixels, so that the miniatures can be laid down as they were painted)
         let scroll = (self.map_scroll * self.dpr).round() / self.dpr;
@@ -3042,13 +3196,19 @@ impl App {
                 }
                 // (said to whoever cannot see it: which sheet, and what is on it)
                 let said = {
-                    let name = self.t().sheet_n.replace("{}", &(f + 1).to_string());
+                    let name = self.sheet_said(d, f);
                     let about = if !c.tags.is_empty() { c.tags.clone() } else { c.names.first().map(|n| n.0.clone()).unwrap_or_default() };
                     if about.is_empty() { name } else { format!("{name}: {about}") }
                 };
                 self.ui.push(Btn { x, y, w: s, h: th, id: BtnId::Face(d, f), label: said, on: (d, f) == here });
-                // beneath it: its tags, and the names of what is written and drawn on it
+                // beneath it: its title, its tags, and the names of what is written and drawn on it
                 let mut ty = y + th + 8.0 + lh * 0.8;
+                if !c.title.is_empty() {
+                    let (label, lw) = fit(self, &c.title, BOLD, 13.0, s);
+                    host::font(BOLD | self.dir(&label), 13.0);
+                    host::text(&label, if rtl { x + s - lw } else { x }, ty, ink(0.95));
+                    ty += lh;
+                }
                 if !c.tags.is_empty() {
                     let (label, lw) = fit(self, &c.tags, ITAL, 12.0, s);
                     host::font(ITAL | self.dir(&label), 12.0);
@@ -3776,7 +3936,12 @@ impl App {
                 let mid = (bb.0 + bb.2) / 2.0;
                 let mid = if self.rtl() { w - mid } else { mid };
                 let mut y = bb.1 - px * 2.2 - 12.0 - more;
-                if y < 6.0 {
+                // (words chosen in the page's text field have the device's own menu above them, and its handles
+                // below: the row goes under the handles - or, where there is no room for it there, above after all)
+                let in_field = ed_sel && self.edit.as_ref().is_some_and(|e| self.field_of(e.id).is_some());
+                if in_field && bb.3 + 34.0 + px * 2.2 + more <= top - 6.0 {
+                    y = bb.3 + 34.0;
+                } else if y < 6.0 {
                     y = (bb.3 + 12.0).min(h - 90.0 - more);
                 }
                 for (a, z, tw) in rows {
@@ -3879,6 +4044,35 @@ impl App {
             let bw = (w - 24.0).min(if finding { 340.0 } else { 430.0 });
             let (x, y, px) = (if !finding { (w - bw) / 2.0 } else if self.rtl() { 12.0 } else { w - bw - 12.0 }, 14.0, 15.0);
             let chips_x = if finding { w - bw - 12.0 } else { x };
+            // (a sheet has two fields, one above the other: its title, and beneath it its tags - the one that is
+            // not being written in shows what it holds, and a press on it goes there)
+            let sheet = match p.kind {
+                PromptKind::SheetName(d, f) | PromptKind::SheetTags(d, f) if d < self.store.dice.len() => Some((d, f)),
+                _ => None,
+            };
+            let below = if sheet.is_some() { 46.0 } else { 0.0 };
+            let top_y = y;
+            let y = if matches!(p.kind, PromptKind::SheetTags(..)) { y + below } else { y };
+            if let Some((d, f)) = sheet {
+                let naming = matches!(p.kind, PromptKind::SheetName(..));
+                let (oy, what, held) = if naming { (top_y + below, u.sheet_tags_prompt, tag_label(&self.store.dice[d].faces[f].tags)) } else { (top_y, u.sheet_name_prompt, self.store.dice[d].faces[f].title.clone()) };
+                rrect(x, oy, bw, 40.0, 9.0);
+                host::fill(ground(0.98));
+                host::stroke(ink(0.25), 1.0);
+                let rtl = self.rtl();
+                let lw = self.meas.width(ITAL, 12.5, what);
+                host::font(ITAL | self.dir(what), 12.5);
+                host::text(what, if rtl { x + bw - 12.0 - lw } else { x + 12.0 }, oy + 25.0, ink(0.45));
+                let room = bw - lw - 40.0;
+                let mut shown = held.clone();
+                while shown.chars().count() > 2 && self.meas.width(0, px, &shown) > room {
+                    shown = shown.chars().take(shown.chars().count() - 2).collect::<String>().trim_end_matches('…').trim_end().to_string() + "…";
+                }
+                let tw = self.meas.width(0, px, &shown);
+                host::font(self.dir(&shown), px);
+                host::text(&shown, if rtl { x + bw - 22.0 - lw - tw } else { x + 22.0 + lw }, oy + 25.5, ink(0.75));
+                self.ui.push(Btn { x, y: oy, w: bw, h: 40.0, id: BtnId::SheetField(!naming), label: if held.is_empty() { what.to_string() } else { format!("{what}: {held}") }, on: false });
+            }
             rrect(x, y, bw, 40.0, 9.0);
             host::fill(ground(0.98));
             host::stroke(ink(0.5), 1.2);
@@ -3886,6 +4080,8 @@ impl App {
                 PromptKind::Find => u.find_prompt,
                 PromptKind::Name(_) => u.name_prompt,
                 PromptKind::SheetTags(..) => u.sheet_tags_prompt,
+                PromptKind::SheetName(..) => u.sheet_name_prompt,
+                PromptKind::DieName(_) => u.die_name_prompt,
                 PromptKind::Me => u.your_name,
             };
             // the label stands where reading begins; the text is set the way it reads
@@ -3912,9 +4108,9 @@ impl App {
                 }
                 host::edit_at(at(ce), y + 34.0);
             }
-            if let PromptKind::SheetTags(d, f) = p.kind {
-                // under the tags, what is known of the sheet - and who writes here
-                let mut ry = y + 46.0;
+            if let Some((d, f)) = sheet {
+                // under the two, what is known of the sheet - and who writes here
+                let mut ry = top_y + below + 46.0;
                 if d < self.store.dice.len() {
                     for line in self.meta_lines(d, f) {
                         self.chip(x, ry, &line, false, None, ITAL, 13.0, 10.0);

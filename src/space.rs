@@ -375,7 +375,7 @@ impl App {
         for &d in &roots {
             carries(&self.store, d, &mut keep);
         }
-        // a die is called after the first thing with a name on it - or after what its first note says
+        // a die is called by the name it was given; or after the first thing with a name on it - or after what its first note says
         let mut named: Vec<Option<(usize, f64, String)>> = vec![None; nd];
         for (name, t) in &self.index.titles {
             let (die, face, y) = match *t {
@@ -399,8 +399,9 @@ impl App {
             // a die with nothing on it that holds one die only is no place of its own: what it
             // holds stands where it would, and as large - or a notebook that was left outward
             // a few times would be a speck at the end of a long stem
+            // (one that was given a name is a place)
             loop {
-                if !self.store.dice[d].faces.iter().all(|f| f.is_empty()) {
+                if !self.store.dice[d].name.is_empty() || !self.store.dice[d].faces.iter().all(|f| f.is_empty()) {
                     break;
                 }
                 let mut inner = (0..SLOTS).filter_map(|slot| self.store.kid(d, slot).filter(|&k| keep[k]));
@@ -412,6 +413,7 @@ impl App {
             let die = &self.store.dice[d];
             let bare = die.faces.iter().all(|f| f.is_empty());
             let name = match &named[d] {
+                _ if !die.name.is_empty() => short(&die.name, 34),
                 Some(n) => short(&n.2, 34),
                 None => die.faces.iter().flat_map(|f| f.blocks.iter()).next().map(|b| short(&b.text, 34)).unwrap_or_default(),
             };
@@ -742,6 +744,15 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub fn space_pointer(&mut self, kind: u32, id: i32, x: f64, y: f64, ptype: u32, button: i32, mods: u32) -> bool {
         use crate::app::Drag;
+        if self.space.is_none() {
+            return false;
+        }
+        // (a press beside the field keeps the name that was typed, and closes it: no more than that)
+        let on_field = |app: &App| app.ui.iter().any(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+        if kind == 0 && self.prompt.is_some() && !on_field(self) {
+            self.keep_names();
+            self.close_prompt();
+        }
         let Some(mut sp) = self.space.take() else { return false };
         let touch = ptype == 1;
         let on_button = self.ui.iter().any(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
@@ -1216,9 +1227,11 @@ impl App {
                         if dim > 0.01 {
                             host::fill(if day { rgba(120, 108, 88, dim) } else { rgba(8, 9, 12, dim * 1.3) });
                         }
-                        // the tags of the sheet, after its pips: they lie on the paper, and are as
+                        // the title of the sheet and its tags, after its pips: they lie on the paper, and are as
                         // large as reads well from where the camera is - within what suits a sheet
-                        let tags = crate::app::tag_label(&self.store.dice[l.d].faces[l.f].tags);
+                        let title = self.store.dice[l.d].faces[l.f].title.clone();
+                        let bits = if title.is_empty() { ITAL } else { BOLD };
+                        let tags = [title, crate::app::tag_label(&self.store.dice[l.d].faces[l.f].tags)].join("  ").trim().to_string();
                         if !tags.is_empty() {
                             let (sx0, sy0, sx1, _) = sheet();
                             let (mx, my, ms) = MARK_AT;
@@ -1236,17 +1249,21 @@ impl App {
                                 if tall >= 7.0 && broad >= 0.45 * down {
                                     let unit = high / EM;
                                     // (no further than the sheet is wide)
-                                    let room = (sx1 - a0 - 0.03).max(0.05) / unit;
+                                    let mut room = (sx1 - a0 - 0.03).max(0.05) / unit;
+                                    // (the far side of a sheet that is seen at an angle is shorter, and the letters are not)
+                                    if let Some(far) = eye.spot(l.point(sx1, b0)) {
+                                        room = room.min((far.0 - s0.0).hypot(far.1 - s0.1) / along.max(1e-9) * EM - EM * 0.6).max(EM);
+                                    }
                                     let mut label = tags.clone();
-                                    while label.chars().count() > 4 && self.meas.width(ITAL, EM, &label) > room {
-                                        let keep = label.chars().count() * room as usize / (self.meas.width(ITAL, EM, &label) as usize).max(1);
+                                    while label.chars().count() > 4 && self.meas.width(bits, EM, &label) > room {
+                                        let keep = label.chars().count() * room as usize / (self.meas.width(bits, EM, &label) as usize).max(1);
                                         label = format!("{}…", label.chars().take(keep.clamp(3, label.chars().count() - 1) - 1).collect::<String>().trim_end());
                                     }
-                                    let tw = self.meas.width(ITAL, EM, &label);
+                                    let tw = self.meas.width(bits, EM, &label);
                                     host::xf(&Aff { a: (s1.0 - s0.0) / EM, b: (s1.1 - s0.1) / EM, c: (s2.0 - s0.0) / EM, d: (s2.1 - s0.1) / EM, e: s0.0, f: s0.1 });
                                     rrect(-EM * 0.3, -EM * 0.08, tw + EM * 0.6, EM * 1.3, EM * 0.3);
                                     host::fill(ground(0.78));
-                                    host::font(ITAL | self.dir(&label), EM);
+                                    host::font(bits | self.dir(&label), EM);
                                     host::text(&label, 0.0, EM * 0.92, ink(0.9));
                                     tagged.push((l.d, l.f, tall));
                                     host::xf_id();
@@ -1563,7 +1580,31 @@ impl App {
             let top = k.c + v3(0.0, 1.0, 0.0) * ((if k.bare { 0.1 } else { pb / pa.max(pb) * 0.5 + GAP + 0.07 }) * k.s);
             let Some((x, y, z)) = eye.spot(top) else { continue };
             let px = (f * 0.085 * k.s / z).clamp(0.0, 16.0);
-            if px < 8.5 || k.name.is_empty() || x < -80.0 || x > w + 80.0 || y < 20.0 || y > h - self.bar_h {
+            if px < 8.5 || x < -80.0 || x > w + 80.0 || y < 20.0 || y > h - self.bar_h {
+                continue;
+            }
+            // (over the name a circle: a press on it asks for the name of the die. A die with
+            // nothing on it is not drawn, and has none - unless it was given a name)
+            let own = !self.store.dice[k.d].name.is_empty();
+            if !self.store.ro && (!k.bare || own) {
+                let r = px * 0.5;
+                let (ox, oy) = (x, y - if k.name.is_empty() { px * 0.2 + r } else { px * 1.5 + px * 0.45 + r });
+                if oy - r > 0.0 && !in_hand.as_ref().is_some_and(|poly| point_in_poly(ox, oy, poly)) {
+                    let half = (if self.fingers { 20.0 } else { 12.0f64 }).max(r + 3.0);
+                    // (as much of the room about it as a finger needs - but none of the name beneath it)
+                    let foot = if k.name.is_empty() { oy + half } else { y - px * 1.5 };
+                    let hot = (self.hover.0 - ox).abs() <= half && self.hover.1 >= oy - half && self.hover.1 <= foot;
+                    host::begin();
+                    host::circle(ox, oy, r);
+                    host::fill(if own { ink(if hot { 0.95 } else { 0.7 }) } else { ground(0.82) });
+                    host::begin();
+                    host::circle(ox, oy, r);
+                    host::stroke(ink(if hot { 0.95 } else { 0.7 }), if hot { 2.2 } else { 1.4 });
+                    let label = if own { format!("{}: {}", self.t().die_name_prompt, k.name) } else { self.t().die_name_prompt.to_string() };
+                    self.ui.push(Btn { x: ox - half, y: oy - half, w: 2.0 * half, h: foot - oy + half, id: BtnId::SpaceName(k.d), label, on: false });
+                }
+            }
+            if k.name.is_empty() {
                 continue;
             }
             let tw = self.meas.width(BOLD, px, &k.name);
@@ -1597,7 +1638,10 @@ impl App {
             let row = px * 2.2 + gap;
             let mut y = margin + 40.0;
             let die = sp.knots.iter().find(|k| k.d == l.d).map(|k| k.name.clone()).unwrap_or_default();
-            let sheet_name = u.sheet_n.replace("{}", &(l.f + 1).to_string());
+            let sheet_name = match &self.store.dice[l.d].faces[l.f].title {
+                t if !t.is_empty() => t.clone(),
+                _ => u.sheet_n.replace("{}", &(l.f + 1).to_string()),
+            };
             let head = if die.is_empty() { sheet_name } else { format!("{die} · {sheet_name}") };
             self.chip(margin, y, &head, true, Some(BtnId::SpaceOpen), BOLD, px, pad);
             y += row;

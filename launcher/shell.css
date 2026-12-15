@@ -58,9 +58,16 @@ button { cursor: pointer; }
 .tab .name { overflow: hidden; text-overflow: ellipsis; }
 .tab .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--ink)); }
 .tab .unsaved { flex: none; width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--orange)); }
-.tab .x { flex: none; width: 18px; height: 18px; margin-inline-start: 1px; padding: 0; border: 0; border-radius: 5px; background: none; font: 15px/1 var(--serif); color: rgba(var(--ink), .5); opacity: 0; }
-.tab:hover .x, .tab[aria-selected="true"] .x, .tab .x:focus-visible { opacity: 1; }
-.tab .x:hover { background: rgba(var(--ink), .12); color: rgb(var(--ink)); }
+.tab .x, .tab .apart { flex: none; width: 18px; height: 18px; margin-inline-start: 1px; padding: 0; border: 0; border-radius: 5px; background: none; font: 15px/1 var(--serif); color: rgba(var(--ink), .5); opacity: 0; }
+.tab:hover :is(.x, .apart), .tab[aria-selected="true"] :is(.x, .apart), .tab :is(.x, .apart):focus-visible { opacity: 1; }
+.tab :is(.x, .apart):hover { background: rgba(var(--ink), .12); color: rgb(var(--ink)); }
+.tab .apart { display: grid; place-items: center; }
+.tab .apart svg { width: 12px; height: 12px; display: block; }
+.tab .apart + .x { margin-inline-start: -5px; }
+.pulling, .pulling * { cursor: grabbing !important; }
+/* (a notebook in a window of its own: one tab, as wide as its name, and the way back beside it) */
+.own .tab { max-width: calc(100vw - 60px); cursor: default; }
+.own .tab :is(.x, .apart) { opacity: 1; }
 .tab.home { padding: 0 10px; }
 .tab.home svg { width: 19px; height: 19px; display: block; }
 .tab.loading .name { opacity: .55; }

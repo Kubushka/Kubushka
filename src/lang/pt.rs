@@ -48,6 +48,8 @@ pub static LANG: Lang = Lang {
         scripts_off: "scripts desligados: clique para executá-los",
         scripts_on: "scripts em execução: clique para interrompê-los",
         sheet_tags_prompt: "etiquetas desta folha",
+        sheet_name_prompt: "título desta folha",
+        die_name_prompt: "nome deste dado",
         connect_hint: "clique naquilo para onde isto deve apontar — Esc cancela",
         not_on_sheet: "isso ainda não está em nenhuma folha",
         no_such_name: "não há nada com esse nome",
@@ -153,7 +155,7 @@ Cada face é uma folha de papel. **Clique em qualquer lugar e escreva.** Markdow
         wells: "## Um dado por folha
 Sob o meio de cada folha repousa um dado menor, com seis folhas próprias. Só se vê a caminho dele: **Ctrl + roda**, e está-se nele. Ao afastar-se, vê-se que este dado também repousa sob uma folha. E assim continua, nos dois sentidos. E **Page Down** leva a um dado *por baixo* deste — do mesmo tamanho, mais seis folhas — e **Page Up** volta a subir (com os dedos: em **⋯**).",
         where_to: "## Para onde ir
-As pintas no canto contam as folhas. [[Escrever]] está na dois, [[Links]] na três, [[Desenhar]] na quatro, [[Dados dentro de dados]] na cinco, e o [[Colofão]] — com o código-fonte do próprio programa — na seis. Clique num nome, ou no fio que sai dele; o **mapa** mostra todos os dados de uma só vez — e, com **3D**, no espaço: arraste para girar, clique numa folha ou num fio para voar até lá. Ali as etiquetas de uma folha aparecem escritas na própria folha. **C** traz para o meio o dado sob o ponteiro, e o espaço passa a girar à volta dele.
+As pintas no canto contam as folhas. [[Escrever]] está na dois, [[Links]] na três, [[Desenhar]] na quatro, [[Dados dentro de dados]] na cinco, e o [[Colofão]] — com o código-fonte do próprio programa — na seis. Clique num nome, ou no fio que sai dele; o **mapa** mostra todos os dados de uma só vez — e, com **3D**, no espaço: arraste para girar, clique numa folha ou num fio para voar até lá. Ali as etiquetas de uma folha aparecem escritas na própria folha. **C** traz para o meio o dado sob o ponteiro, e o espaço passa a girar à volta dele. O círculo por cima de um dado dá-lhe um nome.
 
 ![[Lema]]",
         writing: "# Escrever
@@ -170,6 +172,8 @@ As letras ficam do tamanho que aparentavam quando a nota foi iniciada. Aproxime-
 Arraste sobre as palavras para selecioná-las. Um duplo clique apanha a palavra, um terceiro clique a nota inteira. Ou comece no papel em branco e lance um **laço** em volta de palavras e tinta; a ferramenta *laço* faz isso em qualquer lugar, e o botão direito do mouse também.
 
 Aparece uma fileira de ferramentas. **N** *I* ~~R~~ ==M== `código` fazem o que dizem, **[[ ]]** transforma as palavras num link, **conectar** pede um clique naquilo para onde elas devem apontar, **extrair** transfere tudo para uma nota própria.
+
+No Android, mantenha um dedo parado sobre papel em branco e ali começa uma nota. Um dedo pousado numa nota seleciona-a; um toque na nota selecionada — ou no seu lápis — escreve nela. A nota abre-se então no próprio campo de texto do telefone, perto o bastante para ler: as alças do telefone selecionam palavras nela e o seu menu recorta, copia e cola. Um toque ao lado da nota sai dela.
 
 Arraste uma nota, uma imagem ou um desenho para mudá-lo de lugar. Na nota em que se escreve, arrastar seleciona palavras; as duas alças nas laterais servem para movê-la e ajustar a largura. **Ctrl + Z** desfaz. **Ctrl + C** copia o que está selecionado, **Ctrl + X** recorta e **Ctrl + V** coloca onde está o ponteiro — em outra folha também. Palavras marcadas em uma página da web podem ser arrastadas para o papel: viram uma nota.",
         media_hint: "Imagens, som e filme também cabem no papel — veja [[Imagens, som, filme]], no dado que repousa sob esta folha.",
@@ -217,7 +221,7 @@ Quando nenhuma nota está em edição — **Esc** sai da nota — cada ferrament
 
 Um filtro é feito de `#etiqueta`, `[[Nome]]` (com link para lá), uma palavra ou `\"algumas palavras\"` (contém essas palavras), `sheet:here`, `die:here`, `sheet:#etiqueta`, e `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Um espaço significa *e*, `|` significa *ou*, `-` significa *não*, parênteses agrupam, `limit:5` encurta a lista. Sem `is:`, uma lista contém notas — e as folhas que têm a etiqueta pedida, ou que foram começadas ou alteradas quando, ou por quem, ela pergunta.",
         sheets: "## Folhas
-Uma folha tem etiquetas próprias: clique nas pintas do canto, ou pressione **#**. **Ctrl + F** encontra uma folha pelas suas etiquetas: `#noite`, ou várias de uma vez. Esta leva a etiqueta *noite*, e a folha de estilo abaixo chega até ela como `.sheet`:
+Uma folha tem título e etiquetas próprias: clique nas pintas do canto, ou pressione **#** para as etiquetas. **Ctrl + F** encontra uma folha pelo seu título e pelas suas etiquetas: `#noite`, ou várias de uma vez. Esta leva a etiqueta *noite*, e a folha de estilo abaixo chega até ela como `.sheet`:
 
 ```css
 .sheet[data-tag=\"noite\"] {

@@ -19,6 +19,9 @@
   };
   // the die Kubushka is named after, drawn in the ink and on the paper of the page
   const DIE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" class="die"><g fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M160 34 272 92 272 222 160 286 48 222 48 92Z" fill="var(--sheet)"/><path d="M48 92 160 152 272 92M160 152V286"/></g><g fill="currentColor"><ellipse cx="160" cy="92" rx="24" ry="12.5"/><ellipse cx="104" cy="189" rx="10.5" ry="20" transform="rotate(-3 104 189)"/><ellipse cx="216" cy="189" rx="10.5" ry="20" transform="rotate(3 216 189)"/></g></svg>`;
+  // two windows, one beneath the other
+  const APART = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4V2.5h7.5V10H12M2.5 6H10v7.5H2.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+  const sign = (svg) => document.createRange().createContextualFragment(svg).firstChild;
   const die = () => document.createRange().createContextualFragment(DIE).firstChild;
 
   const boot = await launcher.ask('boot');
@@ -96,6 +99,24 @@
 
   // ---------------------------------------------------------------- the tabs
 
+  /// A tab that is pulled down out of the strip becomes a window of its own, where it is let go of.
+  /// (The strip is written anew now and then, so the window is listened to, and not the tab.)
+  function pull(e, key) {
+    if (phone || e.button !== 0 || e.target.closest('button')) return;
+    const strip = $('strip'), out = (m) => m.clientY > strip.offsetHeight + 14 || m.clientY < -14;
+    const move = (m) => document.documentElement.classList.toggle('pulling', out(m));
+    const end = (m) => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      document.documentElement.classList.remove('pulling');
+      if (m.type === 'pointerup' && out(m)) launcher.ask('undock', key, { x: m.screenX, y: m.screenY });
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  }
+
   function renderTabs() {
     const strip = $('strip'), tabs = $('tabs');
     strip.className = [boot.frameless ? 'frameless' : '', boot.platform === 'darwin' ? 'mac' : '', boot.platform === 'win32' ? 'windows' : '', st.full ? 'full' : ''].join(' ').trim();
@@ -107,10 +128,12 @@
         class: 'tab' + (tab.loading ? ' loading' : ''), role: 'tab', tabindex: '0', 'aria-selected': String(st.active === tab.key), title: tab.name,
         onclick: go(tab.key), onkeydown: onKey(tab.key),
         onauxclick: (e) => { if (e.button === 1) launcher.ask('close', tab.key); },
+        onpointerdown: (e) => pull(e, tab.key),
       },
       tab.color ? el('span', { class: 'dot c' + tab.color }) : null,
       el('span', { class: 'name', text: tab.name }),
       tab.touched ? el('span', { class: 'unsaved', title: t('unsaved', tab.name) }) : null,
+      phone ? null : el('button', { class: 'apart', 'aria-label': t('undock') + ': ' + tab.name, title: t('undock'), onclick: (e) => { e.stopPropagation(); launcher.ask('undock', tab.key); } }, sign(APART)),
       el('button', { class: 'x', 'aria-label': t('close') + ': ' + tab.name, title: t('close'), text: '×', onclick: (e) => { e.stopPropagation(); launcher.ask('close', tab.key); } }))));
     // (the coloured dot of a tab takes its colour from the same five inks)
     for (const d of tabs.querySelectorAll('.dot')) d.style.background = 'rgb(var(--c))';
@@ -366,6 +389,7 @@
         el('button', { class: 'chip', role: 'menuitem', text: t('duplicate'), onclick: act(async () => { const r = await launcher.ask('duplicate', b.file); if (failed(r)) toast(ui.bad); else setTimeout(() => focusCard(r.file), 60); }) }),
         el('button', { class: 'chip' + (b.template ? ' on' : ''), role: 'menuitemcheckbox', 'aria-checked': String(!!b.template), 'data-act': 'template', text: t(b.template ? 'no_template' : 'as_template'), onclick: act(() => { launcher.ask('template', b.file, !b.template); }) }),
         pips(b.color, (c) => launcher.ask('color', b.file, c)),
+        phone ? null : el('button', { class: 'chip', role: 'menuitem', text: t('undock'), onclick: act(() => { renderGrid(); launcher.ask('undock', b.file); }) }),
         el('button', { class: 'chip', role: 'menuitem', text: t('reveal'), onclick: act(() => { renderGrid(); launcher.ask('reveal', b.file); }) }),
         el('button', { class: 'chip red', role: 'menuitem', text: t('del'), onclick: act(() => { ui.confirming = b.file; renderGrid(); const y = document.querySelector('.confirm .chip'); if (y) y.focus(); }) })));
     }

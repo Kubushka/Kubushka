@@ -377,7 +377,7 @@ pub struct LinkSpan {
     pub depth: u8,
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Layout {
     pub items: Vec<Item>,
     pub lines: Vec<Line>,
@@ -1194,7 +1194,7 @@ fn code_toks(t: &str, lo: usize, hi: usize, fam: u8, rem: &mut bool, toks: &mut 
 }
 
 /// The signs of mathematics by the names TeX has for them.
-const SIGNS: &str = "alpha α beta β gamma γ delta δ epsilon ε varepsilon ε zeta ζ eta η theta θ vartheta ϑ iota ι kappa κ lambda λ mu μ nu ν xi ξ pi π rho ρ sigma σ tau τ upsilon υ phi φ varphi φ chi χ psi ψ omega ω Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Phi Φ Psi Ψ Omega Ω sum ∑ prod ∏ int ∫ oint ∮ infty ∞ partial ∂ nabla ∇ cdot · times × div ÷ pm ± mp ∓ le ≤ leq ≤ ge ≥ geq ≥ ne ≠ neq ≠ approx ≈ equiv ≡ sim ∼ propto ∝ to → rightarrow → leftarrow ← leftrightarrow ↔ Rightarrow ⇒ Leftarrow ⇐ Leftrightarrow ⇔ implies ⇒ iff ⇔ mapsto ↦ in ∈ notin ∉ subset ⊂ subseteq ⊆ supset ⊃ cup ∪ cap ∩ emptyset ∅ forall ∀ exists ∃ neg ¬ land ∧ lor ∨ oplus ⊕ otimes ⊗ perp ⊥ angle ∠ circ ∘ bullet • star ⋆ dots … ldots … cdots ⋯ ell ℓ hbar ℏ aleph ℵ langle ⟨ rangle ⟩ lfloor ⌊ rfloor ⌋ lceil ⌈ rceil ⌉ ll ≪ gg ≫ cong ≅ prime ′ deg ° triangle △ setminus ∖ mid ∣ parallel ∥ therefore ∴ because ∵";
+const SIGNS: &str = "alpha α beta β gamma γ delta δ epsilon ε varepsilon ε zeta ζ eta η theta θ vartheta ϑ iota ι kappa κ lambda λ mu μ nu ν xi ξ pi π rho ρ sigma σ tau τ upsilon υ phi φ varphi φ chi χ psi ψ omega ω Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Phi Φ Psi Ψ Omega Ω sum ∑ prod ∏ int ∫ oint ∮ infty ∞ partial ∂ nabla ∇ cdot · times × div ÷ pm ± mp ∓ le ≤ leq ≤ ge ≥ geq ≥ ne ≠ neq ≠ approx ≈ equiv ≡ sim ∼ propto ∝ to → rightarrow → leftarrow ← leftrightarrow ↔ Rightarrow ⇒ Leftarrow ⇐ Leftrightarrow ⇔ implies ⇒ iff ⇔ mapsto ↦ in ∈ notin ∉ subset ⊂ subseteq ⊆ supset ⊃ cup ∪ cap ∩ emptyset ∅ forall ∀ exists ∃ neg ¬ land ∧ lor ∨ oplus ⊕ otimes ⊗ perp ⊥ angle ∠ circ ∘ bullet • star ⋆ dots … ldots … cdots ⋯ ell ℓ hbar ℏ aleph ℵ langle ⟨ rangle ⟩ lfloor ⌊ rfloor ⌋ lceil ⌈ rceil ⌉ ll ≪ gg ≫ cong ≅ prime ′ deg ° triangle △ setminus ∖ mid ∣ parallel ∥ therefore ∴ because ∵ supseteq ⊇ subsetneq ⊊ supsetneq ⊋ nsubseteq ⊈ sqsubseteq ⊑ sqcup ⊔ sqcap ⊓ uplus ⊎ bigcup ⋃ bigcap ⋂ bigwedge ⋀ bigvee ⋁ bigoplus ⊕ bigotimes ⊗ coprod ∐ iint ∬ iiint ∭ wedge ∧ vee ∨ lnot ¬ top ⊤ bot ⊥ vdash ⊢ models ⊨ dashv ⊣ varnothing ∅ complement ∁ nmid ∤ nparallel ∦ simeq ≃ asymp ≍ doteq ≐ triangleq ≜ prec ≺ succ ≻ preceq ≼ succeq ≽ lhd ⊲ rhd ⊳ unlhd ⊴ unrhd ⊵ triangleleft ⊲ triangleright ⊳ trianglelefteq ⊴ trianglerighteq ⊵ rtimes ⋊ ltimes ⋉ wr ≀ ast ∗ diamond ⋄ odot ⊙ ominus ⊖ oslash ⊘ uparrow ↑ downarrow ↓ updownarrow ↕ longrightarrow → longleftarrow ← Longrightarrow ⇒ Longleftrightarrow ⇔ longmapsto ↦ hookrightarrow ↪ twoheadrightarrow ↠ nearrow ↗ searrow ↘ gets ← ni ∋ nexists ∄ nleq ≰ ngeq ≱ lesssim ≲ gtrsim ≳ ncong ≇ nequiv ≢ measuredangle ∡ Re ℜ Im ℑ wp ℘ vdots ⋮ ddots ⋱ lVert ‖ rVert ‖ Vert ‖ lvert | rvert | vert | backslash \\ square □ Box □ blacksquare ∎ qed ∎ dagger † ddagger ‡ varpi ϖ varrho ϱ varsigma ς Upsilon Υ lt < gt > colon : smallsetminus ∖ lbrace { rbrace } clubsuit ♣ diamondsuit ♢ heartsuit ♡ spadesuit ♠ checkmark ✓ beth ℶ";
 /// Letters and figures set high and set low, each after the plain one.
 const HIGH: &str = "0⁰1¹2²3³4⁴5⁵6⁶7⁷8⁸9⁹+⁺−⁻-⁻=⁼(⁽)⁾nⁿiⁱaᵃbᵇcᶜdᵈeᵉfᶠgᵍhʰjʲkᵏlˡmᵐoᵒpᵖrʳsˢtᵗuᵘvᵛwʷxˣyʸzᶻTᵀ";
 const LOW: &str = "0₀1₁2₂3₃4₄5₅6₆7₇8₈9₉+₊−₋-₋=₌(₍)₎aₐeₑhₕiᵢjⱼkₖlₗmₘnₙoₒpₚrᵣsₛtₜuᵤvᵥxₓ";
@@ -1247,7 +1247,7 @@ impl MBox {
 /// of its own (`alone`) fractions are full size and sums carry their bounds above
 /// and below. `wd` measures a piece of writing.
 pub fn formula(src: &str, px: f64, alone: bool, wd: &mut dyn FnMut(u8, f64, &str) -> f64) -> MBox {
-    let mut m = Maths { c: src.chars().collect(), i: 0, wd, cell: false, lead: false };
+    let mut m = Maths { c: src.chars().collect(), i: 0, wd, cell: false, lead: false, fenced: 0 };
     let mut out = MBox::default();
     while m.i < m.c.len() {
         let b = m.run(false, px, alone);
@@ -1267,6 +1267,8 @@ struct Maths<'a> {
     cell: bool,
     /// What is set next follows something (the right side of an equation that is lined up).
     lead: bool,
+    /// How many `\left` are open: what is being set ends at their `\right`.
+    fenced: u32,
 }
 
 impl Maths<'_> {
@@ -1279,9 +1281,9 @@ impl Maths<'_> {
     /// room around it), 2 a sum or the like, 3 a comma.
     fn sign(&mut self, ch: char, px: f64, alone: bool) -> (MBox, u8) {
         let ch = if ch == '-' { '−' } else { ch };
-        let kind = if "+−=<>≤≥≠≈≡∼∝→←↔⇒⇐⇔↦∈∉⊂⊆⊃∪∩×÷·±∓∧∨⊕⊗≪≫≅∖∣∥".contains(ch) {
+        let kind = if "+−=<>≤≥≠≈≡∼∝→←↔⇒⇐⇔↦∈∉⊂⊆⊃∪∩×÷·±∓∧∨⊕⊗≪≫≅∖∣∥⊇⊊⊋⊈⊑⊔⊓⊎⊢⊨⊣≃≍≐≜≺≻≼≽⊲⊳⊴⊵⋊⋉≀∗⋄⊙⊖⊘↑↓↪↠∋≰≱≲≳≇≢∤∦".contains(ch) {
             1
-        } else if "∑∏∫∮".contains(ch) {
+        } else if "∑∏∫∮∬∭⋃⋂⋀⋁∐".contains(ch) {
             2
         } else if ch == ',' || ch == ';' || ch == ':' {
             3
@@ -1342,6 +1344,9 @@ impl Maths<'_> {
         let mut fresh = !std::mem::take(&mut self.lead);
         while let Some(&ch) = self.c.get(self.i) {
             // (in a matrix, a cell ends at `&`, a row at `\\`, and all of it at `\end`)
+            if self.fenced > 0 && !group && ch == '\\' && self.c[self.i + 1..].starts_with(&['r', 'i', 'g', 'h', 't']) && !self.c.get(self.i + 6).is_some_and(|x| x.is_ascii_alphabetic()) {
+                break;
+            }
             if self.cell && !group && (ch == '&' || ch == '\\' && (self.c.get(self.i + 1) == Some(&'\\') || self.c[self.i + 1..].starts_with(&['e', 'n', 'd', '{']))) {
                 break;
             }
@@ -1409,7 +1414,9 @@ impl Maths<'_> {
             last = (b.up, b.down);
             let x = out.w + pad;
             out.add(b, x, 0.0);
-            out.w += pad + if kind == 3 { px * 0.16 } else { 0.0 };
+            // (a comma alone in braces is the comma of a number, `3{,}14`: nothing after it)
+            let lone = group && x == 0.0 && self.c.get(self.i) == Some(&'}');
+            out.w += pad + if kind == 3 && !lone { px * 0.16 } else { 0.0 };
             fresh = kind == 1 || ch == '(' || ch == '[';
         }
         out
@@ -1556,6 +1563,86 @@ impl Maths<'_> {
         b
     }
 
+    /// The bracket named after `\left` or `\right` (nothing for a dot).
+    fn delim(&mut self) -> String {
+        while self.c.get(self.i) == Some(&' ') {
+            self.i += 1;
+        }
+        let Some(&ch) = self.c.get(self.i) else { return String::new() };
+        self.i += 1;
+        if ch != '\\' {
+            return match ch {
+                '.' => String::new(),
+                '<' => "⟨".to_string(),
+                '>' => "⟩".to_string(),
+                x => x.to_string(),
+            };
+        }
+        let from = self.i;
+        while self.c.get(self.i).is_some_and(|x| x.is_ascii_alphabetic()) {
+            self.i += 1;
+        }
+        if self.i == from {
+            let ch = self.c.get(self.i).copied().unwrap_or(' ');
+            self.i += 1;
+            return if ch == '|' { "‖".to_string() } else { ch.to_string() };
+        }
+        let name: String = self.c[from..self.i].iter().collect();
+        match name.as_str() {
+            "langle" => "⟨",
+            "rangle" => "⟩",
+            "lfloor" => "⌊",
+            "rfloor" => "⌋",
+            "lceil" => "⌈",
+            "rceil" => "⌉",
+            "lbrace" => "{",
+            "rbrace" => "}",
+            "lVert" | "rVert" | "Vert" => "‖",
+            _ => "|",
+        }
+        .to_string()
+    }
+
+    /// What stands between two brackets, and the brackets: written, if it is no higher
+    /// than a line; drawn as high as it is, if it is.
+    fn fence(&mut self, inner: MBox, open: &str, close: &str, px: f64) -> MBox {
+        let mut b = MBox::default();
+        if inner.up <= px * 0.86 && inner.down <= px * 0.34 {
+            let mut x = 0.0;
+            if !open.is_empty() {
+                let o = self.text(open, false, px);
+                x = o.w;
+                b.add(o, 0.0, 0.0);
+            }
+            let w = inner.w;
+            b.add(inner, x, 0.0);
+            x += w;
+            if !close.is_empty() {
+                let c = self.text(close, false, px);
+                let cw = c.w;
+                b.add(c, x, 0.0);
+                x += cw;
+            }
+            b.w = x;
+            return b;
+        }
+        let (top, whole, iw) = (-inner.up, inner.up + inner.down, inner.w);
+        let width = |which: &str| px * match which { "" => 0.0, "|" => 0.2, "[" | "]" | "⌊" | "⌋" | "⌈" | "⌉" => 0.3, "‖" | "⟨" | "⟩" => 0.34, _ => 0.42 };
+        let pad = px * 0.1;
+        let (ow, cw) = (width(open), width(close));
+        if !open.is_empty() {
+            b.bits.push(MBit { x: 0.0, y: top - px * 0.06, w: ow, px, text: open.to_string(), ital: false, what: 3, h: whole + px * 0.12 });
+        }
+        b.add(inner, ow + pad, 0.0);
+        if !close.is_empty() {
+            b.bits.push(MBit { x: ow + pad + iw + pad, y: top - px * 0.06, w: cw, px, text: close.to_string(), ital: false, what: 3, h: whole + px * 0.12 });
+        }
+        b.w = ow + pad + iw + pad + cw;
+        b.up += px * 0.06;
+        b.down += px * 0.06;
+        b
+    }
+
     fn cmd(&mut self, px: f64, alone: bool) -> Option<(MBox, u8)> {
         self.i += 1;
         let from = self.i;
@@ -1572,6 +1659,7 @@ impl Maths<'_> {
                 Some(';') => Some((MBox::gap(px * 0.28), 0)),
                 Some(' ' | '\\') => Some((MBox::gap(px * 0.3), 0)),
                 Some('!') | None => None,
+                Some('|') => Some((self.sign('‖', px, false).0, 0)),
                 Some(x) => Some((self.sign(x, px, false).0, 0)),
             };
         }
@@ -1592,7 +1680,7 @@ impl Maths<'_> {
                 b.w = w + 2.0 * side;
                 b
             }
-            "binom" => {
+            "binom" | "dbinom" | "tbinom" => {
                 // one over the other, in brackets and without a stroke
                 let s = if alone { px } else { px * 0.74 };
                 let (over, under) = (self.arg(s), self.arg(s));
@@ -1614,9 +1702,9 @@ impl Maths<'_> {
                 b.add(close, x, sink);
                 b
             }
-            "lim" | "max" | "min" | "sup" | "inf" => {
+            "lim" | "max" | "min" | "sup" | "inf" | "limsup" | "liminf" => {
                 // (on a line of its own, what it runs over stands beneath it)
-                let mut b = self.text(&name, false, px);
+                let mut b = self.text(match name.as_str() { "limsup" => "lim sup", "liminf" => "lim inf", n => n }, false, px);
                 if !matches!(self.c.get(self.i), Some('_' | '^')) {
                     b.w += px * 0.14;
                 }
@@ -1647,7 +1735,25 @@ impl Maths<'_> {
                 b.w = x + hook + bw + px * 0.12;
                 b
             }
-            "text" | "mathrm" | "mathbf" | "mathit" | "mathcal" | "operatorname" | "mathbb" => {
+            "bmod" | "mod" | "pmod" => {
+                // (the remainder: `a mod n`, or `(mod n)` after a congruence)
+                let mut b = MBox::gap(px * 0.28);
+                let word = self.text(if name == "pmod" { "(mod" } else { "mod" }, false, px);
+                let (x, w) = (b.w, word.w);
+                b.add(word, x, 0.0);
+                b.w = x + w + px * 0.28;
+                if name == "pmod" {
+                    let n = self.arg(px);
+                    let (x, w) = (b.w, n.w);
+                    b.add(n, x, 0.0);
+                    let close = self.text(")", false, px);
+                    let cw = close.w;
+                    b.add(close, x + w, 0.0);
+                    b.w = x + w + cw;
+                }
+                b
+            }
+            "text" | "textrm" | "textbf" | "textit" | "mathrm" | "mathbf" | "mathit" | "mathcal" | "mathfrak" | "mathscr" | "mathsf" | "mathtt" | "operatorname" | "mathbb" => {
                 // (what stands in the braces, as it stands)
                 let mut s = String::new();
                 while self.c.get(self.i) == Some(&' ') {
@@ -1675,15 +1781,16 @@ impl Maths<'_> {
                 if name == "mathbb" {
                     s = s.chars().map(|x| "RℝNℕZℤQℚCℂPℙHℍ".split_once(x).and_then(|p| p.1.chars().next()).filter(|_| x.is_ascii()).unwrap_or(x)).collect();
                 }
-                self.text(&s, name == "mathit", px)
+                self.text(&s, name == "mathit" || name == "textit", px)
             }
-            "vec" | "hat" | "bar" | "overline" | "dot" | "tilde" => {
+            "vec" | "overrightarrow" | "hat" | "widehat" | "bar" | "overline" | "dot" | "ddot" | "tilde" | "widetilde" => {
                 let mut b = self.arg(px);
                 let mark = match name.as_str() {
-                    "vec" => '\u{20d7}',
-                    "hat" => '\u{302}',
+                    "vec" | "overrightarrow" => '\u{20d7}',
+                    "hat" | "widehat" => '\u{302}',
                     "dot" => '\u{307}',
-                    "tilde" => '\u{303}',
+                    "ddot" => '\u{308}',
+                    "tilde" | "widetilde" => '\u{303}',
                     _ => ' ',
                 };
                 if mark != ' ' {
@@ -1697,8 +1804,25 @@ impl Maths<'_> {
                 }
                 b
             }
-            "left" | "right" | "big" | "Big" | "bigg" | "displaystyle" | "limits" | "nolimits" => {
-                if self.c.get(self.i) == Some(&'.') {
+            "left" => {
+                // brackets that grow with what they hold
+                let open = self.delim();
+                self.fenced += 1;
+                let (cell, lead) = (std::mem::take(&mut self.cell), std::mem::take(&mut self.lead));
+                let inner = self.run(false, px, alone);
+                self.cell = cell;
+                self.lead = lead;
+                self.fenced -= 1;
+                let close = if self.c[self.i.min(self.c.len())..].starts_with(&['\\', 'r', 'i', 'g', 'h', 't']) {
+                    self.i += 6;
+                    self.delim()
+                } else {
+                    String::new()
+                };
+                self.fence(inner, &open, &close, px)
+            }
+            "right" | "big" | "Big" | "bigg" | "Bigg" | "bigl" | "bigr" | "Bigl" | "Bigr" | "displaystyle" | "textstyle" | "limits" | "nolimits" | "boldsymbol" | "bm" => {
+                if name == "right" && self.c.get(self.i) == Some(&'.') {
                     self.i += 1;
                 }
                 return None;
@@ -1827,6 +1951,7 @@ fn tex_cmd(c: &[char], i: &mut usize) -> String {
         return match ch {
             Some(',' | ';' | ':' | ' ' | '\\') => " ".to_string(),
             Some('!') | None => String::new(),
+            Some('|') => "‖".to_string(),
             Some(x) => x.to_string(),
         };
     }
@@ -1856,14 +1981,25 @@ fn tex_cmd(c: &[char], i: &mut usize) -> String {
             out.push_str(&whole(tex_arg(c, i)));
             out
         }
-        "text" | "mathrm" | "mathbf" | "mathit" | "mathcal" | "operatorname" => tex_arg(c, i),
+        "text" | "textrm" | "textbf" | "textit" | "mathrm" | "mathbf" | "mathit" | "mathcal" | "mathfrak" | "mathscr" | "mathsf" | "mathtt" | "operatorname" => tex_arg(c, i),
+        "bmod" | "mod" => " mod ".to_string(),
+        "pmod" => format!(" (mod {})", tex_arg(c, i)),
+        "limsup" => "lim sup".to_string(),
+        "liminf" => "lim inf".to_string(),
         "mathbb" => tex_arg(c, i).chars().map(|x| "RℝNℕZℤQℚCℂPℙHℍ".split_once(x).and_then(|p| p.1.chars().next()).filter(|_| x.is_ascii()).unwrap_or(x)).collect(),
-        "vec" => over(c, i, '\u{20d7}'),
-        "hat" => over(c, i, '\u{302}'),
+        "vec" | "overrightarrow" => over(c, i, '\u{20d7}'),
+        "hat" | "widehat" => over(c, i, '\u{302}'),
+        "ddot" => over(c, i, '\u{308}'),
+        "widetilde" => over(c, i, '\u{303}'),
         "bar" | "overline" => over(c, i, '\u{304}'),
         "dot" => over(c, i, '\u{307}'),
         "tilde" => over(c, i, '\u{303}'),
-        "left" | "right" | "big" | "Big" | "displaystyle" | "limits" => String::new(),
+        "left" | "right" | "big" | "Big" | "bigg" | "Bigg" | "bigl" | "bigr" | "Bigl" | "Bigr" | "displaystyle" | "textstyle" | "limits" | "nolimits" | "boldsymbol" | "bm" => {
+            if (name == "left" || name == "right") && c.get(*i) == Some(&'.') {
+                *i += 1;
+            }
+            String::new()
+        }
         "begin" | "end" => {
             // (in plain writing, the rows of a matrix stand one after the other)
             if c.get(*i) == Some(&'{') {
@@ -4849,6 +4985,30 @@ mod tests {
         assert_eq!(tex("e^{i\\pi} - 1 \\in \\mathbb{R}"), "e^(iπ) − 1 ∈ ℝ");
         assert_eq!(tex("\\sqrt[3]{x+1}"), "³√(x+1)");
         assert_eq!(tex("x}y"), "xy");
+        // the signs of sets, of logic and of algebra, the remainder, a norm, marks above a letter
+        assert_eq!(tex("A \\supseteq B \\vdash \\bigcup_{i} A_i"), "A ⊇ B ⊢ ⋃ᵢ Aᵢ");
+        assert_eq!(tex("a \\equiv b \\pmod{n}"), "a ≡ b  (mod n)");
+        assert_eq!(tex("\\|x\\| \\le \\ddot{y} + \\mathfrak{g} \\bmod 2"), "‖x‖ ≤ y\u{308} + g  mod  2");
+        let mut wd = |_: u8, px: f64, s: &str| s.chars().count() as f64 * px * 0.5;
+        let f = formula("a \\equiv b \\pmod{n}", 16.0, false, &mut wd);
+        let xs: Vec<(String, f64)> = f.bits.iter().map(|b| (b.text.clone(), b.x)).collect();
+        let x_of = |t: &str| xs.iter().find(|b| b.0 == t).map(|b| b.1).unwrap();
+        assert!(x_of("(mod") > x_of("b") && x_of("n") > x_of("(mod") && x_of(")") > x_of("n"), "{xs:?}");
+        let f = formula("\\bigcup_{i=1}^{n} A_i", 16.0, true, &mut wd);
+        assert!(f.bits.iter().any(|b| b.text == "⋃" && b.px > 16.0), "a union over many is written large");
+        // brackets after \\left grow with what they hold; around a letter they are written as they are
+        let f = formula("\\left( \\frac{a}{b} \\right)^2 + \\left( x \\right)", 16.0, true, &mut wd);
+        let tall: Vec<(&str, f64)> = f.bits.iter().filter(|b| b.what == 3).map(|b| (b.text.as_str(), b.h)).collect();
+        assert!(tall.len() == 2 && tall[0].0 == "(" && tall[1].0 == ")" && tall[0].1 > 24.0, "{tall:?}");
+        assert!(f.bits.iter().filter(|b| b.what == 0 && (b.text == "(" || b.text == ")")).count() == 2);
+        let f = formula("\\left\\{ \\frac{1}{n} \\right. x", 16.0, true, &mut wd);
+        assert_eq!(f.bits.iter().filter(|b| b.what == 3).map(|b| b.text.as_str()).collect::<Vec<_>>(), vec!["{"]);
+        assert!(f.bits.iter().any(|b| b.text == "x"));
+        assert_eq!(tex("\\left. f \\right|_0").replace(' ', ""), "f|₀");
+        // the comma of a number, as German and French write it: in braces, and nothing after it
+        let (one, two) = (formula("3{,}14", 16.0, false, &mut wd).w, formula("3,14", 16.0, false, &mut wd).w);
+        assert!(two - one > 2.0, "{one} {two}");
+        assert_eq!(tex("3{,}14"), "3,14");
         // set as mathematics: a fraction stands over its stroke, what is raised is raised
         let mut wd = |_: u8, px: f64, s: &str| s.chars().count() as f64 * px * 0.5;
         let f = formula("\\frac{a}{b}", 16.0, false, &mut wd);

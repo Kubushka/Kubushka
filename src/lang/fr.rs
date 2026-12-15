@@ -48,6 +48,8 @@ pub static LANG: Lang = Lang {
         scripts_off: "scripts désactivés : cliquez pour les exécuter",
         scripts_on: "scripts en cours : cliquez pour les arrêter",
         sheet_tags_prompt: "étiquettes de cette feuille",
+        sheet_name_prompt: "titre de cette feuille",
+        die_name_prompt: "nom de ce dé",
         connect_hint: "cliquez sur ce vers quoi ceci doit pointer — Échap annule",
         not_on_sheet: "ce n’est encore sur aucune feuille",
         no_such_name: "rien ne porte ce nom",
@@ -153,7 +155,7 @@ Chaque face est une feuille de papier. **Cliquez n’importe où et écrivez.** 
         wells: "## Un dé par feuille
 Sous le milieu de chaque feuille se trouve un dé plus petit, avec six feuilles à lui. Il ne se montre qu’en chemin : **Ctrl + molette**, et vous êtes dessus. Dézoomez, et ce dé-ci se révèle posé sous une feuille lui aussi. Cela continue dans les deux sens. Et **Page suivante** mène à un dé *sous* celui-ci — aussi grand que lui, six feuilles de plus — et **Page précédente** en remonte (au doigt : sous **⋯**).",
         where_to: "## Où aller
-Les points dans le coin comptent les feuilles. [[Écrire]] est sur le deux, [[Liens]] sur le trois, [[Dessiner]] sur le quatre, [[Des dés dans les dés]] sur le cinq, et le [[Colophon]] — avec le code source du programme — sur le six. Cliquez sur un nom, ou sur le fil qui en part ; le **plan** montre tous les dés d’un coup — et, avec **3D**, dans l’espace : glissez pour tourner, cliquez sur une feuille ou un fil pour y voler. Les étiquettes d’une feuille y sont écrites sur la feuille. **C** amène au milieu le dé sous le pointeur, et l’espace tourne alors autour de lui.
+Les points dans le coin comptent les feuilles. [[Écrire]] est sur le deux, [[Liens]] sur le trois, [[Dessiner]] sur le quatre, [[Des dés dans les dés]] sur le cinq, et le [[Colophon]] — avec le code source du programme — sur le six. Cliquez sur un nom, ou sur le fil qui en part ; le **plan** montre tous les dés d’un coup — et, avec **3D**, dans l’espace : glissez pour tourner, cliquez sur une feuille ou un fil pour y voler. Les étiquettes d’une feuille y sont écrites sur la feuille. **C** amène au milieu le dé sous le pointeur, et l’espace tourne alors autour de lui. Le cercle au-dessus d’un dé lui donne un nom.
 
 ![[Devise]]",
         writing: "# Écrire
@@ -170,6 +172,8 @@ Les lettres ont la taille qu’elles avaient à l’écran quand vous avez comme
 Glissez sur des mots pour les sélectionner. Un double clic prend le mot, un troisième clic toute la note. Ou partez du papier vide et lancez un **lasso** autour de mots et d’encre ; l’outil *lasso* le fait partout, le bouton droit de la souris aussi.
 
 Une rangée d’outils apparaît. **G** *I* ~~B~~ ==S== `code` font ce qu’ils disent, **[[ ]]** fait des mots un lien, **relier** demande vers quoi ils doivent pointer, **extraire** les déplace dans une note à eux.
+
+Sous Android, garde un doigt immobile sur du papier vide : une note y commence. Un doigt posé sur une note la sélectionne ; un appui bref sur la note sélectionnée — ou sur son crayon — y écrit. La note s’ouvre alors dans le champ de texte du téléphone lui-même, assez près pour être lue : les poignées du téléphone y sélectionnent des mots, et son menu coupe, copie et colle. Un appui bref à côté de la note la quitte.
 
 Fais glisser une note, une image ou un dessin : ils se déplacent. Dans la note où tu écris, glisser sélectionne des mots ; les deux poignées sur ses côtés la déplacent et règlent sa largeur. **Ctrl + Z** annule. **Ctrl + C** copie la sélection, **Ctrl + X** la coupe, et **Ctrl + V** la dépose là où se trouve le pointeur — sur une autre feuille aussi. Des mots sélectionnés sur une page web se glissent sur le papier : ils deviennent une note.",
         media_hint: "Images, son et film se posent aussi sur le papier — voir [[Images, son, film]], sur le dé posé sous cette feuille.",
@@ -217,7 +221,7 @@ Tant qu'on n'écrit dans aucune note — **Échap** la quitte — chaque outil a
 
 Un filtre se compose de `#étiquette`, `[[Nom]]` (y renvoie), un mot ou `\"quelques mots\"` (les contient), `sheet:here`, `die:here`, `sheet:#étiquette`, et `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Un espace veut dire *et*, `|` veut dire *ou*, `-` veut dire *sauf*, les parenthèses regroupent, `limit:5` raccourcit la liste. Sans `is:`, une liste contient des notes — et les feuilles qui portent l’étiquette demandée, ou qui ont été commencées ou modifiées quand, ou par qui, elle le demande.",
         sheets: "## Feuilles
-Une feuille porte ses propres étiquettes : cliquez sur les points dans son coin, ou appuyez sur **#**. **Ctrl + F** trouve une feuille par ses étiquettes : `#nuit`, ou plusieurs à la fois. Celle-ci porte *nuit*, et la feuille de style ci-dessous l'atteint par `.sheet` :
+Une feuille a son titre et ses propres étiquettes : cliquez sur les points dans son coin, ou appuyez sur **#** pour les étiquettes. **Ctrl + F** trouve une feuille par son titre et par ses étiquettes : `#nuit`, ou plusieurs à la fois. Celle-ci porte *nuit*, et la feuille de style ci-dessous l'atteint par `.sheet` :
 
 ```css
 .sheet[data-tag=\"nuit\"] {

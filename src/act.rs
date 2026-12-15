@@ -504,6 +504,14 @@ impl App {
         if ptype == 1 {
             self.ptrs.retain(|p| p.0 != id);
             self.ptrs.push((id, x, y));
+            if self.map && self.space.is_none() && self.ptrs.len() >= 2 {
+                // (what lies under the overview is not turned by two fingers on it: the first one slides on, and presses nothing)
+                if let Drag::Map { moved, .. } = &mut self.drag {
+                    *moved = true;
+                }
+                self.pressed = None;
+                return;
+            }
             if self.ptrs.len() >= 2 {
                 self.drag = Drag::None;
                 self.begin_gesture();
@@ -517,6 +525,15 @@ impl App {
         if ptype == 1 {
             // (a finger that rests takes hold of what it rests on: see `rest_check`)
             host::wake(REST_MS + 20.0);
+        }
+        // a finger on the overview slides it, wherever it goes down; only one that is lifted where it went down
+        // presses what is there - and beside the sheets there is nothing to press
+        if self.map && self.space.is_none() && ptype != 0 && self.review.is_none() {
+            self.map_glide = None;
+            let on = self.ui.iter().rev().find(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h).map(|b| b.id);
+            self.pressed = on;
+            self.drag = Drag::Map { id, y, t: self.hand_t, v: 0.0, on, moved: false };
+            return;
         }
         // (what was drawn last lies on top: a list that has come up over the buttons is what a press there means)
         if let Some(i) = self.ui.iter().rposition(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
@@ -538,6 +555,8 @@ impl App {
             self.map = false;
             return;
         }
+        // (a title, a name or tags being typed are kept by a click beside the field; what is looked for is not)
+        self.keep_names();
         if self.prompt.is_some() {
             self.close_prompt();
         }
@@ -675,10 +694,15 @@ impl App {
                     return;
                 }
                 CHit::None => {
-                    // the pips in the corner, and the tags beside them: a click names the tags of the sheet
+                    // the pips in the corner, with the title of the sheet and its tags beside them: a click asks for them
                     let bb = self.mark_box(p.real, f);
                     if a >= bb.0 && a <= bb.2 && b >= bb.1 && b <= bb.3 {
-                        self.edit_sheet_tags(p.real, f);
+                        // (a click on the tags is for them; anywhere else in the corner it asks for the title)
+                        if a >= self.tags_from(p.real, f) {
+                            self.edit_sheet_tags(p.real, f);
+                        } else {
+                            self.edit_sheet_name(p.real, f);
+                        }
                         return;
                     }
                 }
@@ -703,6 +727,22 @@ impl App {
                 t.stir = self.now;
             }
         }
+        if let Drag::Map { id: own, y: y0, t, v, moved, .. } = &mut self.drag {
+            if *own != id || (!*moved && (x - self.down_xy.0).hypot(y - self.down_xy.1) <= 7.0) {
+                return;
+            }
+            let (by, dt) = (*y0 - y, self.hand_t - *t);
+            if dt > 0.0 {
+                // (as fast as it has gone of late: not by its last step alone)
+                *v = *v * 0.4 + by / dt.max(1.0) * 0.6;
+            }
+            (*y0, *t, *moved) = (y, self.hand_t, true);
+            self.map_scroll += by;
+            self.pressed = None;
+            self.hover = (-1.0, -1.0);
+            host::frame();
+            return;
+        }
         self.hover = (x, y);
         let mut drag = std::mem::replace(&mut self.drag, Drag::None);
         let mut lasso: Option<Vec<(f64, f64)>> = None;
@@ -718,8 +758,11 @@ impl App {
         // one that is chosen or the one being written in: close to a sheet a note is all there
         // is under the finger. One that has rested first does what the pointer does: it chooses
         // words, and carries what is chosen. (Whether it rested is told by when the hand moved,
-        // not by when the page got to hear of it.)
-        if ptype == 1 && self.hand_t - self.down_t < REST_MS {
+        // not by when the page got to hear of it.) Over the page's own text field, which lies on the
+        // note being written in under fingers, a finger only ever slides: the words in it are the
+        // field's to choose, as in any field of the device.
+        let in_field = matches!(&drag, Drag::Text { id, moved: false, .. } if self.field_of(*id).is_some());
+        if ptype == 1 && (self.hand_t - self.down_t < REST_MS || in_field) {
             let from = match &drag {
                 Drag::Paper { x: x0, y: y0, .. } => Some((*x0, *y0)),
                 Drag::Text { x: x0, y: y0, moved: false, .. } => Some((*x0, *y0)),
@@ -753,9 +796,15 @@ impl App {
             host::cursor(5);
             host::frame();
         }
+        // (on Android a finger that has rested on a note chooses it, and lifted where it went down leaves
+        // it where it was - a finger is never quite still: it carries the note only once it has set off)
+        if self.own_field() && ptype == 1 && matches!(drag, Drag::MoveSel { moved: false, .. }) && (x - self.down_xy.0).hypot(y - self.down_xy.1) <= 7.0 {
+            self.drag = drag;
+            return;
+        }
         match &mut drag {
             Drag::None => self.hover_cursor(x, y, mods, ptype),
-            Drag::Card { .. } | Drag::Pen { .. } => {}
+            Drag::Card { .. } | Drag::Pen { .. } | Drag::Map { .. } => {}
             Drag::Rotate { die, m0, x: x0, y: y0, axis, lx, ly } => {
                 // turning a corner: once a side lies square again, the hand may go on the other way
                 let (step_x, step_y) = ((x - *lx).abs(), (y - *ly).abs());
@@ -1010,7 +1059,37 @@ impl App {
                 return;
             }
         }
+        if matches!(self.drag, Drag::Map { id: own, .. } if own != id) {
+            return;
+        }
         let drag = std::mem::replace(&mut self.drag, Drag::None);
+        if let Drag::Map { t, v, on, moved, .. } = drag {
+            self.pressed = None;
+            if cancel {
+                return;
+            }
+            if moved {
+                // let go of on the way it slides on, and comes to rest; a finger that stood still first leaves it there
+                if v.abs() > 0.08 && self.hand_t - t < 60.0 {
+                    self.map_glide = Some((v.clamp(-6.0, 6.0), self.now));
+                }
+            } else if let Some(b) = on.filter(|b| self.ui.iter().any(|u| u.id == *b)) {
+                self.activate(b);
+            } else {
+                // (a tap beside everything: a list that is open is closed, and that is all)
+                self.lang_menu = false;
+                self.more = false;
+                self.levels = false;
+                self.leave_list = false;
+                self.versions = None;
+                self.backs = None;
+                if self.prompt.is_some() {
+                    self.close_prompt();
+                }
+            }
+            host::frame();
+            return;
+        }
         if let Drag::Rotate { die, .. } = drag {
             // let go of a spinning die and it settles: a sheet square to the window
             // ... but not before the hand has let go of Ctrl as well
@@ -1022,6 +1101,21 @@ impl App {
         }
         if cancel {
             return;
+        }
+        // On Android a tap does not write in a note, nor on paper: a long press on free paper - a finger
+        // that rested and is lifted where it went down - begins a note there, and a tap on a note that
+        // is chosen writes in it (a finger that rests on a note chooses it, as on any phone).
+        if self.own_field() && ptype == 1 && (x - self.down_xy.0).hypot(y - self.down_xy.1) <= 10.0 {
+            let long = self.hand_t - self.down_t >= REST_MS;
+            let (x0, y0) = self.down_xy;
+            let wrote = match &drag {
+                Drag::Paper { .. } if long => self.write_held(x0, y0),
+                Drag::MoveSel { moved: false, .. } if !long && self.tool != Tool::Lasso => self.write_chosen(x0, y0),
+                _ => false,
+            };
+            if wrote {
+                return;
+            }
         }
         match drag {
             Drag::Press(i) => {
@@ -1058,7 +1152,12 @@ impl App {
             Drag::Rub { .. } => {}
             Drag::Lasso { pts } => self.finish_lasso(pts, x, y),
             Drag::Paper { pick, .. } => {
-                if !self.close_to_paper(&pick, x, y) {
+                if self.close_to_paper(&pick, x, y) {
+                } else if self.own_field() && ptype == 1 {
+                    // (on Android a tap does not write: it leaves the note being written in, and lets go of what is chosen)
+                    self.blur();
+                    self.sel = Sel::default();
+                } else {
                     self.click_paper(pick);
                 }
             }
@@ -1067,11 +1166,17 @@ impl App {
                 if self.close_to_note(die, face, id, x, y) {
                 } else if let Some(n) = self.store.block(die, face, id).map(|b| b.text.len()) {
                     self.focus_block(die, face, id, n, n);
+                    // (on Android the note opens in the device's own text field: the view comes to it)
+                    if self.own_field() && ptype == 1 && self.is_editing(id) {
+                        self.field_close(die, face, id, y);
+                    }
                     host::frame();
                 }
             }
             Drag::Text { die, face, id, anchor, moved, link, check, media, .. } => {
                 if !moved && self.close_to_note(die, face, id, x, y) {
+                } else if !moved && ptype == 1 && self.field_of(id).is_some() {
+                    // (the text field over the note puts its caret where it is tapped, itself)
                 } else if !moved {
                     if let Some(m) = media {
                         host::media_cmd(m.id, m.cmd, m.v);
@@ -1080,6 +1185,11 @@ impl App {
                         self.follow(&name, Some((die, face, id)));
                     } else if let Some(off) = check {
                         self.toggle_check(die, face, id, off as usize);
+                    } else if self.own_field() && ptype == 1 && !self.is_editing(id) {
+                        // (on Android a tap on a note that is not chosen does not write in it: it leaves the
+                        // note being written in, and lets go of what is chosen)
+                        self.blur();
+                        self.sel = Sel::default();
                     } else {
                         // one click sets the caret; a second one at the same place takes the word
                         // there, a third all that the note says (a fourth is a first again)
@@ -1334,6 +1444,7 @@ impl App {
             return;
         }
         if self.map {
+            self.map_glide = None;
             self.map_scroll += dy + dx;
             host::frame();
             return;
@@ -1573,6 +1684,123 @@ impl App {
         self.blur();
         self.fly_close(d, f, (a, b), (to_x, y), k);
         true
+    }
+
+    /// On Android, a long press on free paper, lifted where it went down (`x`, `y`): a new note begins
+    /// there, in the device's own text field, and the view comes to it (see `field_close`). Did it?
+    fn write_held(&mut self, x: f64, y: f64) -> bool {
+        let p = self.pick(x, y);
+        let Some((f, a, b)) = p.face else { return false };
+        if !p.virt.is_empty() || p.in_pip || self.tool != Tool::Write || self.store.ro || self.connect.is_some() {
+            return false;
+        }
+        if !matches!(self.hit_content(p.real, f, a, b, p.fr.k), CHit::None) {
+            return false;
+        }
+        // (the pips in the corner ask for the title of the sheet: a long press there is a tap there)
+        let bb = self.mark_box(p.real, f);
+        if a >= bb.0 && a <= bb.2 && b >= bb.1 && b <= bb.3 {
+            return false;
+        }
+        self.sel = Sel::default();
+        self.click_paper(p);
+        if let Some((d, f, id)) = self.edit.as_ref().map(|e| (e.die, e.face, e.id)) {
+            self.field_close(d, f, id, y);
+        }
+        host::frame();
+        true
+    }
+
+    /// On Android, a tap (`x`, `y`) on a note that is chosen: it is written in, in the device's own text
+    /// field, with the caret where the finger was, and the view comes to it (see `field_close`). Was it?
+    fn write_chosen(&mut self, x: f64, y: f64) -> bool {
+        let p = self.pick(x, y);
+        let Some((f, a, b)) = p.face else { return false };
+        if !p.virt.is_empty() || p.in_pip || self.tool != Tool::Write || self.connect.is_some() || p.real != self.sel.die || f != self.sel.face {
+            return false;
+        }
+        let CHit::Block { id, off, .. } = self.hit_content(p.real, f, a, b, p.fr.k) else { return false };
+        if !self.sel.blocks.contains(&id) {
+            return false;
+        }
+        self.sel = Sel::default();
+        self.focus_block(p.real, f, id, off as usize, off as usize);
+        if self.is_editing(id) {
+            self.field_close(p.real, f, id, y);
+        }
+        host::frame();
+        true
+    }
+
+    /// On Android, the field that opens on a note is to be written in: the view glides to the note,
+    /// so that its writing can be read comfortably and the whole width of it is in the window - closer
+    /// where its letters would be too small, further away only where the note is wider than the window -
+    /// and so that the line under the finger stays clear of the keyboard that comes up. A note that is
+    /// read well where it is, and is in sight, stays where it is.
+    fn field_close(&mut self, d: usize, f: usize, id: u32, y: f64) {
+        let Some(bi) = self.store.block_at(d, f, id) else { return };
+        let fr = self.frame_of(d);
+        if d != self.die_in_view() || fr.m.mul_v(FN[f]).z < 0.999 || self.map || self.talk.is_some() {
+            return;
+        }
+        let style = self.note_style(d, f, bi);
+        let fc = self.face_of(style);
+        let (bx, by, bw, bs) = {
+            let bl = &self.store.dice[d].faces[f].blocks[bi];
+            (bl.x, bl.y, bl.w, bl.size)
+        };
+        // (the letters as large as a style sheet makes them; the note with its frame and the grips at its sides)
+        let size = bs * if fc.any { fc.k } else { 1.0 };
+        let (left, wide) = (bx - 10.0 * bs / EM, bw + 22.0 * bs / EM);
+        let edge = 6.0;
+        let room = (self.w - 2.0 * edge).max(40.0);
+        let (now_k, fit) = (fr.k, room / wide);
+        // (never further away than a sheet is read at in this window - in a narrow one that is where the view comes
+        // to rest - nor in letters too small to be read; as large as notes are read, and a little more, is comfortable)
+        let least = (READ_LEAST / size).max(self.rest_k());
+        let comfy = READ_PX * 1.2 / size;
+        let readable = size * now_k >= READ_PX * 0.95;
+        let k = if wide * now_k <= room {
+            // (in the window: closer where its letters are small - as wide as the window at most)
+            if readable { now_k } else { comfy.min(fit).max(now_k) }
+        } else if wide * least <= room {
+            // (wider than the window: as wide as it)
+            fit
+        } else if readable {
+            // (wider than the window even in the least letters - a note from a desk, on a phone: it stays as large
+            // as it is, and begins at the edge; a finger slides to the rest)
+            now_k
+        } else {
+            comfy.max(least)
+        };
+        let k = k.max(self.rest_k()).min(MAX_K);
+        // (the line under the finger: where it is, unless that is where the keyboard will lie)
+        let b = self.pick(self.w / 2.0, y).face.filter(|h| h.0 == f).map(|h| h.2).unwrap_or(by);
+        let to_y = y.min(self.h * 0.36);
+        let aff = self.face_aff(&fr, f);
+        let (x0, _) = aff.apply(left, b);
+        let (x1, _) = aff.apply(left + wide, b);
+        // (in sight: all of it - or, where it is wider than the window, where it begins)
+        let in_sight = if wide * k <= room {
+            x0 >= 0.0 && x1 <= self.w
+        } else if self.rtl() {
+            x1 <= self.w && x1 > self.w * 0.5
+        } else {
+            x0 >= 0.0 && x0 < self.w * 0.5
+        };
+        if (k / now_k - 1.0).abs() < 1e-3 && in_sight && (y - to_y).abs() < 2.0 {
+            return;
+        }
+        // (the note is in the middle of the window, or begins at its edge where it is as wide as the window)
+        let free = ((self.w - wide * k) / 2.0).max(edge);
+        let (a, to_x) = if self.rtl() { (left + wide, self.w - free) } else { (left, free) };
+        // (a narrow window shows a part of a sheet, and to come close to a note in order to write in it leaves
+        // nothing unsaved - as sliding there does not; what is written does)
+        let was = self.touched;
+        self.fly_close(d, f, (a, b), (to_x, to_y), k);
+        if self.narrow() {
+            self.touched = was;
+        }
     }
 
     fn click_paper(&mut self, p: Pick) {
@@ -1857,7 +2085,13 @@ impl App {
     }
 
     /// Slide the view when the caret is about to leave the window.
-    fn caret_into_view(&mut self) {
+    pub(crate) fn caret_into_view(&mut self) {
+        // (on Android the view may be on its way to the note that has just been opened: the caret is
+        // brought into view where the view comes to rest - see `step_anim`)
+        if self.own_field() && self.anim.is_some() {
+            self.caret_owed = true;
+            return;
+        }
         let Some(ed) = self.edit.clone() else { return };
         let Some(bi) = self.store.block_at(ed.die, ed.face, ed.id) else { return };
         let fr = self.frame_of(ed.die);
@@ -1865,19 +2099,26 @@ impl App {
             return;
         }
         let lay = self.layout_for(ed.die, ed.face, bi, true);
-        let head = ed.head() as u32;
-        let li = mark::line_of(&lay, head);
-        let Some(line) = lay.lines.get(li) else { return };
-        self.type_of(ed.die, ed.face, bi);
-        let meas = &mut self.meas;
-        let cx = mark::caret_x(&lay, li, head, &mut |b, p, s| meas.raw(b, p, s));
-        self.type_off();
+        // (where the caret is: in the page's text field, where that shows the note - or in the note's own lines)
+        let (cx, top, high) = match self.field_lu() {
+            Some((_, cx, ct, cb, ..)) => (cx, ct, cb - ct),
+            None => {
+                let head = ed.head() as u32;
+                let li = mark::line_of(&lay, head);
+                let Some(line) = lay.lines.get(li) else { return };
+                self.type_of(ed.die, ed.face, bi);
+                let meas = &mut self.meas;
+                let cx = mark::caret_x(&lay, li, head, &mut |b, p, s| meas.raw(b, p, s));
+                self.type_off();
+                (cx, line.top, line.h)
+            }
+        };
         // (in a long note, the note is wound on first)
-        self.show_part(ed.die, ed.face, bi, lay.h, line.top, line.h);
+        self.show_part(ed.die, ed.face, bi, lay.h, top, high);
         let sn = self.seen(ed.die, ed.face, bi, lay.h);
         let b = &self.store.dice[ed.die].faces[ed.face].blocks[bi];
         let unit = b.size / EM;
-        let (x, y) = self.face_aff(&fr, ed.face).apply(b.x + cx * unit, b.y + sn.y(line.top + line.h * 0.5) * unit);
+        let (x, y) = self.face_aff(&fr, ed.face).apply(b.x + cx * unit, b.y + sn.y(top + high * 0.5) * unit);
         let (mut dx, mut dy) = (0.0, 0.0);
         if x < 30.0 {
             dx = 60.0 - x;
@@ -2054,7 +2295,7 @@ impl App {
         self.caret_t = self.now;
         host::frame();
         let low = key.to_lowercase();
-        if self.space.is_some() && !ctrl && !alt && self.space_key(&low, shift) {
+        if self.space.is_some() && self.prompt.is_none() && !ctrl && !alt && self.space_key(&low, shift) {
             return true;
         }
         if ctrl && !alt {
@@ -2124,6 +2365,11 @@ impl App {
                         p.pick = Some(next);
                     }
                 }
+                return true;
+            }
+            // (a sheet has two fields, one above the other: its title, and its tags)
+            if let (false, "Tab" | "ArrowDown" | "ArrowUp", Some(Prompt { kind: PromptKind::SheetName(..) | PromptKind::SheetTags(..), .. })) = (ctrl || alt, key, &self.prompt) {
+                self.other_field();
                 return true;
             }
             return match key {
@@ -3117,7 +3363,12 @@ impl App {
             self.toast(self.t().read_only);
             return;
         }
+        if id != BtnId::SheetField(true) && id != BtnId::SheetField(false) {
+            self.keep_names();
+        }
         match id {
+            BtnId::SheetField(_) => self.other_field(),
+            BtnId::SpaceName(d) => self.edit_die_name(d),
             BtnId::Tool(t) => {
                 self.tool = t;
                 if t != Tool::Write {
@@ -3347,6 +3598,7 @@ impl App {
             BtnId::Step(by) => self.talk_step(by),
             BtnId::Map => {
                 self.map = !self.map;
+                self.map_glide = None;
                 if self.map {
                     self.blur();
                     self.close_prompt();
@@ -3407,7 +3659,10 @@ impl App {
 
     pub fn open_prompt(&mut self, kind: PromptKind, text: &str) {
         self.blur();
-        self.map = false;
+        // (the name of a die is asked for in the room: one stays there)
+        if !matches!(kind, PromptKind::DieName(_)) {
+            self.map = false;
+        }
         self.prompt = Some(Prompt { kind, text: text.to_string(), s: 0, e: text.len(), pick: None });
         host::edit(text, 0, text.len());
     }
@@ -3416,6 +3671,38 @@ impl App {
     pub fn edit_sheet_tags(&mut self, d: usize, f: usize) {
         let tags = tag_label(&self.store.dice[d].faces[f].tags);
         self.open_prompt(PromptKind::SheetTags(d, f), &tags);
+    }
+
+    /// Ask for the title of a sheet.
+    pub fn edit_sheet_name(&mut self, d: usize, f: usize) {
+        let title = self.store.dice[d].faces[f].title.clone();
+        self.open_prompt(PromptKind::SheetName(d, f), &title);
+    }
+
+    /// Ask for the name of a die.
+    pub fn edit_die_name(&mut self, d: usize) {
+        if d < self.store.dice.len() && !self.store.ro {
+            let name = self.store.dice[d].name.clone();
+            self.open_prompt(PromptKind::DieName(d), &name);
+        }
+    }
+
+    /// From the title of the sheet to its tags, or back: what was typed is kept.
+    fn other_field(&mut self) {
+        let Some(kind) = self.prompt.as_ref().map(|p| p.kind) else { return };
+        self.accept_prompt();
+        match kind {
+            PromptKind::SheetName(d, f) => self.edit_sheet_tags(d, f),
+            PromptKind::SheetTags(d, f) => self.edit_sheet_name(d, f),
+            _ => {}
+        }
+    }
+
+    /// A title, a name or tags being typed are kept when something else is pressed.
+    pub fn keep_names(&mut self) {
+        if self.prompt.as_ref().is_some_and(|p| matches!(p.kind, PromptKind::SheetName(..) | PromptKind::SheetTags(..) | PromptKind::DieName(_))) {
+            self.accept_prompt();
+        }
     }
 
     fn over_mark(&mut self, d: usize, f: usize, a: f64, b: f64) -> bool {
@@ -3458,6 +3745,24 @@ impl App {
                 if d < self.store.dice.len() && self.store.dice[d].faces[f].tags != tags {
                     self.checkpoint(0);
                     self.store.dice[d].faces[f].tags = tags;
+                    self.store.touch();
+                }
+            }
+            PromptKind::SheetName(d, f) => {
+                self.close_prompt();
+                let title = crate::app::clean_name(&p.text);
+                if d < self.store.dice.len() && self.store.dice[d].faces[f].title != title {
+                    self.checkpoint(0);
+                    self.store.dice[d].faces[f].title = title;
+                    self.store.touch();
+                }
+            }
+            PromptKind::DieName(d) => {
+                self.close_prompt();
+                let name = crate::app::clean_name(&p.text);
+                if d < self.store.dice.len() && self.store.dice[d].name != name {
+                    self.checkpoint(0);
+                    self.store.dice[d].name = name;
                     self.store.touch();
                 }
             }

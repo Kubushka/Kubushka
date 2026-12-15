@@ -793,9 +793,70 @@ try {
     second2.exitCode !== null && first.exitCode === null && tabs.some((t) => t[0] === 'Loose leaf' && t[1]) && readFileSync(join(dirs.else, 'Loose leaf.html'), 'utf8').includes('written elsewhere') && !existsSync(join(dirs.lib, 'Loose leaf.html')),
     JSON.stringify([second2.exitCode, first.exitCode, tabs]));
 
+  // -- a notebook is taken out of the strip into a window of its own, with another one beneath - and put back
+  {
+    const windows = () => main.ev(`(() => { const { BrowserWindow } = require('electron'); return BrowserWindow.getAllWindows().map((w) => ({ page: w.webContents.getURL().split('/').pop(), title: w.getTitle(), at: w.getBounds(), shown: w.contentView.children.filter((v) => v.webContents && v.getVisible()).map((v) => ({ page: decodeURIComponent(v.webContents.getURL().split('/').pop().split('?')[0]), at: v.getBounds() })) })); })()`);
+    const ownPage = async () => { const t = await until(async () => (await targets()).find((x) => x.url.endsWith('own.html'))); return t ? attach(t) : null; };
+    const noOwn = () => until(async () => !(await targets()).some((x) => x.url.endsWith('own.html')));
+    await loose.ev('window.theSame = 1');
+    const other = (await tabsNow()).map((t) => t[0]).find((n) => n !== 'Loose leaf');
+    await shell.press('#tabs .tab[title="Loose leaf"] .apart');
+    let own = await ownPage();
+    await until(() => own.ev('!!document.querySelector(".tab .name")'));
+    // (the launcher shows the notebook that lay beside it, its own window shows the notebook - both at once)
+    const both = await until(async () => { const w = await windows(), l = w.find((x) => x.page === 'shell.html'), o = w.find((x) => x.page === 'own.html'); return l && o && l.shown.length === 1 && l.shown[0].page === other + '.html' && o.shown.length === 1 && o.shown[0].page === 'Loose leaf.html' && o.shown[0].at.y === 38 && o.shown[0].at.width === o.at.width && o.at.width < l.at.width && [l, o]; });
+    const strip = await tabsNow();
+    const said = await own.ev('[document.title, document.querySelector(".tab .name").textContent, [...document.querySelectorAll("button")].map((b) => b.title)]');
+    const same = await loose.ev('window.theSame');
+    await sleep(400);
+    await own.shot('own-strip.png');
+    windowShot('window-undocked.png');
+    const refused = await own.ev(`launcher.ask("trash", ${JSON.stringify(other + '.html')}).then(() => "done", () => "refused")`);
+    check('a notebook can be taken out of the strip into a window of its own - the very page that was open - while the launcher shows another one beneath; that window may ask for nothing but what is its own',
+      !!both && strip.length === 1 && strip[0][0] === other && strip[0][1] && said[0] === 'Loose leaf — Kubushka' && said[1] === 'Loose leaf' && said[2].join('|') === 'back among the tabs|close' && same === 1 && refused === 'refused' && existsSync(join(dirs.lib, other + '.html')), JSON.stringify([await windows(), strip, said, same, refused]));
+
+    // (what is written there is saved into its file; closed unsaved it asks, in its own window)
+    await writeIn(loose, 300, 420, 'written apart');
+    const dot = await until(() => own.ev('!!document.querySelector(".tab .unsaved")'));
+    await own.press('.tab .x');
+    const barOwn = () => own.ev('document.querySelector("#bar").hidden ? null : [document.querySelector("#bar b").textContent, [...document.querySelectorAll("#bar .chip")].map((b) => b.textContent)]');
+    const asks = await until(barOwn), notThere = await barNow();
+    await own.shot('own-unsaved.png');
+    await own.press('#bar .chip', 'stay');
+    const stays = await until(async () => (await barOwn()) === null);
+    await loose.ev('kubushka.save()');
+    const kept = await until(() => readFileSync(join(dirs.else, 'Loose leaf.html'), 'utf8').includes('written apart'));
+    await until(async () => !(await touched(loose)));
+    check('… it shows there whether it is saved, is saved into its file, and asks in its own window before it is closed unsaved', dot && asks && /Loose leaf/.test(asks[0]) && asks[1].join('|') === 'save|close anyway|stay' && notThere === null && stays && kept, JSON.stringify([dot, asks, notThere, stays, kept]));
+
+    // (opened once more while it lies apart: its window, not a second copy of it)
+    const third = start([join(dirs.else, 'Loose leaf.html')]);
+    await until(() => third.exitCode !== null, 5000);
+    await sleep(300);
+    const once = (await targets()).filter((t) => t.url.includes('Loose%20leaf.html')).length;
+    // (back by the button; out again by pulling its tab down; back and out with the key)
+    await own.press('.tab .apart');
+    const back = await until(async () => (await tabsNow()).some((t) => t[0] === 'Loose leaf' && t[1])) && await noOwn();
+    own.close();
+    const tab = await shell.ev('(() => { const r = document.querySelector(\'#tabs .tab[title="Loose leaf"] .name\').getBoundingClientRect(); return [r.left + 10, r.top + r.height / 2]; })()');
+    await shell.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: tab[0], y: tab[1], button: 'left', buttons: 1, clickCount: 1 });
+    for (const dy of [10, 40, 120]) await shell.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: tab[0], y: tab[1] + dy, button: 'left', buttons: 1 });
+    const pulling = await shell.ev('document.documentElement.classList.contains("pulling")');
+    await shell.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tab[0], y: tab[1] + 120, button: 'left', buttons: 0, clickCount: 1 });
+    const pulled = !!(await ownPage()) && (await tabsNow()).length === 1;
+    await hot(loose, 'D', 'control', 'shift');
+    const docked = await until(async () => (await tabsNow()).some((t) => t[0] === 'Loose leaf' && t[1])) && await noOwn();
+    await hot(loose, 'D', 'control', 'shift');
+    own = await ownPage();
+    const again2 = !!own && await until(async () => (await tabsNow()).length === 1), still = await loose.ev('window.theSame');
+    check('… it goes back among the tabs by its button, comes out again when its tab is pulled down, and goes both ways with Ctrl+Shift+D; opened once more it is not opened twice', once === 1 && back && pulling && pulled && docked && again2 && still === 1, JSON.stringify([once, back, pulling, pulled, docked, again2, still]));
+    if (own) own.close();
+  }
+
   // -- quitting asks for every notebook that is not saved
-  await writeIn(loose, 1180, 600, 'not yet saved');
-  await until(() => touched(loose));
+  // (it lies in a window of its own by now, a smaller one; the question is asked in the launcher's)
+  await writeIn(loose, 385, 300, 'not yet saved');
+  if (!(await until(() => touched(loose)))) throw new Error('nothing was written in the window of its own');
   await hot(loose, 'Q');
   const quitAsk = await until(barNow);
   const alive = first.exitCode === null;

@@ -357,6 +357,41 @@ try {
   check('the keyboard of the phone lies over the foot of a notebook, which keeps its shape and puts its tools away for as long; the way back puts the keyboard away - not the notebook - and the tools are there again',
     !!keysUp && sameShape && keysDown && stillThere && !(await touched(diary)), JSON.stringify([keysUp, tall, sameShape, keysDown, stillThere]));
 
+  // ---------------------------------------------------------------- the phone's own text field
+  // A finger held on a note chooses it, and opens nothing; a tap on the chosen note opens it in the phone's own text field,
+  // laid over the note, with the keyboard; a tap beside the field leaves the note, and the keyboard goes.
+  const field = () => diary.ev('(() => { const q = document.getElementById("quill"), r = q.getBoundingClientRect(), cs = getComputedStyle(q); return [r.left, r.top, r.width, r.height, cs.opacity, cs.pointerEvents, document.activeElement === q, q.value.length]; })()');
+  const [fw, fh] = await diary.ev('[innerWidth, innerHeight]');
+  // (the fingers are the system's own here: put down on the screen, where the page shows that place)
+  const onScreen = async (x, y) => {
+    const [ih, dpr] = await diary.ev('[innerHeight, devicePixelRatio]');
+    sh('uiautomator dump /sdcard/kubushka-ui.xml');
+    const views = [...sh('cat /sdcard/kubushka-ui.xml').matchAll(/class="android\.webkit\.WebView"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].map((m) => [+m[1], +m[2], +m[3], +m[4]]);
+    const v = views.find((b) => Math.abs(b[3] - b[1] - ih * dpr) < 4) || views[views.length - 1] || [0, 0];
+    return [Math.round(v[0] + x * dpr), Math.round(v[1] + y * dpr)];
+  };
+  const press = async (x, y, ms = 0) => { const [sx, sy] = await onScreen(x, y); sh(ms ? `input swipe ${sx} ${sy} ${sx} ${sy} ${ms}` : `input tap ${sx} ${sy}`); await sleep(900); };
+  const fHeld = await until(async () => { const p = await probe(diary); return (p.words || []).find((q) => q[1] > 16 && q[1] < fw - 16 && q[2] > 60 && q[2] < fh - (p.bar_h || 0) - 16) || null; }, 4000);
+  let fChose = null, fOpened = null, fOpen = null, fLeft = null, fShut = null;
+  if (fHeld) {
+    await press(fHeld[1], fHeld[2], 700);
+    fChose = await probe(diary);
+    // (where the note is now - the view stays where it is when a note is chosen)
+    const again = (fChose.words || []).find((q) => q[0] === fHeld[0]) || fHeld;
+    await press(again[1], again[2]);
+    fOpened = await until(async () => { const p = await probe(diary); return p.edit && p.field && p.cover > 100 && !p.flying ? p : null; }, 10000);
+    fOpen = await field();
+    screen('field.png');
+    const f = fOpened ? fOpened.field : [0, 200, 0, 0, 0];
+    await press(fw / 2, f[1] > 90 ? f[1] - 30 : Math.min(f[1] + f[3] + 30, fh - (fOpened ? fOpened.cover : 0) - 30));
+    fLeft = await until(async () => { const p = await probe(diary); return !p.edit && p.cover === 0 ? p : null; }, 10000);
+    fShut = await field();
+  }
+  check('a finger held on a note chooses it and opens no text field; a tap on the chosen note opens it in the phone\'s own text field, which lies over it, with the keyboard; a tap beside it leaves the note, and the keyboard goes',
+    !!fHeld && fChose.sel.blocks === 1 && !fChose.edit && !fChose.field && !!fOpened && fOpened.edit.id === fHeld[0] && fOpen[4] === '1' && fOpen[5] === 'auto' && fOpen[6] && Math.abs(fOpen[0] - fOpened.field[0]) < 2 && Math.abs(fOpen[1] - fOpened.field[1]) < 2
+      && !!fLeft && fShut[4] === '0' && fShut[5] === 'none' && !fShut[6] && !(await touched(diary)),
+    JSON.stringify([fHeld, fChose && [fChose.sel, !!fChose.edit, fChose.field], fOpened && [fOpened.edit.id, fOpened.field, fOpened.cover], fOpen, !!fLeft, fShut]));
+
   // ---------------------------------------------------------------- whose file it is
   push(built, `${DIR}/Other.html`);
   await home();

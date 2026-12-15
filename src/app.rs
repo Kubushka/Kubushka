@@ -213,6 +213,54 @@ pub struct Edit {
     pub names: Vec<String>,
 }
 
+/// Under fingers the note that is being written in is the page's own text field, laid over
+/// the note - so that the device's own ways with words work there: its handles, its
+/// magnifier, its menu with cut, copy and paste. Where the field lies in the frame drawn,
+/// on the screen: the left and the top of the note's writing, its width, the size of its
+/// letters and of its lines, its ink, the way it reads, the type a style sheet gives it,
+/// and the band of it that shows (a long note shows a part of itself).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldAt {
+    pub die: usize,
+    pub face: usize,
+    pub id: u32,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    /// Screen pixels to a unit of the note's layout.
+    pub px: f64,
+    /// How large its letters are written, and how far apart its lines are: in pixels.
+    pub font: f64,
+    pub lh: f64,
+    pub ink: u32,
+    pub rtl: bool,
+    pub face_id: u32,
+    /// The type of the style sheet makes the writing so much larger (see `layout_for`).
+    pub k: f64,
+    /// What shows of the field: from so far down it, to so far.
+    pub top: f64,
+    pub bot: f64,
+}
+
+/// … and what the page has measured of the field: how high its writing is, where its caret
+/// is (across, the top and the foot of its line), and the top of the line the selection
+/// begins on and the foot of the one it ends on. In letters of the field (em): so many
+/// times as large as the letters it is written in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldShape {
+    pub id: u32,
+    pub h: f64,
+    pub cx: f64,
+    pub ct: f64,
+    pub cb: f64,
+    pub st: f64,
+    pub sb: f64,
+}
+
+/// The smallest letters - in pixels on the screen - the field is laid over a note for:
+/// below that the notebook writes the note itself, as small as it is.
+pub const FIELD_LEAST: f64 = 7.0;
+
 impl Edit {
     pub fn head(&self) -> usize {
         if self.back {
@@ -287,6 +335,10 @@ pub enum Drag {
     /// that sets it (`at`), where it stands in the note, and its shape.
     SizeMedia { die: usize, face: usize, id: u32, at: u32, x: f64, y: f64, w0: f64, h0: f64, what: u8, from_right: bool, moved: bool },
     Press(usize),
+    /// A finger on the overview that lies flat: which one it is, where it was last heard of and when, how
+    /// fast it goes, what it went down on - and whether it has set off: then it slides the overview,
+    /// and presses nothing.
+    Map { id: i32, y: f64, t: f64, v: f64, on: Option<BtnId>, moved: bool },
     Thread { i: usize, x: f64, y: f64 },
     /// A card of a board is carried to another column: the note the board stands in,
     /// the line it is written in, what the card is of, and the column it comes from.
@@ -476,6 +528,10 @@ pub enum BtnId {
     SpaceOpen,
     SpaceGo(usize, bool),
     SpaceDie(usize),
+    /// The circle over a die of the room: it asks for the name of that die.
+    SpaceName(usize),
+    /// The other field of the two a sheet has: its title (true), or its tags.
+    SheetField(bool),
 }
 
 #[derive(Clone, Debug)]
@@ -496,6 +552,10 @@ pub enum PromptKind {
     Name(u32),
     /// The tags of a sheet: die and sheet.
     SheetTags(usize, usize),
+    /// The title of a sheet: die and sheet. (The two fields stand one above the other.)
+    SheetName(usize, usize),
+    /// The name of a die, asked for in the room of the overview.
+    DieName(usize),
     /// The name of whoever writes here.
     Me,
 }
@@ -525,6 +585,11 @@ pub fn find_all(hay: &str, needle: &[char]) -> Vec<(u32, u32)> {
 /// The tags of a sheet as they are shown: each with its #.
 pub fn tag_label(tags: &str) -> String {
     tags.split_whitespace().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" ")
+}
+
+/// What was typed as the title of a sheet or the name of a die: one line, and not an endless one.
+pub fn clean_name(typed: &str) -> String {
+    typed.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect::<String>().trim_end().to_string()
 }
 
 /// What was typed as the tags of a sheet, put in order: words without #, each once.
@@ -828,6 +893,8 @@ pub struct App {
     /// Is the overview of all dice open, and how far is it scrolled?
     pub map: bool,
     pub map_scroll: f64,
+    /// It slides on by itself when a finger lets go of it on the way: how fast (px a ms), and since when.
+    pub map_glide: Option<(f64, f64)>,
     /// The overview in space (see `space.rs`), while it is open.
     pub space: Option<Box<crate::space::Space>>,
     /// A sheet of the room was clicked a second time: it is opened once the room is put back.
@@ -842,6 +909,12 @@ pub struct App {
     pub settle: f64,
     /// The hand is a finger: the buttons are larger, and none of them names a key.
     pub fingers: bool,
+    /// … on Android: there a tap writes only in a note that is chosen (or from its pen), a finger held on
+    /// free paper begins a note, and the note being written in is the device's own text field, laid over
+    /// the note (see `FieldAt`).
+    pub android: bool,
+    /// The caret is to be brought into view once the view has come to rest (see `caret_into_view`).
+    pub caret_owed: bool,
     /// The whole screen: 0 the page cannot have it, 1 it can, 2 it has it.
     pub whole: u8,
     /// How much of the foot of the window lies under a keyboard on the screen, and how
@@ -853,6 +926,16 @@ pub struct App {
     pub usual: f64,
     /// Where the caret was painted, in the frame being drawn.
     pub caret_y: Option<f64>,
+    /// Where the page's text field lies over the note being written in (see `FieldAt`): in the
+    /// frame being drawn once that has come to the note, until then in the one before; and
+    /// whether this frame has laid it yet.
+    pub field_now: Option<FieldAt>,
+    pub field_laid: bool,
+    /// What the page measured of that field (see `FieldShape`).
+    pub field_shape: Option<FieldShape>,
+    /// The layout of the note being written in, as high as the field's writing (see `layout_for`):
+    /// the layout it was made from, and how high.
+    pub field_lay: Option<(Rc<Layout>, f64, Rc<Layout>)>,
     /// When the pointer went down.
     pub down_at: f64,
     /// When the hand did what is being dealt with, if that was said (see `pointer` in lib.rs);
@@ -1004,6 +1087,7 @@ impl App {
             playing: false,
             map: false,
             map_scroll: 0.0,
+            map_glide: None,
             space: None,
             pending_enter: None,
             scrolls: HashMap::new(),
@@ -1011,6 +1095,8 @@ impl App {
             backs: None,
             settle: 0.0,
             fingers: false,
+            android: false,
+            caret_owed: false,
             whole: 0,
             can_share: false,
             code: String::new(),
@@ -1025,6 +1111,10 @@ impl App {
             raise: 0.0,
             usual: USUAL,
             caret_y: None,
+            field_now: None,
+            field_laid: false,
+            field_shape: None,
+            field_lay: None,
             down_at: 0.0,
             felt: None,
             hand_t: 0.0,
@@ -1907,6 +1997,18 @@ impl App {
         }
     }
 
+    /// The page has measured the text field over the note being written in (see `FieldShape`).
+    /// Where its caret has gone, the note follows it - wound on, or the view slid.
+    pub fn field_shaped(&mut self, h: f64, cx: f64, ct: f64, cb: f64, st: f64, sb: f64) {
+        let Some(id) = self.edit.as_ref().map(|e| e.id) else { return };
+        let now = FieldShape { id, h, cx, ct, cb, st, sb };
+        let was = self.field_shape.replace(now);
+        if was.is_some_and(|w| w.id == id && (w.cx, w.ct, w.cb) == (cx, ct, cb)) {
+            return;
+        }
+        self.caret_into_view();
+    }
+
     /// The view comes down again from where it was raised to clear the keyboard.
     pub fn lower(&mut self) {
         if self.raise != 0.0 {
@@ -2472,6 +2574,13 @@ impl App {
         let h = host::style(&format!("\u{1}\u{1}{}\u{1}{}\u{1}\u{1}{}\u{1}sheet", d, f + 1, tags));
         self.styles.insert((d, f, u32::MAX), h);
         h
+    }
+
+    /// What a sheet is called: its number - and its title, if it was given one.
+    pub fn sheet_said(&self, d: usize, f: usize) -> String {
+        let name = self.t().sheet_n.replace("{}", &(f + 1).to_string());
+        let title = &self.store.dice[d].faces[f].title;
+        if title.is_empty() { name } else { format!("{name} · {title}") }
     }
 
     /// What is being looked for (the search panel is open): lower case, letter by letter.
@@ -3081,7 +3190,54 @@ impl App {
         }
     }
 
+    /// How a note is laid out: as it is written - or, while the caret is in it (`edit`), with its
+    /// markup. While the page's text field shows the note being written in (see `FieldAt`), the
+    /// note is as high as the field's writing: the field wraps its lines a little otherwise than
+    /// the notebook would, and it is the field that is seen.
     pub fn layout_for(&mut self, d: usize, f: usize, bi: usize, edit: bool) -> Rc<Layout> {
+        let lay = self.layout_base(d, f, bi, edit);
+        if !edit {
+            return lay;
+        }
+        let id = self.store.dice[d].faces[f].blocks[bi].id;
+        let Some((h, ..)) = self.field_lu().filter(|_| self.field_of(id).is_some()) else { return lay };
+        if (lay.h - h).abs() < 1e-6 {
+            return lay;
+        }
+        if let Some((from, was, made)) = &self.field_lay {
+            if Rc::ptr_eq(from, &lay) && *was == h {
+                return made.clone();
+            }
+        }
+        let mut tall = (*lay).clone();
+        tall.h = h;
+        let made = Rc::new(tall);
+        self.field_lay = Some((lay, h, made.clone()));
+        made
+    }
+
+    /// The field that lies over the note being written in, in the frame being drawn (or the one before) - if this is that note.
+    pub fn field_of(&self, id: u32) -> Option<FieldAt> {
+        self.field_now.filter(|at| at.id == id && self.own_field() && self.is_editing(id))
+    }
+
+    /// Is the note being written in the device's own text field here? Under fingers, on Android.
+    pub fn own_field(&self) -> bool {
+        self.fingers && self.android
+    }
+
+    /// What the page measured of the field over the note being written in, in units of the note's
+    /// layout: how high its writing is, where the caret is (across, the top and the foot of its
+    /// line), and where the selection begins and ends (the top of its first line, the foot of its last).
+    pub fn field_lu(&self) -> Option<(f64, f64, f64, f64, f64, f64)> {
+        let ed = self.edit.as_ref()?;
+        let at = self.field_of(ed.id)?;
+        let sh = self.field_shape.filter(|s| s.id == ed.id)?;
+        let u = EM * at.k;
+        Some((sh.h * u, sh.cx * u, sh.ct * u, sh.cb * u, sh.st * u, sh.sb * u))
+    }
+
+    fn layout_base(&mut self, d: usize, f: usize, bi: usize, edit: bool) -> Rc<Layout> {
         // (the type a style sheet gives the note decides how wide its words are, and how large)
         let style = self.note_style(d, f, bi);
         let fc = self.face_of(style);
@@ -3470,6 +3626,9 @@ impl App {
                 }
             }
             self.dive_check();
+            if std::mem::take(&mut self.caret_owed) {
+                self.caret_into_view();
+            }
             return false;
         }
         true
@@ -3625,6 +3784,11 @@ impl App {
         if let Some(b) = self.back_at {
             o.push_str(&format!(",\"back_at\":[{}]", b.iter().map(|v| format!("{v:.1}")).collect::<Vec<_>>().join(",")));
         }
+        // (where the page's text field lies over the note being written in: left, top, width, how high its writing is, how large)
+        if let Some(at) = self.field_now {
+            let high = self.field_shape.filter(|s| s.id == at.id).map(|s| s.h * at.font).unwrap_or(0.0);
+            o.push_str(&format!(",\"field\":[{:.1},{:.1},{:.1},{:.1},{:.2}]", at.x, at.y, at.w, high, at.font));
+        }
         o.push_str(&format!(",\"space\":{}", self.space_probe()));
         {
             let d = self.die_in_view();
@@ -3678,6 +3842,15 @@ impl App {
         if let Some(p) = &self.prompt {
             o.push_str(",\"prompt\":");
             crate::json::esc(&p.text, &mut o);
+            let asks = match p.kind {
+                PromptKind::Find => "find",
+                PromptKind::Name(_) => "drawing",
+                PromptKind::SheetTags(..) => "tags",
+                PromptKind::SheetName(..) => "title",
+                PromptKind::DieName(_) => "die",
+                PromptKind::Me => "me",
+            };
+            o.push_str(&format!(",\"asks\":\"{asks}\""));
         }
         if let Some(t) = &self.toast {
             o.push_str(",\"toast\":");
@@ -3695,6 +3868,10 @@ impl App {
         o.push_str(&format!(",\"view\":[{},{},{}]", fr.k, fr.t.x, fr.t.y));
         o.push_str(",\"tags\":");
         crate::json::esc(&self.store.dice[d].faces[f].tags, &mut o);
+        o.push_str(",\"title\":");
+        crate::json::esc(&self.store.dice[d].faces[f].title, &mut o);
+        o.push_str(",\"die_name\":");
+        crate::json::esc(&self.store.dice[d].name, &mut o);
         // what is known of it: begun, changed, by whom and by whom - and who writes here
         let m = &self.store.dice[d].faces[f].meta;
         o.push_str(&format!(",\"meta\":[{},{},", m.created.floor(), m.modified.floor()));
@@ -3707,7 +3884,7 @@ impl App {
         let mb = self.mark_box(d, f);
         let (mx, my) = aff.apply(mb.0 + MARK_AT.2 * 0.7, (mb.1 + mb.3) / 2.0);
         let (map, sheet_style) = (self.map, self.sheet_style(d, f));
-        o.push_str(&format!(",\"mark\":[{mx},{my}],\"map\":{map},\"sheet_style\":{sheet_style}"));
+        o.push_str(&format!(",\"mark\":[{mx},{my}],\"map\":{map},\"map_scroll\":{:.1},\"sheet_style\":{sheet_style}", self.map_scroll));
         let sought = self.sought();
         let found: usize = self.store.dice[d].faces[f].blocks.iter().map(|b| find_all(&b.text, &sought).len()).sum();
         // the pens beside its notes: the note, and where on the screen its pen is
@@ -3723,6 +3900,23 @@ impl App {
                     first = false;
                 }
             }
+        }
+        o.push(']');
+        // (and where the first words of each are on the screen: what a finger held there chooses, on Android)
+        o.push_str(",\"words\":[");
+        let mut first = true;
+        for bi in 0..self.store.dice[d].faces[f].blocks.len() {
+            let (id, bx, by, size) = {
+                let b = &self.store.dice[d].faces[f].blocks[bi];
+                (b.id, b.x, b.y, b.size)
+            };
+            let lay = self.layout_for(d, f, bi, self.is_editing(id));
+            let unit = size / EM;
+            let Some(it) = lay.items.iter().find(|it| it.depth == 0 && it.kind == mark::Kind::Text && !it.text.trim().is_empty()) else { continue };
+            let (lx, ly) = (it.x + it.w.min(2.0 * EM) / 2.0, it.y - it.px * 0.35);
+            let (sx, sy) = aff.apply(bx + lx * unit, by + self.seen(d, f, bi, lay.h).y(ly) * unit);
+            o.push_str(&format!("{}[{id},{sx:.1},{sy:.1}]", if first { "" } else { "," }));
+            first = false;
         }
         o.push(']');
         o.push_str(&format!(",\"found\":{found},\"grips\":["));
@@ -3811,7 +4005,7 @@ impl App {
             let aff = self.face_aff(&fr, f);
             o.insert_str(1, &format!("\"die\":{d},\"face\":{f},\"sheet\":{},", {
                 let mut s = String::new();
-                let name = self.t().sheet_n.replace("{}", &(f + 1).to_string());
+                let name = self.sheet_said(d, f);
                 let tags = self.store.dice[d].faces[f].tags.trim();
                 let mut name = if tags.is_empty() { name } else { format!("{name}: {tags}") };
                 // (and what is known of it: when it was begun and changed, and by whom)

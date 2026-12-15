@@ -1604,7 +1604,10 @@ pub fn list(store: &Store, filter: &str, here: (usize, usize, u32), facts: &RefC
                     let head = face.blocks.iter().find(|b| b.text.starts_with('#')).or(face.blocks.first());
                     let mut name = head.map(|b| label(b.text.lines().next().unwrap_or(""), 60)).unwrap_or_else(|| "—".to_string());
                     // (a sheet without a heading is known by its tags)
-                    if !head.map(|b| b.text.starts_with('#')).unwrap_or(false) {
+                    if !face.title.is_empty() {
+                        // (one that was given a title is called by it)
+                        name = label(&face.title, 60);
+                    } else if !head.map(|b| b.text.starts_with('#')).unwrap_or(false) {
                         for t in face.tags.split_whitespace() {
                             name.push_str(&format!(" · {}", label(t, 30)));
                         }

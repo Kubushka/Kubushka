@@ -43,7 +43,53 @@
   };
   const now = () => performance.now() + 1;
   // The hand that works this page: a finger on glass (a phone, a tablet) or a pointer with keys beside it.
-  const fingers = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  // (In the app for Android - it puts its door into the page - always a finger.)
+  const fingers = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) || !!window.KubushkaBook;
+  // On Android - in the app, or in a browser there - a tap writes only in a note that is chosen, a finger
+  // held on free paper begins a note, and the note being written in is the device's own text field, laid
+  // over the note (see `h_field`).
+  const android = !!window.KubushkaBook || /\bAndroid\b/i.test(navigator.userAgent || '');
+  // Whether the text field lies over the note being written in just now (see `h_field`), where the
+  // program said it last, and what was measured of it last (see `reshape`).
+  let fieldOn = false, fieldKey = '', shapeKey = '';
+  // (a block as wide as the field, with the same words in the same type: where its lines break is where the field's do)
+  const ruler = document.createElement('div');
+  ruler.setAttribute('aria-hidden', 'true');
+  ruler.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;z-index:-2;margin:0;padding:0;border:0;box-sizing:content-box;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;unicode-bidi:plaintext;text-align:start;tab-size:8;-webkit-text-size-adjust:none;text-size-adjust:none';
+  // The field is measured where it lies: how high its writing is, where its caret is, and where its selection
+  // begins and ends - in letters of the field. The program is told when that has changed: the note is as
+  // high as the field's writing, the caret is kept in sight, and what goes beside it goes beside the field's.
+  // (Its lines are all as high as each other: a line is found by where in it a mark lies.)
+  function reshape() {
+    if (!fieldOn || !ex) return;
+    const v = quill.value, s = quill.selectionStart, e = quill.selectionEnd, back = quill.selectionDirection === 'backward', cs = quill.style;
+    const key = [v, s, e, back, cs.width, cs.fontSize, cs.lineHeight, cs.fontFamily, cs.fontWeight, cs.fontStyle, cs.letterSpacing, quill.dir].join('\u0001');
+    if (key === shapeKey) return;
+    shapeKey = key;
+    const r = ruler.style;
+    if (!ruler.isConnected) document.body.append(ruler);
+    for (const k of ['width', 'fontSize', 'lineHeight', 'fontFamily', 'fontWeight', 'fontStyle', 'letterSpacing']) r[k] = cs[k];
+    ruler.dir = quill.dir;
+    const a = document.createElement('span'), b = document.createElement('span');
+    // (an empty line at the end is a line too, as it is in the field)
+    ruler.replaceChildren(v.slice(0, s), a, v.slice(s, e), b, v.slice(e) + (v === '' || v.endsWith('\n') ? '​' : ''));
+    const font = parseFloat(cs.fontSize) || 16, lh = parseFloat(cs.lineHeight) || font * 1.42;
+    const high = Math.max(lh, ruler.offsetHeight);
+    const line = (m) => Math.max(0, Math.floor((m.offsetTop + m.offsetHeight / 2) / lh)) * lh;
+    const head = back ? a : b, ct = line(head), cx = head.offsetLeft, st = line(a), sb = line(b) + lh;
+    ruler.replaceChildren();
+    // (with a line to spare: the one Enter begins is there before the program has heard of it)
+    cs.height = high + lh + 'px';
+    quill.scrollTop = 0;
+    ex.field_shape(high / font, cx / font, ct / font, (ct + lh) / font, st / font, sb / font, now());
+  }
+  function fieldOff() {
+    fieldOn = false;
+    fieldKey = shapeKey = '';
+    quill.classList.remove('note');
+    for (const k of ['left', 'top', 'width', 'height', 'fontSize', 'lineHeight', 'fontFamily', 'fontWeight', 'fontStyle', 'letterSpacing', 'color', 'caretColor', 'clipPath']) quill.style[k] = '';
+    quill.dir = 'auto';
+  }
 
   // ---------------------------------------------------------------- paint
 
@@ -263,6 +309,7 @@
       quill.value = dec.decode(bytes);
       quill.focus({ preventScroll: true });
       quill.setSelectionRange(dec.decode(bytes.subarray(0, s)).length, dec.decode(bytes.subarray(0, e)).length);
+      if (fieldOn) Promise.resolve().then(reshape);
     },
     h_edit_sel(s, e, back) {
       const bytes = enc.encode(quill.value);
@@ -271,9 +318,45 @@
     h_edit_at(x, y) {
       // (the field follows the caret so that an input method opens beside it. Under a finger the
       // keyboard is on the screen, and a field low down would have the browser push the page up
-      // to show it: there it stays in the upper part, and the program keeps the caret in sight)
+      // to show it: there it stays in the upper part, and the program keeps the caret in sight -
+      // unless it lies over the note itself, where the program has put it: see `h_field`)
+      if (fieldOn) return;
       if (fingers) y = Math.min(y, window.innerHeight * 0.3);
       quill.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y - 20) + 'px)';
+    },
+    // Under fingers the text field is the note being written in: it lies over the note, as wide as it,
+    // in letters as large and lines as far apart, in its ink and its type - and the device's own ways
+    // with words work there: its handles, its magnifier, its menu with cut, copy and paste. The program
+    // says where every frame (and paints the note's frame, not its words); off, the field is hidden again.
+    // What lies over it of the program's own - buttons, the names offered for a link - is cut out of it
+    // (`p`, `n`: "x,y,w,h;" for each), and so is what of a long note is wound out of sight.
+    h_field(on, x, y, w, font, lh, ink, rtl, face, top, bot, p, n) {
+      if (!on) { if (fieldOn) fieldOff(); return; }
+      const cuts = n ? str(p, n) : '';
+      const key = [x, y, w, font, lh, ink, rtl, face, top, bot, cuts].join('|');
+      if (key === fieldKey) return;
+      fieldKey = key;
+      const s = quill.style, F = face ? faces[face] : null;
+      if (!fieldOn) { fieldOn = true; quill.classList.add('note'); s.transform = 'none'; }
+      s.left = x + 'px';
+      s.top = y + 'px';
+      s.width = w + 'px';
+      s.fontSize = font + 'px';
+      s.lineHeight = lh + 'px';
+      s.fontFamily = F ? F.family : SERIF;
+      s.fontWeight = F ? String(F.weight) : '400';
+      s.fontStyle = F && F.italic ? 'italic' : 'normal';
+      s.letterSpacing = F && F.ls ? F.ls * font / 16 + 'px' : 'normal';
+      s.color = s.caretColor = col(ink);
+      quill.dir = rtl ? 'rtl' : 'ltr';
+      // (what shows: the band of it the program says, a hair wider than the writing for a caret at its edge - and no button of the program's)
+      let path = 'M-3 ' + top + 'H' + (w + 3) + 'V' + bot + 'H-3Z';
+      for (const c of cuts.split(';')) {
+        const [cx, cy, cw, ch] = c.split(',').map(Number);
+        if (cw > 0 && ch > 0) path += 'M' + (cx - x) + ' ' + (cy - y) + 'h' + cw + 'v' + ch + 'h' + -cw + 'Z';
+      }
+      s.clipPath = 'path(evenodd, "' + path + '")';
+      Promise.resolve().then(reshape);
     },
     h_blur() { quill.blur(); },
     h_open(p, n) {
@@ -4075,11 +4158,58 @@
       if (e.isPrimary) {
         for (const [id, at] of fingersDown) if (id !== e.pointerId) ex.pointer(3, id, at[0], at[1], 0, 1, 0, 0, now(), 0);
         fingersDown.clear();
+        onField.clear();
       }
+      // (a finger that waits on the text field over a note is one of two now: the program is told of it first)
+      for (const [id, h] of onField) if (!h.handed && !h.its) lendFinger(id, h);
       fingersDown.set(e.pointerId, [e.clientX, e.clientY]);
     }
     point(0, e);
   });
+
+  // Fingers on the text field that lies over the note being written in (see `h_field`). A tap, a finger
+  // held still, two taps: all that is the field's - its caret, its handles, its menu -, as in any field
+  // of the device. A finger that sets off at once slides the view, as it would on the paper, and two
+  // fingers pinch: those are the program's, handed over as if the canvas had them.
+  const onField = new Map();
+  const SLOP = 8, OWN_MS = 450;
+  function lendFinger(id, h) {
+    h.handed = true;
+    fingersDown.set(id, [h.x, h.y]);
+    ex.pointer(0, id, h.x, h.y, h.pressure, 1, 0, 0, now(), 0);
+  }
+  quill.addEventListener('pointerdown', (e) => {
+    if (!fieldOn || e.pointerType !== 'touch') return;
+    if (e.isPrimary) {
+      for (const [id, at] of fingersDown) if (id !== e.pointerId) ex.pointer(3, id, at[0], at[1], 0, 1, 0, 0, now(), 0);
+      fingersDown.clear();
+      onField.clear();
+    }
+    onField.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), pressure: e.pressure || 0, handed: false, its: false });
+    // (a second finger, wherever the first is: the two are the program's)
+    if (onField.size + fingersDown.size > 1) for (const [id, h] of onField) if (!h.handed && !h.its) lendFinger(id, h);
+  });
+  quill.addEventListener('pointermove', (e) => {
+    const h = onField.get(e.pointerId);
+    if (!h || h.its) return;
+    if (!h.handed) {
+      if (Math.hypot(e.clientX - h.x, e.clientY - h.y) <= SLOP) return;
+      // (one that rested first has the field's selection in hand: it goes on choosing words)
+      if (performance.now() - h.t > OWN_MS) { h.its = true; return; }
+      lendFinger(e.pointerId, h);
+    }
+    const many = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    if (many.length > 1) for (const c of many) point(1, c); else point(1, e);
+  });
+  const offField = (e, kind) => {
+    const h = onField.get(e.pointerId);
+    onField.delete(e.pointerId);
+    if (h && h.handed) { fingersDown.delete(e.pointerId); point(kind, e); }
+  };
+  quill.addEventListener('pointerup', (e) => offField(e, 2));
+  quill.addEventListener('pointercancel', (e) => offField(e, 3));
+  // (a finger held on the field has words chosen, or the field's menu up: what it does from now on is the field's)
+  quill.addEventListener('contextmenu', () => { for (const h of onField.values()) if (!h.handed) h.its = true; });
   canvas.addEventListener('pointermove', (e) => {
     const many = e.buttons && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     if (many.length > 1) for (const c of many) point(1, c); else point(1, e);
@@ -4143,7 +4273,8 @@
     const v = quill.value, s = quill.selectionStart, e = quill.selectionEnd;
     return [enc.encode(v.slice(0, s)).length, enc.encode(v.slice(0, e)).length, quill.selectionDirection === 'backward' ? 1 : 0];
   };
-  quill.addEventListener('input', () => ex.editor_input(...put(quill.value), ...offsets(), now()));
+  // (the field over a note is measured first: the program follows its caret, not one of its own)
+  quill.addEventListener('input', () => { reshape(); ex.editor_input(...put(quill.value), ...offsets(), now()); });
   // ... then the line break itself is the news: the program is asked what Enter does here - go on with
   // a list, take what was typed to find a note - before the field breaks the line on its own.
   quill.addEventListener('beforeinput', (e) => {
@@ -4151,7 +4282,11 @@
     if (ex.key(...put('Enter'), 0, now())) e.preventDefault();
   });
   document.addEventListener('selectionchange', () => {
-    if (document.activeElement === quill) ex.editor_sel(...offsets(), now());
+    if (document.activeElement !== quill) return;
+    reshape();
+    ex.editor_sel(...offsets(), now());
+    // (words chosen under a finger that is held on the field: what that finger does from now on is the field's)
+    if (quill.selectionStart !== quill.selectionEnd) for (const h of onField.values()) if (!h.handed) h.its = true;
   });
 
   // A keyboard on the screen covers the foot of the window without making the window smaller. The
@@ -4166,7 +4301,8 @@
     ex.cover(Math.max(c > 80 ? c : 0, toldCover), now());
   };
   if (vv) for (const what of ['resize', 'scroll']) vv.addEventListener(what, covered);
-  ex.hands(fingers ? 1 : 0, now());
+  // (1: fingers; 3: fingers, on Android)
+  ex.hands(fingers ? (android ? 3 : 1) : 0, now());
   ex.sharing(canShare() ? 1 : 0, now());
 
   // Dark paper where the device is set to dark - unless the reader has said otherwise: in

@@ -48,6 +48,8 @@ pub static LANG: Lang = Lang {
         scripts_off: "scripts desactivados: haz clic para ejecutarlos",
         scripts_on: "scripts en ejecución: haz clic para detenerlos",
         sheet_tags_prompt: "etiquetas de esta hoja",
+        sheet_name_prompt: "título de esta hoja",
+        die_name_prompt: "nombre de este dado",
         connect_hint: "haz clic en aquello a lo que esto debe enlazar — Esc cancela",
         not_on_sheet: "eso aún no está en ninguna hoja",
         no_such_name: "no hay nada con ese nombre",
@@ -153,7 +155,7 @@ Cada cara es una hoja de papel. **Haz clic en cualquier parte y escribe.** Markd
         wells: "## Un dado por hoja
 Bajo el centro de cada hoja descansa un dado más pequeño con seis hojas propias. Solo se ve al entrar: **Ctrl + rueda**, y ya estás en él. Aléjate y resulta que este dado también descansa bajo una hoja. Sigue así en ambas direcciones. Y **Av Pág** lleva a un dado *debajo* de este —igual de grande, seis hojas más— y **Re Pág** vuelve a subir (con los dedos: bajo **⋯**).",
         where_to: "## Adónde ir
-Los puntos de la esquina cuentan las hojas. [[Escribir]] está en la dos, [[Enlaces]] en la tres, [[Dibujar]] en la cuatro, [[Dados dentro de dados]] en la cinco, y el [[Colofón]] — con el código fuente del programa — en la seis. Haz clic en un nombre, o en el hilo que sale de él; el **mapa** muestra todos los dados a la vez — y, con **3D**, en el espacio: arrastra para girar, haz clic en una hoja o en un hilo para volar hasta allí. Allí las etiquetas de una hoja están escritas sobre la hoja. **C** trae al centro el dado bajo el puntero, y el espacio gira entonces a su alrededor.
+Los puntos de la esquina cuentan las hojas. [[Escribir]] está en la dos, [[Enlaces]] en la tres, [[Dibujar]] en la cuatro, [[Dados dentro de dados]] en la cinco, y el [[Colofón]] — con el código fuente del programa — en la seis. Haz clic en un nombre, o en el hilo que sale de él; el **mapa** muestra todos los dados a la vez — y, con **3D**, en el espacio: arrastra para girar, haz clic en una hoja o en un hilo para volar hasta allí. Allí las etiquetas de una hoja están escritas sobre la hoja. **C** trae al centro el dado bajo el puntero, y el espacio gira entonces a su alrededor. El círculo sobre un dado le da un nombre.
 
 ![[Lema]]",
         writing: "# Escribir
@@ -170,6 +172,8 @@ Las letras tienen el tamaño con que se veían cuando empezaste la nota. Acérca
 Arrastra sobre las palabras para seleccionarlas. Un doble clic toma la palabra, un tercer clic toda la nota. O empieza en papel vacío y lanza un **lazo** alrededor de palabras y tinta; la herramienta *lazo* lo hace en cualquier parte, y también el botón derecho del ratón.
 
 Aparece una fila de herramientas. **N** *K* ~~T~~ ==R== `código` hacen lo que dicen, **[[ ]]** convierte las palabras en un enlace, **conectar** pregunta a qué deben apuntar, **extraer** las lleva a una nota propia.
+
+En Android, deja un dedo quieto sobre papel vacío y allí empieza una nota. Un dedo que reposa sobre una nota la selecciona; un toque en la nota seleccionada — o en su lápiz — escribe en ella. La nota se abre entonces en el propio campo de texto del teléfono, lo bastante cerca para leerla: los tiradores del teléfono seleccionan palabras en ella y su menú corta, copia y pega. Un toque junto a la nota sale de ella.
 
 Arrastra una nota, una imagen o un dibujo y se mueve. En la nota en la que escribes, arrastrar selecciona palabras; los dos tiradores de sus lados la mueven y ajustan su anchura. **Ctrl + Z** lo deshace. **Ctrl + C** copia lo seleccionado, **Ctrl + X** lo corta y **Ctrl + V** lo deja donde está el puntero, también en otra hoja. Las palabras marcadas en una página web se pueden arrastrar al papel: se convierten en una nota.",
         media_hint: "También se pueden poner en el papel imágenes, sonido y vídeo — mira [[Imágenes, sonido, cine]], en el dado que descansa bajo esta hoja.",
@@ -217,7 +221,7 @@ Mientras no se escribe en ninguna nota — **Esc** sale de ella — cada herrami
 
 Un filtro se compone de `#etiqueta`, `[[Nombre]]` (enlaza allí), una palabra o `\"varias palabras\"` (las contiene), `sheet:here`, `die:here`, `sheet:#etiqueta`, y `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Un espacio significa *y*, `|` significa *o*, `-` significa *no*, los paréntesis agrupan, `limit:5` acorta la lista. Sin `is:`, una lista contiene notas — y las hojas que llevan la etiqueta pedida, o que se empezaron o cambiaron cuando, o por quien, ella pregunta.",
         sheets: "## Hojas
-Una hoja lleva etiquetas propias: haz clic en los puntos de su esquina o pulsa **#**. **Ctrl + F** encuentra una hoja por sus etiquetas: `#noche`, o varias a la vez. Esta lleva *noche*, y la hoja de estilo de abajo la alcanza como `.sheet`:
+Una hoja tiene título y etiquetas propias: haz clic en los puntos de su esquina, o pulsa **#** para las etiquetas. **Ctrl + F** encuentra una hoja por su título y por sus etiquetas: `#noche`, o varias a la vez. Esta lleva *noche*, y la hoja de estilo de abajo la alcanza como `.sheet`:
 
 ```css
 .sheet[data-tag=\"noche\"] {

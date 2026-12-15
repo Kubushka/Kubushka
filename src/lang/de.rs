@@ -48,6 +48,8 @@ pub static LANG: Lang = Lang {
         scripts_off: "Skripte sind aus: klick, um sie auszuführen",
         scripts_on: "Skripte laufen: klick, um sie anzuhalten",
         sheet_tags_prompt: "Schlagwörter dieses Blattes",
+        sheet_name_prompt: "Titel dieses Blattes",
+        die_name_prompt: "Name dieses Würfels",
         connect_hint: "klick auf das, worauf dies verweisen soll — Esc bricht ab",
         not_on_sheet: "das steht noch auf keinem Blatt",
         no_such_name: "nichts mit diesem Namen",
@@ -153,7 +155,7 @@ Jede Seite ist ein Blatt Papier. **Klick irgendwohin und schreib.** Markdown fun
         wells: "## Ein Würfel je Blatt
 Unter der Mitte jedes Blattes liegt ein kleinerer Würfel mit sechs eigenen Blättern. Zu sehen ist er nur auf dem Weg hinein: **Strg + Mausrad**, und du bist auf ihm. Zoom hinaus, und dieser Würfel liegt selbst unter einem Blatt. So geht es in beide Richtungen weiter. Und **Bild ↓** geht zu einem Würfel *unter* diesem – so groß wie er, sechs Blätter mehr – und **Bild ↑** wieder hinauf (für Finger: unter **⋯**).",
         where_to: "## Wohin
-Die Augen in der Ecke zählen die Blätter. [[Schreiben]] steht auf der Zwei, [[Verweise]] auf der Drei, [[Zeichnen]] auf der Vier, [[Würfel in Würfeln]] auf der Fünf und der [[Kolophon]] — mit dem Quelltext des Programms — auf der Sechs. Klick auf einen Namen oder auf den Faden, der von ihm ausgeht; die **Übersicht** zeigt alle Würfel auf einmal — und mit **3D** im Raum: Ziehen dreht ihn, ein Klick auf ein Blatt oder einen Faden fliegt hin. Die Schlagwörter eines Blattes stehen dort auf dem Blatt. **C** holt den Würfel unter dem Zeiger in die Mitte, und der Raum dreht sich dann um ihn.
+Die Augen in der Ecke zählen die Blätter. [[Schreiben]] steht auf der Zwei, [[Verweise]] auf der Drei, [[Zeichnen]] auf der Vier, [[Würfel in Würfeln]] auf der Fünf und der [[Kolophon]] — mit dem Quelltext des Programms — auf der Sechs. Klick auf einen Namen oder auf den Faden, der von ihm ausgeht; die **Übersicht** zeigt alle Würfel auf einmal — und mit **3D** im Raum: Ziehen dreht ihn, ein Klick auf ein Blatt oder einen Faden fliegt hin. Die Schlagwörter eines Blattes stehen dort auf dem Blatt. **C** holt den Würfel unter dem Zeiger in die Mitte, und der Raum dreht sich dann um ihn. Der Kreis über einem Würfel gibt ihm einen Namen.
 
 ![[Motto]]",
         writing: "# Schreiben
@@ -170,6 +172,8 @@ Die Buchstaben sind so groß, wie sie aussahen, als du die Notiz begonnen hast. 
 Zieh über Wörter, um sie auszuwählen. Ein Doppelklick nimmt das Wort, ein dritter Klick die ganze Notiz. Oder beginne auf leerem Papier und wirf ein **Lasso** um Wörter und Tinte; das *Lasso*-Werkzeug tut das überall, die rechte Maustaste ebenso.
 
 Eine Reihe von Werkzeugen erscheint. **F** *K* ~~D~~ ==M== `Code` tun, was sie sagen, **[[ ]]** macht die Wörter zum Verweis, **verbinden** fragt, worauf sie zeigen sollen, **auslagern** gibt ihnen eine eigene Notiz.
+
+Unter Android: Halte einen Finger still auf leeres Papier, und dort beginnt eine Notiz. Ein Finger, der auf einer Notiz ruht, wählt sie aus; ein Tippen auf die ausgewählte Notiz — oder auf ihren Stift — schreibt in ihr. Die Notiz öffnet sich dann im Textfeld des Telefons selbst, nah genug zum Lesen: Die Griffe des Telefons wählen darin Wörter aus, und sein Menü schneidet aus, kopiert und fügt ein. Ein Tippen neben die Notiz verlässt sie.
 
 Zieh an einer Notiz, einem Bild oder einer Zeichnung, und sie wandert mit. In der Notiz, in der du gerade schreibst, wählt Ziehen Wörter aus; die beiden Griffe an ihren Seiten verschieben sie und stellen ihre Breite ein. **Strg + Z** nimmt es zurück. **Strg + C** kopiert das Ausgewählte, **Strg + X** schneidet es aus, und **Strg + V** legt es dort ab, wo der Zeiger steht — auch auf einem anderen Blatt. Auf einer Webseite markierte Wörter lassen sich aufs Papier ziehen: Sie werden zu einer Notiz.",
         media_hint: "Auch Bilder, Ton und Film lassen sich aufs Papier bringen — siehe [[Bilder, Ton, Film]], auf dem Würfel unter diesem Blatt.",
@@ -217,7 +221,7 @@ Solange in keiner Notiz geschrieben wird — **Esc** verlässt sie — hat jedes
 
 Ein Filter besteht aus `#Schlagwort`, `[[Name]]` (verweist dorthin), einem Wort oder `\"mehreren Wörtern\"` (enthält sie), `sheet:here`, `die:here`, `sheet:#Schlagwort` und `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. Ein Leerzeichen heißt *und*, `|` heißt *oder*, `-` heißt *nicht*, Klammern fassen zusammen, `limit:5` kürzt die Liste. Ohne `is:` enthält eine Liste Notizen — und die Blätter, die das gefragte Schlagwort tragen oder dann, oder von dem, begonnen oder geändert wurden, wonach sie fragt.",
         sheets: "## Blätter
-Ein Blatt trägt eigene Schlagwörter: klick auf die Augen in seiner Ecke oder drück **#**. **Strg + F** findet ein Blatt über seine Schlagwörter: `#nacht`, oder mehrere auf einmal. Dieses hier trägt *nacht*, und das Stylesheet darunter erreicht es als `.sheet`:
+Ein Blatt hat einen eigenen Titel und eigene Schlagwörter: klick auf die Augen in seiner Ecke, oder drück **#** für die Schlagwörter. **Strg + F** findet ein Blatt über seinen Titel und über seine Schlagwörter: `#nacht`, oder mehrere auf einmal. Dieses hier trägt *nacht*, und das Stylesheet darunter erreicht es als `.sheet`:
 
 ```css
 .sheet[data-tag=\"nacht\"] {

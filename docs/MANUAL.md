@@ -19,6 +19,7 @@ itself included. An untouched copy saves itself byte for byte.
 |---|---|
 | Click on paper | write a note there (Markdown) |
 | Click into a note, or on the small pen beside it | write in that note |
+| On Android: a finger held still on free paper; a tap on a chosen note, or on the pen beside a note | write a new note there; write in that note — in the phone's own text field, laid over the note (see [On a phone or a tablet](#on-a-phone-or-a-tablet)) |
 | Drag a note, a picture, a drawing | move it |
 | Drag inside the note you are writing in | select words |
 | A second click at the same place, in the note you are writing in | selects the word there; a third click, all that the note says |
@@ -34,13 +35,13 @@ itself included. An untouched copy saves itself byte for byte.
 | The number in a small frame beside the pips, in the corner of a sheet | the *level* of the die: a click or a tap lists the levels on the way through this sheet - one of them is gone to - and offers to move the die a level in or out. See [Levels](#levels) |
 | **Alt + wheel** | a magnifying glass for small print: it looks at the sheet, however close, and never ends up on the die under it |
 | A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. When it has brought the middle of the sheet so close that the die there — it comes into sight under the fingers — nearly fills the window, it goes into that die; pinched together on a whole sheet, out to the die this one lies under |
-| One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. It slides wherever it sets off: over paper, over a note, over a note that is chosen or being written in. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, carries what is chosen, chooses words in the note being written in, or throws a lasso. Of two fingers that have brought a sheet closer, the one that stays goes on sliding |
+| One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. It slides wherever it sets off: over paper, over a note, over a note that is chosen or being written in. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, carries what is chosen, chooses words in the note being written in, or throws a lasso. (On Android the note being written in lies in the phone's own text field: the words there are the phone's to choose, and a finger that sets off on the field slides the view.) Of two fingers that have brought a sheet closer, the one that stays goes on sliding |
 | **home**, in a narrow window | the whole sheet, small — a narrow window shows a sheet as large as it is read, a part at a time. A tap on the whole sheet brings that place close again and does no more; **home** once more goes to where reading begins |
 | Let go of Ctrl / lift the fingers | the die comes to rest: a sheet fills the window |
 | **draw** tool | ink; a pen draws as heavily as you press |
 | Pull at the small corner of a picture, film or page | size it |
-| Click the pips in the corner of a sheet, or `#` | give the sheet tags |
-| **overview** | every die that carries something, and of it the sheets that do; click to go there |
+| Click the pips in the corner of a sheet | give the sheet a title - and, in the field beneath, tags (`#` goes there at once; **Tab** goes from one field to the other) |
+| **overview** | every die that carries something, and of it the sheets that do; click to go there. The wheel - or one finger, wherever it goes down - slides it |
 | **3D**, in the corner of the overview | the same in space, with the threads between the notes: see [The overview in space](#the-overview-in-space) |
 | **Ctrl + F** (or `/`) | the search panel: it lists what it finds - notes, and sheets by their tags (`#song`, `death song`) -, and marks it on the sheet in front. **↑ ↓** go through the list — the notes found, and the new note offered after them —, round and round; the one in full ink is where **Enter** goes: before the arrows are used, the note of exactly that name, or else the first |
 | **today** | opens the daily note |
@@ -65,7 +66,9 @@ does the same for hands that have no keys, on a free place of the sheet in
 view. A note that was cut is the same note where it is put down: what refers
 to it — `((b12))` — still does. A note that was copied is put down as a new
 one, as often as wanted. What goes to the clipboard of the device is the
-words, so they can be pasted into anything else as well; and words that come
+words, so they can be pasted into anything else as well (on Android the words
+of the note being written in are cut, copied and pasted with the phone's own
+handles and menu, as in any field of the phone); and words that come
 from anything else — copied there and pasted here, or marked on a web page
 and dragged onto the paper — are a note of their own where they are put. Put
 down over a note, they lie below it and not across it. Words chosen out of a
@@ -87,7 +90,8 @@ free: below, where the last line ends (in languages written from the right: on
 the left) — or, if another note, the edge of the sheet
 or the buttons at the foot of the window are in the way there, at the next
 corner that is not taken. A click or a tap on
-it puts the caret at the end of the note. The pens are there while a click
+it puts the caret at the end of the note (on Android, in the phone's own text
+field, and the view comes to the note as when a chosen note is tapped). The pens are there while a click
 would write: not with the drawing pen or the lasso in hand, not in a talk, not
 in a copy for readers, and not beside the note that is being written in or
 beside notes shown too small to read.
@@ -182,7 +186,15 @@ notes is drawn through the room from note to note: a link as a thread with an
 arrow where it arrives, a transclusion as a dashed one. The tags of a sheet
 are written on it, after its pips: as large as reads well from where the
 camera is, and not at all on a sheet that is too far away or seen from its
-edge.
+edge. The title of a sheet stands before them.
+
+**A name for a die.** Over every die of the room is a small circle. A click on
+it - or a tap - opens a field for the name of that die; **Enter**, or a press
+beside the field, keeps what was typed, and **Esc** does not. The circle of a
+die that was given a name is filled. Without one a die is called, as ever,
+after the first note on it with a heading; with nothing in the field it is
+called so again. The name stands over the die in the room, at its head in the
+overview that lies flat, and the search panel finds the die by it (⬡).
 
 A die on a sheet is three tenths the size of the die of that sheet, so one
 that lies five dice deep is a speck when the whole room is in the window. The
@@ -197,6 +209,7 @@ wheel upon the speck comes close to it, however small it is.
 | Click on it again, **Enter**, or its name | opens it in the notebook |
 | Click on a thread | flies along it to the sheet it leads to - and, from there, back to where it is written |
 | Click on the name of a die | the whole die, in the middle of the window; it is the die that is chosen |
+| Click on the circle over a die | give the die a name |
 | **C**, or the button with the die | the same for the die that is shown: the one the pointer is on, or the one of the sheet in hand, or the one nearest the middle of the window |
 | **Tab**, **Shift + Tab** | from sheet to sheet |
 | Arrow keys, **+**, **-** | turn - about the die that is chosen -, closer, further |
@@ -238,6 +251,9 @@ browser says so — the page changes its manners:
   leads to one. One finger slides to the rest. A pinch brings it closer or
   takes it further away, and the view stays where the fingers leave it; two
   fingers moving together turn the die, three slide as well.
+- **overview**: one finger slides it, and it glides on a little when it is let go
+  of on the way. Only a tap on a sheet opens that sheet; a tap beside the sheets
+  does nothing. **overview** once more leads back to the sheet you came from.
 - **home** shows the whole sheet, small: an overview. A tap there — on a
   note, on its pen or on free paper — brings that place close again and does
   nothing else; **home** once more goes back to where reading begins.
@@ -246,7 +262,33 @@ browser says so — the page changes its manners:
   notebook. A note is moved by resting a finger on it
   until it is taken hold of (it is then chosen, with all that can be done to a
   chosen note — also **delete**), or by the grip at its side while it is
-  written in.
+  written in. On Android it goes otherwise; see the next point.
+- On Android — in the app, or in a browser on an Android phone or tablet — a
+  note is written in in the phone's own text field, laid over the note in its
+  place: as wide as the note, in its letters, at its size. There the phone's
+  own handles choose words, its magnifier shows where they are, its menu cuts,
+  copies, pastes and chooses all, and its keyboard does what it does in any
+  field of the phone. The price: while the note is written in, its words stand
+  there plainly — a heading is not larger, the signs of Markdown are not
+  faint, a picture or a formula is its source; the note looks as it should
+  again once it is left. A tap writes nothing: a finger held still on free
+  paper and lifted where it rested begins a new note there; a finger resting
+  on a note chooses it, as anywhere, and a tap on the chosen note — or on the
+  pen beside a note — writes in it, with the caret where the finger was (at
+  the end, from the pen). A tap on a note that is not chosen does what it does
+  otherwise — follows a link, ticks a box, plays a film — and writes nothing;
+  a finger that rests and then moves carries the note. As the field opens, the
+  view glides to the note: close enough for its letters to be read (as large
+  as notes are read, a little more), with the whole width of the note in the
+  screen where that leaves them readable, and the line under the finger above
+  where the keyboard comes up. A note that can be read where it is stays
+  where it is; one that is wider than the screen begins at its edge, and a
+  finger slides to the rest. A finger that sets off on the field slides the
+  view, two pinch; a tap beside the field leaves the note, the keyboard goes
+  down, and the view stays where it is. Where a sheet is not seen face on, or
+  a note is so small that its letters would be under seven points, the note
+  is written in as on any other phone. Other phones and tablets, an iPhone
+  among them, keep the notebook's own way.
 - The keyboard on the screen covers the foot of the window and leaves the
   window as large as it was — a sheet has the shape of the window, and is not to
   change it with every word. The tools are put away for as long as the keyboard
@@ -599,7 +641,9 @@ then the notes last gone to (↺).
 (`\sqrt{x}`, `\sqrt[3]{x}`) and marks above a letter (`\vec \hat \bar
 \overline`) are understood, and set as they are written by hand: the numerator
 over the denominator, the root sign over what it holds, the line making room
-for them. `$$…$$` on a line of its own sets a formula in the middle of the
+for them. The signs of sets, of logic and of algebra (`\supseteq \bigcup
+\vdash \rtimes` …), a norm (`\|x\|`) and the remainder (`a \bmod n`,
+`\pmod{n}`) are there too. Brackets after `\left` and `\right` grow with what stands between them, and a comma alone in braces is the comma of a number, with nothing after it (`3{,}14`). `$$…$$` on a line of its own sets a formula in the middle of the
 note, larger, with the bounds of a sum above and below its sign. What is not
 understood is written as its name. Prices are left alone: "$5 and $10" is no
 formula.
@@ -801,7 +845,7 @@ or in the note.
     ( … )              to say what goes with what
     created:week  modified:today
                        lies on a sheet begun, or last changed, then (see
-                       "Sheets and their tags"; what follows the colon is what
+                       "Sheets, their titles and their tags"; what follows the colon is what
                        follows due: — but a week is the one just gone by)
     creator:ada  modifier:me
                        … begun, or last changed, by somebody of that name
@@ -878,11 +922,17 @@ or the one that would begin here: every slide is drawn without the tools and
 printed on a page of its own, in the shape of the window. Where the printer is
 "Save as PDF", that is a PDF of the talk.
 
-### Sheets and their tags
+### Sheets, their titles and their tags
 
-A sheet carries tags of its own. Click the pips in its corner (or press `#`)
-and type them; they are written beside the pips. The search panel finds sheets
-by their tags, lists do (`is:sheet #tag`, `sheet:#tag`), and so do style sheets.
+A sheet can be given a title. Click the pips in its corner and type it; it is
+written beside the pips, under the sheet in the overview, on the sheet in the
+room in space, and the search panel finds the sheet by it. **Enter**, or a
+press beside the field, keeps what was typed; **Esc** does not.
+
+A sheet carries tags of its own, too. They have the field beneath the title:
+click on it, or press **Tab** - or `#`, with no note being written in, which
+goes there at once, as a click on the tags themselves does. They are written
+after the title. The search panel finds sheets by their tags, lists do (`is:sheet #tag`, `sheet:#tag`), and so do style sheets.
 
 In the search panel a sheet that is found stands marked ▢, with its tags and
 what it begins with, and **Enter** or a click shows that sheet whole. Type a
@@ -1426,7 +1476,8 @@ no picture of it is ever taken.
   other. A notebook whose program is *later* than the launcher's (a higher
   number in its `Cargo.toml`) is not offered anything.
 - **⋯** at the top: your name (told once here, every notebook opened afterwards
-  knows who writes - see *Sheets and their tags*), paper as the device has it,
+  knows who writes - see *Sheets, their titles and
+  their tags*), paper as the device has it,
   light or dark, the language of the launcher (the same fourteen; notebooks that
   are new are opened in it), the folder, **take in a file…** for notebooks
   that lie elsewhere and should be copied here, and **saving**: when you say
@@ -1463,6 +1514,19 @@ a browser, and is there when the notebook is opened again. With **⋯ → saving
 by itself** the notebooks are saved a moment after the writing stops, and
 nothing is asked when one is closed (see *Saving*).
 
+**A notebook in a window of its own.** The sign of two windows on a tab takes
+its notebook out of the strip - or the tab is pulled down out of it, or
+Ctrl+Shift+D is pressed; on the overview, **⋯ → in a window of its own** opens a
+notebook that way at once. The launcher then shows the next notebook beneath, so
+that two, or as many as you like, are seen at the same time: one over the other,
+side by side, on two screens. It is the same page as before, nothing is loaded
+anew, and what is being written stays as it is. The window has a strip with the
+notebook's name, the dot while it is not saved, and the arrow that puts it back
+among the tabs; closing the window closes the notebook, and asks first if it is
+not saved. Quitting the launcher closes these windows too. (On a desktop that
+lays its windows out as tiles the new window gets a tile. On a phone there is
+one notebook at a time, and no such sign.)
+
 **A file that somebody else writes** while its notebook is open - a program
 that keeps the folder alike on two computers, another launcher on a shared
 drive - is taken in at once (see *Saving*): the launcher watches the folder of
@@ -1475,7 +1539,8 @@ looking itself.
 |---|---|
 | Ctrl+T | the overview |
 | Ctrl+N | a new notebook |
-| Ctrl+W | close the tab |
+| Ctrl+W | close the tab, or the window of its own |
+| Ctrl+Shift+D | the notebook into a window of its own, or back among the tabs |
 | Ctrl+Tab, Ctrl+Shift+Tab (or Ctrl+PageDown, Ctrl+PageUp) | the next tab, the one before |
 | Ctrl+1 … Ctrl+9 | the overview, the first tab, the second … |
 | F11 | the whole screen |
@@ -1671,6 +1736,8 @@ What a phone makes differ:
 - The keyboard of the phone lies over the foot of a notebook, as it does in a
   browser: the app tells the notebook how much of it, and the notebook puts its
   tools away for as long and keeps the line being written above the keyboard.
+  The note being written in lies in the phone's own text field there, with the
+  phone's own selection, copy and paste (see *On a phone or a tablet*).
   (A notebook that carries a Kubushka from before it could be told is made
   smaller instead, to end where the keyboard begins. **update** on its card
   gives it the program of the app.)

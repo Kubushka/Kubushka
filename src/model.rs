@@ -182,18 +182,20 @@ pub struct Face {
     pub strokes: Vec<Stroke>,
     /// The tags given to the sheet itself: words, with blanks between them.
     pub tags: String,
+    /// The title the sheet was given, or nothing.
+    pub title: String,
     pub meta: Meta,
 }
 
 impl Face {
     pub fn is_empty(&self) -> bool {
-        self.blocks.is_empty() && self.strokes.is_empty() && self.tags.is_empty()
+        self.blocks.is_empty() && self.strokes.is_empty() && self.tags.is_empty() && self.title.is_empty()
     }
 
     /// A number that is another one whenever something on the sheet may have changed:
     /// quickly worked out, and now and then another one for nothing.
     fn glance(&self) -> u64 {
-        let mut h = text_key(&self.tags);
+        let mut h = text_key(&self.tags) ^ text_key(&self.title).rotate_left(17);
         let mut eat = |v: u64| h = (h ^ v).wrapping_mul(0x100000001b3);
         for b in &self.blocks {
             for v in [b.id as u64, b.rev as u64, b.text.len() as u64, b.x.to_bits(), b.y.to_bits(), b.w.to_bits(), b.size.to_bits()] {
@@ -210,7 +212,7 @@ impl Face {
 
     /// A number for what the sheet holds: the same for as long as nothing on it has changed.
     fn content(&self) -> u64 {
-        let mut h = text_key(&self.tags);
+        let mut h = text_key(&self.tags) ^ text_key(&self.title).rotate_left(17);
         let mut eat = |v: u64| h = (h ^ v).wrapping_mul(0x100000001b3);
         // (a note nothing is written in yet - the paper was only clicked - is no change)
         for b in self.blocks.iter().filter(|b| !b.text.trim().is_empty()) {
@@ -241,20 +243,22 @@ pub struct Die {
     pub above: u32,
     pub below: u32,
     pub faces: [Face; 6],
+    /// The name the die was given, or nothing: then it is called after what is on it.
+    pub name: String,
     /// What is out of sight (see `Store::hide`): sheet by sheet, where it belongs.
     pub aside: Option<Box<[Face; 6]>>,
 }
 
 impl Die {
     fn new(parent: Option<(usize, usize)>, rot: Quat) -> Die {
-        Die { parent, rot, kids: [NONE; SLOTS], above: NONE, below: NONE, faces: Default::default(), aside: None }
+        Die { parent, rot, kids: [NONE; SLOTS], above: NONE, below: NONE, faces: Default::default(), name: String::new(), aside: None }
     }
     pub fn is_empty(&self) -> bool {
         self.faces.iter().all(|f| f.is_empty())
     }
-    /// Empty, and nothing of it put out of sight either.
+    /// Empty and without a name, and nothing of it put out of sight either.
     pub fn bare(&self) -> bool {
-        self.is_empty() && self.aside.is_none()
+        self.is_empty() && self.name.is_empty() && self.aside.is_none()
     }
     /// Empty, and nothing known of its sheets either.
     fn void(&self) -> bool {
@@ -285,6 +289,8 @@ pub struct Snap {
     /// The six sheets of every die (None: an empty die).
     dice: Vec<Option<Rc<[Face; 6]>>>,
     sketches: Rc<BTreeMap<u32, Sketch>>,
+    /// The names the dice had been given.
+    names: Rc<Vec<String>>,
     /// What was out of sight then, die by die - and whether the notebook hid how it works.
     aside: Rc<Vec<Option<Box<[Face; 6]>>>>,
     plain: bool,
@@ -536,6 +542,7 @@ impl Store {
         let near = |a: f64, b: f64| (a - b).abs() < 1e-4;
         let face = |a: &Face, b: &Face| {
             a.tags == b.tags
+                && a.title == b.title
                 && a.blocks.len() == b.blocks.len()
                 && a.strokes.len() == b.strokes.len()
                 && a.blocks.iter().zip(&b.blocks).all(|(x, y)| x.id == y.id && x.text == y.text && near(x.x, y.x) && near(x.y, y.y) && near(x.w, y.w) && near(x.size, y.size))
@@ -544,7 +551,7 @@ impl Store {
         };
         self.dice.len() == o.dice.len()
             && self.sketches == o.sketches
-            && self.dice.iter().zip(&o.dice).all(|(a, b)| a.parent == b.parent && a.kids == b.kids && a.above == b.above && a.below == b.below && a.faces.iter().zip(&b.faces).all(|(x, y)| face(x, y)))
+            && self.dice.iter().zip(&o.dice).all(|(a, b)| a.parent == b.parent && a.name == b.name && a.kids == b.kids && a.above == b.above && a.below == b.below && a.faces.iter().zip(&b.faces).all(|(x, y)| face(x, y)))
     }
     /// Where a die lies, told from the first die of the notebook: how many dice up
     /// from it, and from there down through which wells - and (`BENEATH`) down which columns.
@@ -599,10 +606,14 @@ impl Store {
             if self.dice[me].faces != o.dice[d].faces {
                 self.dice[me].faces = o.dice[d].faces.clone();
             }
+            self.dice[me].name = o.dice[d].name.clone();
         }
         for (d, h) in held.iter().enumerate() {
             if !h && !self.dice[d].is_empty() {
                 self.dice[d].faces = Default::default();
+            }
+            if !h {
+                self.dice[d].name.clear();
             }
         }
         self.sketches = o.sketches.clone();
@@ -619,6 +630,7 @@ impl Store {
         let mut todo = vec![(d, 0usize)];
         while let Some((from, to)) = todo.pop() {
             out.dice[to].faces = self.dice[from].faces.clone();
+            out.dice[to].name = self.dice[from].name.clone();
             for s in 0..SLOTS {
                 if let Some(k) = self.kid(from, s) {
                     let n = out.ensure_child(to, s);
@@ -819,6 +831,25 @@ impl Store {
                 if own.is_empty() || before.as_ref().is_some_and(|b| b == own) {
                     *own = tags.clone();
                 }
+            }
+        }
+        // the titles of sheets and the names of dice: in the same way
+        for d in 0..theirs.dice.len() {
+            let p = theirs.place(d);
+            let before = base.and_then(|b| (0..b.dice.len()).find(|x| b.place(*x) == p).map(|x| &b.dice[x]));
+            let named = !theirs.dice[d].name.is_empty() || theirs.dice[d].faces.iter().any(|f| !f.title.is_empty());
+            if !named {
+                continue;
+            }
+            let me = self.die_at(&p);
+            let take = |own: &mut String, new: &String, was: Option<&String>| {
+                if !new.is_empty() && (own.is_empty() || base.is_some() && own.as_str() == was.map(|w| w.as_str()).unwrap_or("")) {
+                    *own = new.clone();
+                }
+            };
+            take(&mut self.dice[me].name, &theirs.dice[d].name, before.map(|b| &b.name));
+            for f in 0..6 {
+                take(&mut self.dice[me].faces[f].title, &theirs.dice[d].faces[f].title, before.map(|b| &b.faces[f].title));
             }
         }
         // what is known of the sheets: begun when either copy says it was begun first,
@@ -1172,6 +1203,11 @@ impl Store {
             json::esc(&f.tags, out);
             out.push(',');
         }
+        if !f.title.is_empty() {
+            out.push_str("\"n\":");
+            json::esc(&f.title, out);
+            out.push(',');
+        }
         out.push_str("\"b\":[");
         for (i, b) in f.blocks.iter().enumerate() {
             if i > 0 {
@@ -1228,7 +1264,7 @@ impl Store {
     fn face_from(j: &J) -> Face {
         let m = j.get("m");
         let meta = Meta { created: m.at(0).num(), modified: m.at(1).num(), creator: m.at(2).str().to_string(), modifier: m.at(3).str().to_string() };
-        let mut f = Face { tags: j.get("t").str().to_string(), meta, ..Face::default() };
+        let mut f = Face { tags: j.get("t").str().to_string(), title: j.get("n").str().to_string(), meta, ..Face::default() };
         for b in j.get("b").arr() {
             // (a note with nothing in it is no note: one was kept when a notebook was saved
             // with the caret in a note just begun, and it would lie there for good, unseen)
@@ -1442,6 +1478,11 @@ impl Store {
                 json::num(map[a] as f64, &mut o);
                 o.push(',');
             }
+            if !d.name.is_empty() {
+                o.push_str("\"n\":");
+                json::esc(&d.name, &mut o);
+                o.push(',');
+            }
             o.push_str("\"f\":[");
             for (k, f) in d.faces.iter().enumerate() {
                 if k > 0 {
@@ -1489,6 +1530,7 @@ impl Store {
                 Quat { w: q.at(0).num(), x: q.at(1).num(), y: q.at(2).num(), z: q.at(3).num() }.norm()
             };
             let mut die = Die::new(parent, rot);
+            die.name = d.get("n").str().to_string();
             if !d.get("a").is_null() {
                 die.above = d.get("a").int();
             }
@@ -1610,6 +1652,10 @@ impl Store {
             Some(p) if *p.sketches == self.sketches => p.sketches.clone(),
             _ => Rc::new(self.sketches.clone()),
         };
+        let names = match prev {
+            Some(p) if p.names.len() == self.dice.len() && p.names.iter().zip(&self.dice).all(|(n, d)| *n == d.name) => p.names.clone(),
+            _ => Rc::new(self.dice.iter().map(|d| d.name.clone()).collect()),
+        };
         let aside: Vec<Option<Box<[Face; 6]>>> = self.dice.iter().map(|d| d.aside.clone()).collect();
         let aside = match prev {
             Some(p) if *p.aside == aside => p.aside.clone(),
@@ -1620,7 +1666,7 @@ impl Store {
             Some(p) if p.shape.len() == self.dice.len() && p.shape.iter().zip(&self.dice).all(|(l, d)| (l.0, l.1, l.2, l.3) == lies(d)) => p.shape.clone(),
             _ => Rc::new(self.dice.iter().map(|d| (d.parent, d.kids, d.above, d.below, d.rot)).collect()),
         };
-        Snap { next: self.next, dice, sketches, aside, plain: self.plain, shape, origin: (self.origin, self.origin_level) }
+        Snap { next: self.next, dice, sketches, names, aside, plain: self.plain, shape, origin: (self.origin, self.origin_level) }
     }
 
     /// Notes with nothing in them go - but for the one that is being written in. A
@@ -1648,6 +1694,7 @@ impl Store {
             Some(f) => **f == d.faces,
             None => d.void(),
         }) && *snap.sketches == self.sketches
+            && self.dice.iter().enumerate().all(|(i, d)| d.name == snap.names.get(i).map(|n| n.as_str()).unwrap_or(""))
             && self.dice.iter().enumerate().all(|(i, d)| d.aside.as_ref() == snap.aside.get(i).and_then(|a| a.as_ref()))
     }
 
@@ -1672,6 +1719,10 @@ impl Store {
             self.sketches = (*snap.sketches).clone();
         }
         for (i, d) in self.dice.iter_mut().enumerate() {
+            let name = snap.names.get(i).map(|n| n.as_str()).unwrap_or("");
+            if d.name != name {
+                d.name = name.to_string();
+            }
             let then = snap.aside.get(i).and_then(|a| a.as_ref());
             if d.aside.as_ref() != then {
                 d.aside = then.cloned();
@@ -2731,5 +2782,51 @@ mod tests {
         assert!(s.dist(0.25, 0.21) < 0.011 && s.dist(0.25, 0.21) > 0.009);
         let b = s.bbox();
         assert!(b.0 < 0.2 && b.2 > 0.3);
+    }
+
+    /// The name of a die and the title of a sheet are kept in the file, come back with undo,
+    /// and go along into another notebook.
+    #[test]
+    fn names_of_dice_and_titles_of_sheets() {
+        let cam = CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 };
+        let again = |s: &Store| Store::from_json(&json::parse(&s.to_json(&cam, "")).unwrap()).unwrap().0;
+        let mut s = Store::new();
+        s.add_block(0, 0, 0.1, 0.1, 0.5, 0.02, "# Outer");
+        let kid = s.ensure_child(0, 2);
+        s.add_block(kid, 1, 0.1, 0.1, 0.5, 0.02, "# Inner");
+        let before = s.snapshot(None);
+        s.dice[kid].name = "The \"inner\" die".into();
+        s.dice[kid].faces[4].title = "Nothing on it yet".into();
+        assert!(!s.is_as(&before) && !s.dice[kid].faces[4].is_empty());
+        let after = s.snapshot(Some(&before));
+        let back = again(&s);
+        assert!(back.same_notes(&s) && back.dice[kid].name == "The \"inner\" die" && back.dice[kid].faces[4].title == "Nothing on it yet");
+        // a die without a name writes none
+        assert!(!again(&Store::new()).to_json(&cam, "").contains("\"n\":"));
+        // undo and redo
+        s.restore(&before);
+        assert!(s.is_as(&before) && s.dice[kid].name.is_empty() && s.dice[kid].faces[4].title.is_empty());
+        s.restore(&after);
+        assert!(s.is_as(&after) && s.dice[kid].name == "The \"inner\" die");
+        // the die by itself, and as another state of the notebook
+        assert_eq!(s.subtree(kid).dice[0].name, "The \"inner\" die");
+        let mut t = back.subtree(0);
+        t.dice[0].name = "Around".into();
+        s.take_on(&t);
+        assert!(s.dice[0].name == "Around" && s.dice[kid].name == "The \"inner\" die");
+        // two copies: a name given in the other comes over, one that was given here stays
+        let was = again(&s);
+        let (mut mine, mut theirs) = (again(&s), again(&s));
+        theirs.dice[kid].name = "Theirs".into();
+        theirs.dice[0].faces[0].title = "Their title".into();
+        mine.dice[0].name = "Mine".into();
+        theirs.dice[0].name = "Also theirs".into();
+        mine.merge(Some(&was), &theirs);
+        assert_eq!((mine.dice[kid].name.as_str(), mine.dice[0].name.as_str(), mine.dice[0].faces[0].title.as_str()), ("Theirs", "Mine", "Their title"));
+        // a die with nothing but a name is kept
+        let mut e = Store::new();
+        let k = e.ensure_child(0, 3);
+        e.dice[k].name = "Alone".into();
+        assert!(again(&e).dice.iter().any(|d| d.name == "Alone"));
     }
 }

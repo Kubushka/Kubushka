@@ -48,6 +48,8 @@ pub static LANG: Lang = Lang {
         scripts_off: "scripts are off: click to run them",
         scripts_on: "scripts are running: click to stop them",
         sheet_tags_prompt: "tags of this sheet",
+        sheet_name_prompt: "title of this sheet",
+        die_name_prompt: "name of this die",
         connect_hint: "click what this should link to — Esc cancels",
         not_on_sheet: "that is not on any sheet yet",
         no_such_name: "nothing by that name",
@@ -153,7 +155,7 @@ Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and
         wells: "## One die to a sheet
 Under the middle of every sheet lies a smaller die, with six sheets of its own. It shows only on the way in: **Ctrl + wheel**, and you are on it. Zoom out and this die turns out to lie under a sheet itself. It goes on in both directions. And **PageDown** goes to a die *beneath* this one — as large as it, six sheets more — and **PageUp** back up (for fingers: under **⋯**).",
         where_to: "## Where to go
-The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once — and, with **3D**, in space: drag to turn, click a sheet or a thread to fly there. The tags of a sheet are written on it there. **C** brings the die the pointer is on into the middle, and the room then turns about it.
+The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once — and, with **3D**, in space: drag to turn, click a sheet or a thread to fly there. The tags of a sheet are written on it there. **C** brings the die the pointer is on into the middle, and the room then turns about it. The circle over a die gives it a name.
 
 ![[Motto]]",
         writing: "# Writing
@@ -170,6 +172,8 @@ Letters are as large as they looked when you began the note. Zoom in and you wri
 Drag across words to select them. A second click takes the word, a third the whole note. Or start on empty paper and throw a **lasso** around words and ink; the *lasso* tool does that everywhere, and so does the right mouse button.
 
 A row of tools appears. **B** *I* ~~S~~ ==H== `code` do what they say, **[[ ]]** makes the words a link, **connect** asks you to click what they should point to, **extract** moves them into a note of their own.
+
+On Android, hold a finger still on empty paper and a note begins there. A finger that rests on a note chooses it; a tap on the chosen note — or on its pen — writes in it. The note then opens in the phone's own text field, close enough to read: the phone's handles choose words in it, and its menu cuts, copies and pastes. A tap beside the note leaves it.
 
 Drag a note, a picture or a drawing and it moves. In the note you are writing in, dragging selects words; the two handles at its sides move it and set its width. **Ctrl + Z** takes it back. **Ctrl + C** copies what is selected, **Ctrl + X** cuts it out, and **Ctrl + V** puts it down where the pointer is — on another sheet, too. Words marked on a web page can be dragged onto the paper: they become a note.",
         media_hint: "Pictures, sound and film can be put on paper too — see [[Pictures, sound, film]], on the die under this sheet.",
@@ -217,7 +221,7 @@ When no note is being written in — **Esc** leaves one — every tool has its k
 
 A filter is made of `#tag`, `[[Name]]` (links there), a word or `\"some words\"` (contains them), `sheet:here`, `die:here`, `sheet:#tag`, and `is:note`, `is:task`, `is:todo`, `is:done`, `is:sheet`, `is:drawing`. A blank means *and*, `|` means *or*, `-` means *not*, brackets group, `limit:5` cuts the list short. Without `is:` a list holds notes — and the sheets that carry the tag asked for, or were begun or changed when, or by whom, it asks.",
         sheets: "## Sheets
-A sheet carries tags of its own: click the pips in its corner, or press **#**. **Ctrl + F** finds a sheet by its tags: `#night`, or several at once. This one is tagged *night*, and the style sheet below reaches it as `.sheet`:
+A sheet has a title and tags of its own: click the pips in its corner, or press **#** for the tags. **Ctrl + F** finds a sheet by its title and by its tags: `#night`, or several at once. This one is tagged *night*, and the style sheet below reaches it as `.sheet`:
 
 ```css
 .sheet[data-tag=\"night\"] {

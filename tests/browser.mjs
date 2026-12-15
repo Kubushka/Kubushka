@@ -70,7 +70,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 
 // ---------------------------------------------------------------- a small driver
 
-async function launch(url, { width = 1280, height = 800, phone = false, scheme = 'light' } = {}) {
+async function launch(url, { width = 1280, height = 800, phone = false, scheme = 'light', agent = '' } = {}) {
   const dir = mkdtempSync(join(scratch, 'profile-'));
   const proc = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`,
     '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
@@ -103,6 +103,8 @@ async function launch(url, { width = 1280, height = 800, phone = false, scheme =
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   // (a phone: fingers on glass, and no pointer)
   if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  // (and the browser it says it is: a phone with Android, say)
+  if (agent) await send('Emulation.setUserAgentOverride', { userAgent: agent });
   // (after two fingers this browser, having no window, now and then stops giving the page frames - and then
   // holds every touch back for a second, so that a swipe reaches the page as a finger that rests. Before
   // a finger comes down the page is asked whether it still gets frames, and if not it is brought to the front)
@@ -233,9 +235,15 @@ try {
   // writing, linking, backlinks
   await p.click(1120, 470);
   await p.type('# Test note\nleads to [[Kubushka]] and to [[Nowhere yet]]');
+  await p.tick(2);
+  // (with a mouse and keys the text field that takes the typing stays out of sight: the notebook writes the note itself)
+  const deskField = await p.eval('(() => { const q = document.getElementById("quill"), cs = getComputedStyle(q); return [cs.opacity, cs.pointerEvents, q.getBoundingClientRect().width, document.activeElement === q, q.value.length]; })()');
+  const deskProbe = await p.probe();
   await p.key('Escape');
   const s2 = await p.probe();
   check('a click on paper writes a note', s2.blocks === s.blocks + 1, `${s.blocks} → ${s2.blocks}`);
+  check('with a mouse and keys the text field that takes the typing stays hidden and lies over no note: the notebook writes the note itself',
+    deskField[0] === '0' && deskField[1] === 'none' && deskField[2] <= 3 && deskField[3] && deskField[4] > 20 && !!deskProbe.edit && !deskProbe.field, JSON.stringify([deskField, deskProbe.field]));
   check('its links are found, the dangling one too', s2.links === s.links + 2 && s2.dangling === TAGS + 1, `${s2.links} links, ${s2.dangling} dangling`);
   const note = await p.loc('Test note');
   check('the note is on the sheet, at the height of the click', note && note[0] > 0 && note[0] + note[2] <= W && near(note[1], 470, 30), JSON.stringify(note));
@@ -499,12 +507,18 @@ try {
   const bare = await p.probe();
   await p.click(bare.mark[0], bare.mark[1]);
   await p.tick(2);
-  check('a click on the pips asks for the tags of the sheet', (await p.probe()).prompt === '', JSON.stringify(bare.mark));
+  const asked = await p.probe();
+  check('a click on the pips asks for the title of the sheet', asked.prompt === '' && asked.asks === 'title', JSON.stringify(bare.mark));
+  await p.type('  The   plan ');
+  await p.key('Tab');
+  await p.tick(2);
+  const second = await p.probe();
+  check('… and Tab goes on to its tags: the title is kept', second.asks === 'tags' && second.prompt === '' && second.title === 'The plan', JSON.stringify([second.asks, second.prompt, second.title]));
   await p.type('draft, #plan');
   await p.key('Enter');
   await p.tick(2);
   const tagged = await p.probe();
-  check('a sheet carries tags', tagged.tags === 'draft plan' && tagged.sheet_style === 0, tagged.tags);
+  check('a sheet carries tags and a title', tagged.title === 'The plan' && tagged.tags === 'draft plan' && tagged.sheet_style === 0, tagged.tags);
   await p.click(250, 130);
   await p.type('# Plan\n```css\n.sheet[data-tag="plan"] { background: #fdf3c4; border: 6px solid #b5472f; }\n.sheet[data-tag="plan"] .note { color: rgb(90, 20, 20); }\n```');
   await p.key('Escape');
@@ -1651,6 +1665,8 @@ try {
     await p.tap(200, await band());
     const writing = await p.eval('document.activeElement === document.getElementById("quill")');
     const field = await p.eval('document.getElementById("quill").getBoundingClientRect().top');
+    // (a phone that is not Android: the notebook writes the note itself, and the field that takes the typing stays out of sight)
+    const drawn = [await p.eval('getComputedStyle(document.getElementById("quill")).opacity'), (await p.probe()).field || null, (await p.probe()).pens.length];
     await p.eval('kubushka.cover(320)');
     await p.tick(3);
     pr = await p.probe();
@@ -1670,6 +1686,7 @@ try {
     check('a keyboard on the screen puts the tools away for as long as it is there, and leaves the line being written in sight above it', writing && field < PH * 0.3 && lifted[0] > 80 && lifted[1] === null && lifted[3] === 0 && lifted[4] === 320 && near(lifted[2], scale * k0, 1) && more > lifted[0] && pr.raise === 0 && pr.bar_h > 40 && pr.find_btn[1] > PH - 150,
       `${JSON.stringify([writing, field, lifted, more, pr.raise, pr.find_btn])}`);
     check('… and a line broken without the Enter key goes on with the list all the same', list === '- one\n- two', JSON.stringify(list));
+    check('a phone that is not Android keeps the notebook\'s own way: a tap writes, the notebook paints what is written, and no text field lies over the note', writing && drawn[0] === '0' && drawn[1] === null && drawn[2] > 0, JSON.stringify(drawn));
     await p.tap(...pr.find_btn);
     await p.tick(2);
     await p.type('Colophon');
@@ -1692,6 +1709,130 @@ try {
     const asks = JSON.parse(await p.eval('JSON.stringify([...document.querySelectorAll("#lock input")].map((i) => i.placeholder).concat([...document.querySelectorAll("#lock button")].map((b) => b.textContent)))'));
     check('the lock asks for a password in the words of the language', asks.length === 4 && asks[0] === 'Passwort' && asks[1].length > 8 && asks[2].length > 3 && !/undefined|[{"]/.test(asks.join(' ')), JSON.stringify(asks));
     await p.eval('document.querySelectorAll("#lock button")[1].click()');
+    await p.close();
+  }
+
+  // on Android a note is written in in the device's own text field, laid over the note: there its handles, its menu
+  // with cut, copy and paste, and its keyboard work as in any field of the device. A tap on a note does not open it:
+  // a finger held on a note chooses it, and a tap on the chosen note - or on its pen - opens it; a finger held on
+  // free paper begins a note there
+  {
+    const [PW, PH] = [412, 915];
+    const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36';
+    p = await launch(origin + '/kubushka.html?lang=en', { width: PW, height: PH, phone: true, agent: ANDROID });
+    const quill = () => p.eval('(() => { const q = document.getElementById("quill"), r = q.getBoundingClientRect(), cs = getComputedStyle(q); return [r.left, r.top, r.width, r.height, cs.opacity, cs.pointerEvents, document.activeElement === q, q.value]; })()');
+    // (how much of a box on the canvas is written on: its dark pixels - the field itself is not on the canvas)
+    const inked = (b) => p.eval(`(() => { const x0 = Math.max(0, Math.round(${b[0]})), y0 = Math.max(0, Math.round(${b[1]})), w = Math.min(${PW} - x0, Math.round(${b[2]})), h = Math.min(${PH} - y0, Math.round(${b[3]})); const d = document.getElementById('paper').getContext('2d').getImageData(x0, y0, w, h).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 330) n++; return n; })()`);
+    const where = async (name) => JSON.stringify(JSON.parse(await p.eval('kubushka.notes()')).dice[0].f[0].b.find((b) => b[5].includes(name)).slice(0, 5));
+    // (the whole sheet, small: what is held there is far too small to be written in as it is)
+    await p.key('h');
+    await p.settle();
+    let pr = await p.probe();
+    const small = pr.k;
+    let at = await p.loc('Where to go');
+    const spot = pr.words.find((w) => near(w[1], at[0] + 4, 40) && near(w[2], at[1] + 3, 12)) || [0, at[0] + 10, at[1] + 4];
+    await p.tap(spot[1], spot[2]);
+    await p.settle();
+    const tapped = await p.probe();
+    // (a tap there brings the place close, as on any phone; a tap on the note then still writes nothing)
+    at = await p.loc('Where to go');
+    await p.tap(at[0] + 30, at[1] + 30);
+    await p.tick(3);
+    const tapped2 = await p.probe();
+    await p.key('h');
+    await p.settle();
+    at = await p.loc('Where to go');
+    await p.swipe([[at[0] + 6, at[1] + 4]], 650);
+    await p.tick(3);
+    const held = await p.probe();
+    const heldQuill = await quill();
+    at = await p.loc('Where to go');
+    await p.tap(at[0] + 6, at[1] + 4);
+    await p.settle();
+    pr = await p.probe();
+    let q = await quill();
+    const f = pr.field || [0, 0, 0, 0, 0];
+    const box = await p.loc('Where to go');
+    check('on Android a tap on a note does not write in it; a finger held on it chooses it, and opens nothing',
+      !tapped.edit && !tapped2.edit && tapped.pens.length > 0 && !held.edit && !held.field && held.sel.blocks === 1 && heldQuill[4] === '0' && heldQuill[5] === 'none',
+      JSON.stringify([!!tapped.edit, !!tapped2.edit, tapped.pens.length, !!held.edit, held.field, held.sel, heldQuill.slice(4, 6)]));
+    check('… a tap on the chosen note writes in it: the view comes close to it, and the device\'s own text field lies over it - seen, as wide as the note, in letters large enough to read',
+      !!pr.edit && pr.k > small * 1.5 && f[4] >= 15 && near(q[0], f[0], 1) && near(q[1], f[1], 1) && near(q[2], f[2], 1) && q[4] === '1' && q[5] === 'auto' && q[6] && q[7] === pr.edit.text
+        && f[0] >= 0 && f[1] >= 0 && f[1] < PH * 0.6 && near(box[3], f[3], 2) && p.logs.length === 0,
+      JSON.stringify([!!pr.edit, small, pr.k, f, q.slice(0, 7), box, p.logs]));
+
+    // the notebook paints none of the words under the field; what is typed in the field, and words chosen there, reach the notebook
+    // (on its first line, where no thread of its links runs)
+    const bare = await inked([f[0] + 30, f[1] + 3, 260, f[4] * 1.42 - 6]);
+    await p.type('Qvzk ');
+    await p.tick(3);
+    const typed = (await p.probe()).edit;
+    await p.eval('document.getElementById("quill").setSelectionRange(3, 9)');
+    await sleep(80);
+    await p.tick(3);
+    const chosen = (await p.probe()).edit;
+    check('… there the notebook paints none of the words, only the frame of the note; what is typed in the field and words chosen in it reach the notebook',
+      bare < 10 && typed.text.includes('Qvzk ') && (await quill())[7] === typed.text && chosen.s === 3 && chosen.e === 9, JSON.stringify([bare, typed.text.slice(0, 30), chosen.s, chosen.e]));
+
+    // one finger dragged on the field slides the view; the note is written in still
+    const f0 = (await p.probe()).field;
+    await p.swipe([[200, f0[1] + 20], [200, f0[1] + 40], [200, f0[1] + 70], [200, f0[1] + 100]]);
+    await p.tick(3);
+    pr = await p.probe();
+    q = await quill();
+    check('… one finger dragged on the field slides the view, and the field goes with the note, which is written in still', !!pr.edit && !!pr.field && near(pr.field[1], f0[1] + 80, 3) && near(q[1], pr.field[1], 1), JSON.stringify([f0, pr.field, q.slice(0, 2), !!pr.edit]));
+
+    // a tap beside the field leaves the note: the field is hidden, and the notebook paints the note again
+    const f1 = pr.field;
+    await p.tap(PW / 2, Math.max(70, f1[1] - 40));
+    await p.tick(3);
+    pr = await p.probe();
+    q = await quill();
+    const back = await inked([f1[0] + 30, f1[1] + 3, 260, f1[4] * 1.42 - 6]);
+    check('… and a tap beside it leaves the note: the field is out of sight and takes no finger, and the notebook paints the note again',
+      !pr.edit && !pr.field && q[4] === '0' && q[5] === 'none' && !q[6] && back > bare + 100 && p.logs.length === 0, JSON.stringify([!!pr.edit, pr.field, q.slice(0, 7), back, bare, p.logs]));
+
+    // a finger that rests on a note and then moves carries the note, as on any phone - and writes nothing
+    const lay = await where('Kubushka');
+    const k0 = await p.loc('Kubushka');
+    await p.swipe([[k0[0] + 20, k0[1] + 12], [k0[0] + 20, k0[1] + 32], [k0[0] + 20, k0[1] + 62], [k0[0] + 20, k0[1] + 92]], 600);
+    await p.tick(3);
+    pr = await p.probe();
+    const k1 = await p.loc('Kubushka');
+    check('… a finger that rests on a note and then moves carries it, and writes nothing', !pr.edit && lay !== await where('Kubushka') && near(k1[1], k0[1] + 80, 4) && pr.sel.blocks === 1, JSON.stringify([lay, k0, k1, !!pr.edit, pr.sel]));
+
+    // free paper: a finger held there begins a note, in the field, and the view comes close to it; a tap there begins nothing
+    // (where the sheet is bare: between the notes on its left and on its right, below the middle)
+    const paper = async (a, b) => {
+      const one = JSON.parse(await p.eval('kubushka.notes()')).dice[0].f[0].b, of = (name) => one.find((n) => n[5].includes(name));
+      const [tn, wn, kn] = [of('Turning and zooming'), of('One die to a sheet'), of('Kubushka')];
+      const [ts, ws, ks] = [await p.loc('Turning and zooming'), await p.loc('One die to a sheet'), await p.loc('Kubushka')];
+      return [ts[0] + (a - tn[1]) / (wn[1] - tn[1]) * (ws[0] - ts[0]), ks[1] + (b - kn[2]) / (tn[2] - kn[2]) * (ts[1] - ks[1])];
+    };
+    await p.key('Escape');
+    await p.key('h');
+    await p.settle();
+    const whole = await p.probe();
+    const free = await paper(0.51, 0.6);
+    await p.swipe([free], 650);
+    await p.settle();
+    const begun = await p.probe();
+    const begunQuill = await quill();
+    await p.type('Qvzk on bare paper');
+    await p.tick(3);
+    const begunText = (await p.probe()).edit;
+    const bf = begun.field || [0, 200, 0, 0, 0];
+    await p.tap(PW / 2, bf[1] > 90 ? bf[1] - 40 : bf[1] + 80);
+    await p.tick(3);
+    const after = await p.probe();
+    const free2 = await paper(0.51, 0.56);
+    await p.tap(free2[0], free2[1]);
+    await p.tick(3);
+    const tappedPaper = await p.probe();
+    check('… a finger held on free paper begins a note there, in the device\'s own text field, and the view comes close to it; a tap on free paper begins nothing',
+      begun.blocks === whole.blocks + 1 && !!begun.edit && begun.edit.text === '' && !!begun.field && begun.k > whole.k * 1.5 && bf[4] >= 15 && begunQuill[4] === '1' && begunQuill[6] && near(begunQuill[0], bf[0], 1) && near(begunQuill[1], bf[1], 1)
+        && begunText.text === 'Qvzk on bare paper' && !after.edit && after.blocks === whole.blocks + 1 && free2[1] > 60 && free2[1] < PH - 220 && !tappedPaper.edit && tappedPaper.blocks === after.blocks && p.logs.length === 0,
+      JSON.stringify([whole.blocks, whole.k, free, begun.blocks, begun.k, begun.field, begunQuill.slice(0, 7), begunText && begunText.text, after.blocks, free2, !!tappedPaper.edit, tappedPaper.blocks, p.logs]));
     await p.close();
   }
 
@@ -1963,6 +2104,106 @@ try {
     check('in the overview in space the tags of a sheet are written on the sheet, after its pips, as large as reads from where the camera is - and a sheet without tags has none',
       JSON.stringify(first.focus) === '[0,0]' && !!on(first, 0) && on(first, 0)[2] >= 9 && JSON.stringify(second.focus) === '[0,1]' && !!on(second, 1) && on(second, 1)[2] >= 9
       && JSON.stringify(third.focus) === '[0,2]' && !on(third, 2) && third.tagged.every((t) => t[1] < 2 && t[2] >= 7) && p.logs.length === 0, JSON.stringify([first.focus, first.tagged, second.focus, second.tagged, third.focus, third.tagged]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // the overview that lies flat, under a finger: it slides wherever the finger goes down, and only a tap on a sheet opens one
+  {
+    p = await launch(origin + '/kubushka.html?lang=en', { width: 412, height: 915, phone: true });
+    await p.settle();
+    const was = (await p.probe()).face;
+    await p.key('m');
+    await p.tick(3);
+    const sheets = () => p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].filter((b) => /^sheet \\d/.test(b.textContent.trim())).map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, b.textContent.trim()]; }); })()`);
+    const at = async () => { const s = await p.probe(); return [s.map, s.map_scroll, JSON.stringify(s.face) === JSON.stringify(was)]; };
+    const rest = async () => { let a = -1; for (let i = 0; i < 80; i++) { await p.tick(); await sleep(30); const b = (await p.probe()).map_scroll; if (b === a) break; a = b; } return at(); };
+    const first = await sheets(), on = first.find((r) => r[1] > 60 && r[1] + r[3] < 700);
+    const x = on[0] + on[2] / 2, y = on[1] + on[3] / 2;
+    const up = (from, by) => Array.from({ length: 13 }, (_, i) => [from[0], from[1] + by * i / 12]);
+    // (from a sheet upwards; from the margin beside the sheets; and beyond the top, where it stays)
+    await p.swipe(up([x, Math.max(y, 420)], -300));
+    const one = await rest();
+    await p.swipe(up([4, 600], -200));
+    const two = await rest();
+    await p.pinch([[150, 400], [150, 250]], [[260, 420], [260, 270]]);
+    const both = await rest();
+    for (let i = 0; i < 12 && (await at())[1] > 0; i++) { await p.swipe(up([x, 300], 420)); await rest(); }
+    const top = await rest();
+    // (a tap beside the sheets, and between them)
+    await p.tap(4, 500);
+    await p.tap(206, on[1] - 8);
+    const beside = await rest();
+    await p.tap(x, y);
+    await p.settle();
+    const opened = await p.probe();
+    check('on a phone one finger slides the overview that lies flat, wherever it goes down, and it opens nothing on the way; a tap beside the sheets does nothing, and one on a sheet opens that sheet',
+      one[0] && one[1] >= 280 && one[2] && two[0] && two[1] > one[1] + 180 && both[0] && both[2] && top[0] && top[1] === 0 && beside[0] && beside[1] === 0 && opened.map === false && p.logs.length === 0,
+      JSON.stringify([one, two, both, top, beside, opened.map, on, first.length]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // a die is given a name in the room of the overview, a sheet a title by its pips: with the pointer, and by touch
+  for (const phone of [false, true]) {
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 40, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [
+      { f: [{ t: 'night', b: [[1, 0.1, 0.3, 0.4, 0.0178, '# Outer one\nfirst line']] }, { b: [[2, 0.1, 0.3, 0.4, 0.0178, '# Outer two\nlines']] }, {}, {}, {}, {}] },
+      { p: [0, 1], f: [{ b: [[3, 0.1, 0.3, 0.4, 0.0178, '# Inner one\nwords']] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/naming.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/naming.html?lang=en', phone ? { width: 412, height: 915, phone: true } : { width: 1280, height: 800 });
+    const hit = async (x, y) => { await (phone ? p.tap(x, y) : p.click(x, y)); await p.tick(3); };
+    const room = async () => { for (let i = 0; i < 150; i++) { await sleep(30); await p.tick(); const s = (await p.probe()).space; if (!s || !s.busy) break; } await p.tick(3); return p.probe(); };
+    const button = (start) => p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(start)})); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height, b.textContent.trim()]; })()`);
+    const kept = async () => { const s = JSON.parse(notesIn(await p.eval('kubushka.serialize().html'))); return [s.dice.slice(0, 2).map((d) => d.n || ''), s.dice[0].f[0].n || '', s.dice[0].f[0].t || '']; };
+    await p.settle();
+    await p.tick(3);
+    // the title: typed, and kept by a press beside the field; the field of the tags is a press away
+    const at = (await p.probe()).mark;
+    await hit(at[0] + (phone ? -7 : 2), at[1] + (phone ? -7 : 2));
+    await p.type('Songs');
+    await hit(...(await button('tags of this sheet')).slice(0, 2));
+    const tags = await p.probe();
+    await p.key('Escape');
+    await p.tick(2);
+    // the room, and the circle over the outer die
+    await p.key('m');
+    await p.tick(3);
+    await hit(...(await button('3D')).slice(0, 2));
+    await room();
+    await p.key('Home');
+    await room();
+    const circle = await button('name of this die');
+    await hit(...circle.slice(0, 2));
+    const asked = await p.probe();
+    await p.type('First name');
+    await hit(phone ? 30 : 60, phone ? 640 : 640);
+    const named = await room();
+    const first = await kept();
+    const again = await button('name of this die: First name');
+    await hit(...again.slice(0, 2));
+    const holds = (await p.probe()).prompt;
+    await p.type('Not this');
+    await p.key('Escape');
+    await room();
+    const second = await kept();
+    const over = await button('First name');
+    // the search knows the die and the sheet by their names; undo takes the name away again
+    await p.key('f', CTRL);
+    await p.type('first na');
+    await p.tick(2);
+    const byDie = (await p.probe()).finds;
+    await p.key('Escape');
+    await p.key('f', CTRL);
+    await p.type('songs');
+    await p.tick(2);
+    const bySheet = (await p.probe()).finds;
+    await p.key('Escape');
+    await p.key('z', CTRL);
+    await p.tick(2);
+    const undone = await kept();
+    check(`${phone ? 'by touch, too: ' : ''}the circle over a die in the room asks for its name, the pips of a sheet for its title: both are kept, found, and taken back by undo`,
+      tags.asks === 'tags' && tags.title === 'Songs' && asked.asks === 'die' && asked.prompt === '' && !!asked.space && Math.min(circle[2], circle[3]) >= (phone ? 32 : 18)
+      && !named.prompt && !named.asks && !!named.space && JSON.stringify(first) === '[["First name",""],"Songs","night"]' && holds === 'First name' && JSON.stringify(second) === JSON.stringify(first) && !!over
+      && byDie.some((f) => f === '⬡ First name') && bySheet.some((f) => f === '▢ Songs · #night') && JSON.stringify(undone) === '[["",""],"Songs","night"]' && p.logs.length === 0,
+      JSON.stringify([tags.asks, tags.title, asked.asks, asked.prompt, !!asked.space, circle, named.asks, first, holds, second, over, byDie, bySheet, undone]) + p.logs.join(' | '));
     await p.close();
   }
 
@@ -3013,7 +3254,7 @@ try {
     await p.key('Escape');
     await p.settle();
     const pips = (await p.probe()).mark;
-    await p.click(pips[0] + 4, pips[1] + 4);
+    await p.key('#');
     await p.settle();
     await p.type('Fancy');
     await p.key('Enter');
@@ -3114,8 +3355,7 @@ try {
     await p.key('Escape');
     await p.settle();
     const tagIt = async (tags) => {
-      const at = (await p.probe()).mark;
-      await p.click(at[0] + 4, at[1] + 4);
+      await p.key('#');
       await p.settle();
       await p.key('a', CTRL);
       await p.type(tags);

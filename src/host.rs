@@ -35,6 +35,8 @@ mod sys {
         pub fn h_edit(p: *const u8, n: usize, s: u32, e: u32);
         pub fn h_edit_sel(s: u32, e: u32, back: u32);
         pub fn h_edit_at(x: f64, y: f64);
+        #[allow(clippy::too_many_arguments)]
+        pub fn h_field(on: u32, x: f64, y: f64, w: f64, font: f64, lh: f64, ink: u32, rtl: u32, face: u32, top: f64, bot: f64, p: *const u8, n: usize);
         pub fn h_blur();
         pub fn h_open(p: *const u8, n: usize);
         pub fn h_save();
@@ -138,6 +140,8 @@ mod sys {
     pub unsafe fn h_edit(p: *const u8, n: usize, s: u32, e: u32) {}
     pub unsafe fn h_edit_sel(s: u32, e: u32, back: u32) {}
     pub unsafe fn h_edit_at(x: f64, y: f64) {}
+    #[allow(clippy::too_many_arguments)]
+    pub unsafe fn h_field(on: u32, x: f64, y: f64, w: f64, font: f64, lh: f64, ink: u32, rtl: u32, face: u32, top: f64, bot: f64, p: *const u8, n: usize) {}
     pub unsafe fn h_blur() {}
     pub unsafe fn h_open(p: *const u8, n: usize) {}
     pub unsafe fn h_save() {}
@@ -491,6 +495,15 @@ pub fn edit_sel(a: usize, b: usize, back: bool) {
 /// Tell the host where the caret is, for input method windows and soft keyboards.
 pub fn edit_at(x: f64, y: f64) {
     unsafe { sys::h_edit_at(x, y) }
+}
+/// Under fingers, the text field lies over the note being written in, where `at` says, and shows
+/// it - except where the program's buttons lie over it (`cuts`: "x,y,w,h;" on the screen, for each).
+/// None: it is hidden again, and only takes the typing.
+pub fn field(at: Option<&crate::app::FieldAt>, cuts: &str) {
+    match at {
+        Some(a) => unsafe { sys::h_field(1, a.x, a.y, a.w, a.font, a.lh, a.ink, a.rtl as u32, a.face_id, a.top, a.bot, cuts.as_ptr(), cuts.len()) },
+        None => unsafe { sys::h_field(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0.0, 0.0, cuts.as_ptr(), 0) },
+    }
 }
 pub fn blur() {
     unsafe { sys::h_blur() }

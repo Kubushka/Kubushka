@@ -30,6 +30,8 @@
       "shell.html",
       "shell.css",
       "shell.js",
+      "own.html",
+      "own.js",
       "icon.png",
       "package.json"
     ],
