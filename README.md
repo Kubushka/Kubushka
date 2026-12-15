@@ -8,6 +8,7 @@ This branch is what <https://kubushka.github.io/Kubushka/> serves:
 - `philosophy.html` — an example: a notebook about philosophy, built from the same program (`./build.sh --store … --attach … --out philosophy.html`); its pictures are from Wikimedia Commons and credited on its own sheets
 - `history.html` — a second example: a notebook about human history, built the same way; its pictures too are from Wikimedia Commons and credited on its own sheets
 - `mathematics.html` — a third example: a notebook about mathematics, built the same way; its pictures too are from Wikimedia Commons and credited on its own sheets
+- `medicine.html` — a fourth example: a notebook about medicine, built the same way; its pictures too are from Wikimedia Commons and credited on its own sheets
 
 The program lives on the branch [`main`](https://github.com/Kubushka/Kubushka).
 To bring the notebook here up to date: run `./build.sh` on `main` and copy
