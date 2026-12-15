@@ -551,6 +551,7 @@ impl App {
         self.leave_list = false;
         self.versions = None;
         self.backs = None;
+        self.several = None;
         if self.map {
             self.map = false;
             return;
@@ -1083,6 +1084,7 @@ impl App {
                 self.leave_list = false;
                 self.versions = None;
                 self.backs = None;
+                self.several = None;
                 if self.prompt.is_some() {
                     self.close_prompt();
                 }
@@ -1245,7 +1247,12 @@ impl App {
         }
         if over_ui || hot.is_some() {
             // (the thread of a link says where it leads, as the link does)
-            if let Some(name) = hot.and_then(|li| self.index.links.get(li)).filter(|l| l.to.is_some()).map(|l| l.name.clone()) {
+            // (where several notes bear the name, each has a thread of its own)
+            let leads = |l: &LinkRec| match l.to {
+                Some(Target::Block { id, off, .. }) if !self.index.shared_by(&l.name).is_empty() => format!("^b{id}.{off}"),
+                _ => l.name.clone(),
+            };
+            if let Some(name) = hot.and_then(|li| self.index.links.get(li)).filter(|l| l.to.is_some()).map(leads) {
                 let since = was.as_ref().filter(|w| w.0 == name).map(|w| w.1).unwrap_or(self.now);
                 self.hover_link = Some((name, since));
                 host::wake(480.0);
@@ -1919,7 +1926,7 @@ impl App {
     /// this sheet, then the others. The note that is written in is not offered to
     /// itself, and the files of the program only when they are asked for: by a name
     /// that begins with `$`.
-    fn names_like(&self, said: &str, id: u32) -> Vec<String> {
+    fn names_like(&self, said: &str, id: u32) -> Vec<(String, String)> {
         let low = said.trim().to_lowercase();
         // (of a file, what is looked at is its path: `$:/act` finds `$:/src/act.rs`)
         let path = low.strip_prefix('$').map(|p| p.trim_start_matches([':', '/']).to_string());
@@ -1933,8 +1940,8 @@ impl App {
                 }
             }
         }
-        let mut seen = std::collections::HashSet::new();
-        let mut found: Vec<(usize, usize, String)> = Vec::new();
+        let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut found: Vec<(usize, usize, String, Target)> = Vec::new();
         for (name, to) in &self.index.titles {
             if matches!(to, Target::Block { id: b, .. } if *b == id) {
                 continue;
@@ -1973,12 +1980,24 @@ impl App {
                 };
                 (rank + if source { 3 } else { 0 }, name.chars().count())
             };
-            if seen.insert(n) {
-                found.push((rank, len, name.clone()));
+            // (of the notes that bear one name a few - and all, when it is that very name)
+            let all = n == low;
+            let times = seen.entry(n).or_insert(0);
+            *times += 1;
+            if all || *times <= SAME_NAME {
+                found.push((rank, len, name.clone(), *to));
             }
         }
         found.sort_by(|a, b| (a.0, a.1, a.2.to_lowercase()).cmp(&(b.0, b.1, b.2.to_lowercase())));
-        found.into_iter().take(8).map(|f| f.2).collect()
+        found
+            .into_iter()
+            .take(8)
+            .map(|(_, _, name, to)| match (self.index.shared_by(&name).is_empty(), to) {
+                (false, Target::Block { id, .. }) => (format!("^b{id}|{name}"), format!("{name} · {}", self.whereabouts(&to))),
+                (false, Target::Sketch { g, .. }) => (format!("^s{g}|{name}"), format!("{name} · {}", self.whereabouts(&to))),
+                _ => (name.clone(), name),
+            })
+            .collect()
     }
 
     /// Something was typed: if that was in a link, names are offered for it from now on.
@@ -2021,7 +2040,7 @@ impl App {
     /// Write out one of the names that are offered: the name, and the brackets that close it.
     pub fn suggest_accept(&mut self, i: usize) {
         let Some(sg) = self.suggest.take() else { return };
-        let (Some(name), Some(ed)) = (sg.items.get(i), self.edit.clone()) else { return };
+        let (Some((name, _)), Some(ed)) = (sg.items.get(i), self.edit.clone()) else { return };
         let Some(text) = self.store.block(ed.die, ed.face, ed.id).map(|b| b.text.clone()) else { return };
         let at = ed.s.min(text.len());
         if ed.id != sg.id || sg.start > at || !text.is_char_boundary(sg.start) {
@@ -2040,6 +2059,7 @@ impl App {
             },
             None => ("]]", rest),
         };
+        let name = if close_with.is_empty() { name.split('|').next().unwrap_or(name) } else { name.as_str() };
         let t = format!("{}{}{}{}", &text[..sg.start], name, close_with, after);
         let c = sg.start + name.len() + close_with.len();
         self.set_edit_text(&t, c, c);
@@ -2351,9 +2371,14 @@ impl App {
         }
         if self.prompt.is_some() {
             // the arrows go through what the search offers, round and round
-            if matches!(key, "ArrowDown" | "ArrowUp") && !ctrl && !alt && self.prompt.as_ref().is_some_and(|p| p.kind == PromptKind::Find) {
-                let (res, make, pick) = self.find_offer();
-                let total = res.len() + make as usize;
+            if matches!(key, "ArrowDown" | "ArrowUp") && !ctrl && !alt && self.prompt.as_ref().is_some_and(|p| matches!(p.kind, PromptKind::Find | PromptKind::Send)) {
+                let (total, pick) = if self.prompt.as_ref().is_some_and(|p| p.kind == PromptKind::Send) {
+                    let (res, pick) = self.send_offer();
+                    (res.len(), pick)
+                } else {
+                    let (res, make, pick) = self.find_offer();
+                    (res.len() + make as usize, pick)
+                };
                 if total > 0 {
                     let next = match (pick, key) {
                         (None, "ArrowDown") => 0,
@@ -2407,6 +2432,29 @@ impl App {
             self.lang_menu = false;
             self.map = false;
             return true;
+        }
+        // several notes bear the name of the link that was followed: the arrows go through
+        // them, Enter goes to one, Esc - or anything else - sends them away
+        if let Some(sv) = self.several.as_mut() {
+            let n = self.index.shared_by(&sv.name).len();
+            match key {
+                "ArrowDown" | "ArrowUp" if n > 0 => {
+                    sv.pick = (sv.pick + if key == "ArrowDown" { 1 } else { n - 1 }) % n;
+                    return true;
+                }
+                "Enter" | " " if n > 0 => {
+                    let i = sv.pick;
+                    self.several_go(i);
+                    return true;
+                }
+                "Shift" | "Control" | "Alt" | "Meta" => {}
+                _ => {
+                    self.several = None;
+                    if key == "Escape" {
+                        return true;
+                    }
+                }
+            }
         }
         if self.edit.is_some() {
             // names are offered for the link that is being written: the arrows go through
@@ -2595,7 +2643,8 @@ impl App {
         let head = ed.head() as u32;
         if let Some(l) = lay.links.iter().find(|l| l.s <= head && head <= l.e) {
             let name = l.name.clone();
-            self.follow(&name, Some((ed.die, ed.face, ed.id)));
+            let at = self.caret_screen().map(|c| (c.0, c.2)).unwrap_or(self.hover);
+            self.follow_at(&name, Some((ed.die, ed.face, ed.id)), at);
         }
     }
 
@@ -3083,6 +3132,7 @@ impl App {
         self.close_prompt();
         self.sel = Sel::default();
         self.backs = None;
+        self.several = None;
         self.lang_menu = false;
         self.map = false;
         self.review = Some(Review { cards, at: 0, shown: false });
@@ -3174,6 +3224,10 @@ impl App {
                 if id == me || out.len() >= 8 {
                     continue;
                 }
+                // (nor is a note that is called the same)
+                if names.iter().any(|n| self.index.shared_by(n).iter().any(|t| matches!(t, Target::Block { id: b, .. } if *b == id))) {
+                    continue;
+                }
                 let Some(b) = self.store.block(die, face, id) else { continue };
                 // (a note that links here already is no news)
                 let links = self.index.links.iter().any(|l| matches!(l.from, Origin::Block { id: from, .. } if from == id) && matches!(l.to, Some(Target::Block { id: to, .. }) if to == me));
@@ -3188,12 +3242,18 @@ impl App {
 
     /// Make a link of the first plain mention of the note in hand, in note `id`.
     fn link_mention(&mut self, id: u32) {
-        let (_, names) = self.names_in_hand();
+        let (me, names) = self.names_in_hand();
         let Some(&(die, face)) = self.index.blocks.get(&id) else { return };
         let Some(text) = self.store.block(die, face, id).map(|b| b.text.clone()) else { return };
         let Some((s, e)) = names.iter().find_map(|n| mark::mention(&text, n)) else { return };
         self.checkpoint(0);
-        let linked = format!("{}[[{}]]{}", &text[..s], &text[s..e], &text[e..]);
+        // (other notes are called the same: the one in hand is meant, and is named by its number)
+        let words = &text[s..e];
+        let name = match me {
+            Some(me) if !self.index.shared_by(words).is_empty() => format!("^b{me}|{words}"),
+            _ => words.to_string(),
+        };
+        let linked = format!("{}[[{name}]]{}", &text[..s], &text[e..]);
         self.store.set_text(die, face, id, &linked);
         host::frame();
     }
@@ -3288,6 +3348,7 @@ impl App {
         self.close_prompt();
         self.sel = Sel::default();
         self.backs = None;
+        self.several = None;
         self.connect = None;
         self.lang_menu = false;
         self.map = false;
@@ -3326,6 +3387,7 @@ impl App {
         let Some(slide) = self.talk.as_ref().and_then(|t| t.slides.get(t.at).copied()) else { return };
         let kept = self.history.len();
         self.backs = None;
+        self.several = None;
         match slide {
             Slide::Sheet(d, f) => self.go_whole(d, f),
             Slide::At(t) => {
@@ -3357,6 +3419,10 @@ impl App {
     // ------------------------------------------------------------ buttons
 
     pub fn activate(&mut self, id: BtnId) {
+        // (something else is pressed than one of the notes that are laid out to choose from)
+        if !matches!(id, BtnId::Several(_) | BtnId::SeveralMore(_)) {
+            self.several = None;
+        }
         // (a copy for readers is looked at: what would change it is not done)
         if self.store.ro && matches!(id, BtnId::Tool(_) | BtnId::Today | BtnId::Save | BtnId::Attach | BtnId::Record | BtnId::History | BtnId::Merge | BtnId::Lock | BtnId::ImportMd | BtnId::ReaderCopy) {
             self.more = false;
@@ -3615,6 +3681,16 @@ impl App {
             BtnId::Op(o) => self.op(o),
             BtnId::Mention(id) => self.link_mention(id),
             BtnId::Suggest(i) => self.suggest_accept(i),
+            BtnId::Several(i) => self.several_go(i),
+            BtnId::SendTo(to) => {
+                self.close_prompt();
+                self.send(to);
+            }
+            BtnId::SeveralMore(i) => {
+                if let Some(sv) = &mut self.several {
+                    sv.pick = i;
+                }
+            }
             BtnId::Review => {
                 self.card_quiet();
                 if self.review.take().is_none() {
@@ -3659,6 +3735,7 @@ impl App {
 
     pub fn open_prompt(&mut self, kind: PromptKind, text: &str) {
         self.blur();
+        self.several = None;
         // (the name of a die is asked for in the room: one stays there)
         if !matches!(kind, PromptKind::DieName(_)) {
             self.map = false;
@@ -3737,6 +3814,17 @@ impl App {
                     }
                 } else if !p.text.trim().is_empty() {
                     self.make_note(p.text.trim(), None);
+                }
+            }
+            PromptKind::Send => {
+                let (res, pick) = self.send_offer();
+                // (nothing of that name: the field stays, to say it otherwise)
+                match pick.and_then(|i| res.get(i)) {
+                    Some(r) => {
+                        self.close_prompt();
+                        self.send(r.1);
+                    }
+                    None => self.toast(self.t().no_such_name),
                 }
             }
             PromptKind::SheetTags(d, f) => {
@@ -3868,6 +3956,13 @@ impl App {
     }
 
     pub fn follow(&mut self, name: &str, from: Option<(usize, usize, u32)>) {
+        let at = self.hover;
+        self.follow_at(name, from, at);
+    }
+
+    /// Go where a link leads. `at` is where on the screen it is: where several notes bear
+    /// its name, they are laid out there to choose from.
+    fn follow_at(&mut self, name: &str, from: Option<(usize, usize, u32)>, at: (f64, f64)) {
         if name.starts_with("http://") || name.starts_with("https://") {
             host::open(name);
             return;
@@ -3885,6 +3980,13 @@ impl App {
             return;
         }
         self.sync_index();
+        if !self.index.shared_by(name).is_empty() {
+            self.blur();
+            self.sel = Sel::default();
+            self.several = Some(Several { name: name.trim().to_string(), at, pick: 0 });
+            host::frame();
+            return;
+        }
         match self.index.resolve(name) {
             Some(t) => {
                 self.blur();
@@ -3896,6 +3998,16 @@ impl App {
             // (a tag that only marks its notes: show the notes that bear it)
             None if mark::marker_tag(name) => self.open_prompt(PromptKind::Find, &format!("#{}", name.trim())),
             None => self.make_note(name, from),
+        }
+    }
+
+    /// One of the notes that bear a name has been chosen.
+    fn several_go(&mut self, i: usize) {
+        let Some(sv) = self.several.take() else { return };
+        self.sync_index();
+        let Some(t) = self.index.shared_by(&sv.name).get(i).copied() else { return };
+        if !self.go_to(&t) {
+            self.toast(self.t().not_on_sheet);
         }
     }
 
@@ -4327,6 +4439,13 @@ impl App {
             Op::Delete => self.delete_sel(),
             Op::Copy => self.copy_sel(false),
             Op::Cut => self.copy_sel(true),
+            Op::Send => {
+                if self.store.ro {
+                    self.toast(self.t().read_only);
+                } else {
+                    self.open_prompt(PromptKind::Send, "");
+                }
+            }
         }
         self.sync_index();
         host::frame();
@@ -4434,7 +4553,7 @@ impl App {
         let b = self.store.block(d, f, id)?;
         let sc = mark::scan(&b.text);
         match sc.heads.first() {
-            Some((_, title, 0)) if !title.is_empty() && matches!(self.index.resolve(title), Some(Target::Block { id: i, .. }) if i == id) => Some(title.clone()),
+            Some((_, title, 0)) if !title.is_empty() && self.index.shared_by(title).is_empty() && matches!(self.index.resolve(title), Some(Target::Block { id: i, .. }) if i == id) => Some(title.clone()),
             _ => Some(format!("^b{id}")),
         }
     }
@@ -4630,6 +4749,68 @@ impl App {
         } else {
             self.toast(self.t().copied);
         }
+    }
+
+    /// What is chosen - whole notes and ink - goes to another sheet: to the same place there if
+    /// that is free, as wide and as large as it is, all of it lying to each other as it lay. The
+    /// notes keep their numbers: what refers to them still does. The view stays where it is.
+    fn send(&mut self, to: Dest) {
+        let s = self.sel.clone();
+        let Some(bb) = self.sel_bbox().filter(|_| s.ranges.is_empty() && !self.store.ro) else { return };
+        let (d, f) = match to {
+            Dest::Sheet(d, f) if d < self.store.dice.len() && f < 6 && (d, f) != (s.die, s.face) => (d, f),
+            Dest::Sheet(..) => return,
+            Dest::Inside => {
+                self.checkpoint(0);
+                let k = self.store.ensure_child(s.die, slot_of(s.face, 0));
+                (k, Self::facing(&self.frame_of(k).m).0)
+            }
+        };
+        let said = self.place_said(d, f);
+        let (w, h) = (bb.2 - bb.0, bb.3 - bb.1);
+        let (x0, y0, x1, y1) = sheet();
+        let (x, y) = self.free_spot(d, f, w.min(0.9), h.min(0.6), (bb.0.clamp(0.03, 0.97), bb.1.clamp(0.03, 0.97)));
+        // (and not off the sheet)
+        let x = x.clamp(x0 + 0.004, (x1 - w - 0.004).max(x0 + 0.004));
+        let y = y.clamp(y0 + 0.004, (y1 - h - 0.004).max(y0 + 0.004));
+        let (da, db) = (x - bb.0, y - bb.1);
+        if to != Dest::Inside {
+            self.checkpoint(0);
+        }
+        // (of a drawing that is taken apart, what goes is a drawing of its own)
+        let ink = &self.store.dice[s.die].faces[s.face].strokes;
+        let mut torn: Vec<u32> = ink.iter().filter(|st| st.g != 0 && s.strokes.contains(&st.id)).map(|st| st.g).collect();
+        torn.sort_unstable();
+        torn.dedup();
+        torn.retain(|g| ink.iter().any(|st| st.g == *g && !s.strokes.contains(&st.id)));
+        for g in torn {
+            let ids: Vec<u32> = self.store.dice[s.die].faces[s.face].strokes.iter().filter(|st| st.g == g && s.strokes.contains(&st.id)).map(|st| st.id).collect();
+            self.group(s.die, s.face, &ids);
+        }
+        let face = &mut self.store.dice[s.die].faces[s.face];
+        let (mut notes, stay): (Vec<Block>, Vec<Block>) = std::mem::take(&mut face.blocks).into_iter().partition(|b| s.blocks.contains(&b.id));
+        face.blocks = stay;
+        // (an arrow between two notes that go goes with them)
+        let goes = |st: &Stroke| if st.a != 0 { s.blocks.contains(&st.a) && s.blocks.contains(&st.b) } else { s.strokes.contains(&st.id) };
+        let (mut ink, stay): (Vec<Stroke>, Vec<Stroke>) = std::mem::take(&mut face.strokes).into_iter().partition(goes);
+        face.strokes = stay;
+        for b in &mut notes {
+            b.x += da;
+            b.y += db;
+            b.rev = fresh();
+        }
+        for st in &mut ink {
+            st.ox += da;
+            st.oy += db;
+        }
+        let face = &mut self.store.dice[d].faces[f];
+        face.blocks.append(&mut notes);
+        face.strokes.append(&mut ink);
+        self.store.touch();
+        self.sel = Sel::default();
+        self.sync_index();
+        self.toast(&i18n::fill(self.t().sent_to, &said));
+        host::frame();
     }
 
     /// Words from the clipboard are put down - at `at` in the window, or without such

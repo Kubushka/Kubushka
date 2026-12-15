@@ -132,6 +132,9 @@ impl<'a> Ctx for Cx<'a> {
             Some(Target::Face { .. }) | None => Embed::None,
         }
     }
+    fn several(&self, name: &str) -> bool {
+        !self.index.shared_by(name).is_empty()
+    }
     fn media(&mut self, src: &str, what: u8) -> mark::MediaBox {
         let id = host::media(src, what);
         let info = host::media_info(id);
@@ -183,6 +186,10 @@ pub enum Tool {
     Lasso,
 }
 
+/// Of the notes that bear one name so many are named among others, where it is not that very
+/// name that is asked for.
+pub const SAME_NAME: usize = 3;
+
 /// The names offered while a link or a transclusion is being written: what there is
 /// to link to that goes with what stands after the `[[` so far.
 #[derive(Clone, Debug)]
@@ -191,8 +198,20 @@ pub struct Suggest {
     pub id: u32,
     pub start: usize,
     pub prefix: String,
-    pub items: Vec<String>,
+    /// What is written, and what it is offered as: the two differ where several notes
+    /// bear a name, and the one that is meant is written by its number.
+    pub items: Vec<(String, String)>,
     /// The one the arrows have gone to: Enter or Tab writes it out.
+    pub pick: usize,
+}
+
+/// A link was followed whose name several notes bear: they are laid out to choose from.
+#[derive(Clone, Debug)]
+pub struct Several {
+    pub name: String,
+    /// Where on the screen the link was.
+    pub at: (f64, f64),
+    /// The one Enter goes to: the arrows move it.
     pub pick: usize,
 }
 
@@ -365,6 +384,16 @@ pub enum Op {
     /// Take the notes or words chosen along, to be put down elsewhere: as they are, or leaving here.
     Copy,
     Cut,
+    /// The notes and the ink chosen go to another sheet: which one is asked for.
+    Send,
+}
+
+/// Where what is chosen can be sent.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Dest {
+    Sheet(usize, usize),
+    /// Into the die under the middle of the sheet it lies on, which is not there yet.
+    Inside,
 }
 
 /// What was last copied or cut here: the words as they went to the clipboard of the
@@ -439,6 +468,12 @@ pub enum BtnId {
     Mention(u32),
     /// One of the names offered while a link is being written: it is written out.
     Suggest(usize),
+    /// One of the notes that bear the name a followed link says; and more of them than
+    /// there is room for at once.
+    Several(usize),
+    SeveralMore(usize),
+    /// One of the sheets what is chosen can be sent to.
+    SendTo(Dest),
     /// Go through the cards that are due; and what a card was like (0: show its answer).
     Review,
     Grade(u8),
@@ -549,6 +584,8 @@ pub struct Btn {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum PromptKind {
     Find,
+    /// The sheet what is chosen is sent to.
+    Send,
     Name(u32),
     /// The tags of a sheet: die and sheet.
     SheetTags(usize, usize),
@@ -905,6 +942,8 @@ pub struct App {
     pub clip_y: (f64, f64),
     /// The note whose backlinks are laid out to choose from (its mark was clicked).
     pub backs: Option<Target>,
+    /// The notes of one name, laid out to choose from (a link to that name was followed).
+    pub several: Option<Several>,
     /// When the view last zoomed: a moment later it settles on its sheet.
     pub settle: f64,
     /// The hand is a finger: the buttons are larger, and none of them names a key.
@@ -1093,6 +1132,7 @@ impl App {
             scrolls: HashMap::new(),
             clip_y: (f64::NEG_INFINITY, f64::INFINITY),
             backs: None,
+            several: None,
             settle: 0.0,
             fingers: false,
             android: false,
@@ -3383,6 +3423,7 @@ impl App {
 
     pub fn go_to(&mut self, t: &Target) -> bool {
         self.backs = None;
+        self.several = None;
         // (a sheet as a whole: it is shown whole)
         if let Target::Face { die, face } = *t {
             if die >= self.store.dice.len() || face >= 6 {
@@ -3668,7 +3709,7 @@ impl App {
             blocks,
             strokes,
             self.store.sketches.len(),
-            self.index.links.len(),
+            self.index.links.iter().filter(|l| !l.again).count(),
             self.index.links.iter().filter(|l| l.to.is_none() && !mark::marker_tag(&l.name)).count(),
             self.tool as u32,
             self.anim.is_some() || self.stepping.is_some(),
@@ -3712,7 +3753,7 @@ impl App {
                 if i > 0 {
                     o.push(',');
                 }
-                crate::json::esc(it, &mut o);
+                crate::json::esc(&it.1, &mut o);
             }
             o.push_str("],\"at\":[");
             let mut first = true;
@@ -3723,6 +3764,33 @@ impl App {
                 }
             }
             o.push_str("]}");
+        }
+        // the sheets that are offered to send to, the one Enter sends to, and where they stand
+        if self.prompt.as_ref().is_some_and(|p| p.kind == PromptKind::Send) {
+            let rows: Vec<&Btn> = self.ui.iter().filter(|b| matches!(b.id, BtnId::SendTo(_))).collect();
+            o.push_str(",\"sends\":{\"items\":[");
+            for (i, b) in rows.iter().enumerate() {
+                if i > 0 {
+                    o.push(',');
+                }
+                crate::json::esc(&b.label, &mut o);
+            }
+            let at: Vec<String> = rows.iter().map(|b| format!("[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0)).collect();
+            o.push_str(&format!("],\"pick\":{},\"at\":[{}]}}", rows.iter().position(|b| b.on).map_or(-1, |i| i as i32), at.join(",")));
+        }
+        // the notes of one name that are laid out to choose from, the one picked, and where they stand
+        if let Some(sv) = &self.several {
+            o.push_str(&format!(",\"several\":{{\"pick\":{},\"n\":{},\"items\":[", sv.pick, self.index.shared_by(&sv.name).len()));
+            let mut at = String::new();
+            for (i, b) in self.ui.iter().filter(|b| matches!(b.id, BtnId::Several(_))).enumerate() {
+                if i > 0 {
+                    o.push(',');
+                    at.push(',');
+                }
+                crate::json::esc(&b.label, &mut o);
+                at.push_str(&format!("[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0));
+            }
+            o.push_str(&format!("],\"at\":[{at}]}}"));
         }
         // (where one has been of late, the latest first; and how many blocks of program wait)
         o.push_str(&format!(",\"recent\":[{}],\"waiting\":{}", self.store.recent.iter().take(4).map(|n| n.to_string()).collect::<Vec<_>>().join(","), self.waiting.len()));
@@ -3779,6 +3847,7 @@ impl App {
         at("delete_btn", BtnId::Op(Op::Delete));
         at("copy_btn", BtnId::Op(Op::Copy));
         at("cut_btn", BtnId::Op(Op::Cut));
+        at("send_btn", BtnId::Op(Op::Send));
         at("paste_btn", BtnId::Paste);
         o.push_str(&format!(",\"fingers\":{},\"cover\":{},\"raise\":{},\"bar_h\":{},\"night\":{},\"room\":{},\"sheet\":[{},{}],\"fit\":{}", self.fingers, self.cover, self.raise, self.bar_h, crate::view::night(), room(), shape().0, shape().1, self.fit_k()));
         if let Some(b) = self.back_at {
@@ -3844,6 +3913,7 @@ impl App {
             crate::json::esc(&p.text, &mut o);
             let asks = match p.kind {
                 PromptKind::Find => "find",
+                PromptKind::Send => "send",
                 PromptKind::Name(_) => "drawing",
                 PromptKind::SheetTags(..) => "tags",
                 PromptKind::SheetName(..) => "title",

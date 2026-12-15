@@ -4385,6 +4385,202 @@ kubushka.macro('yonder', async () => 'yonder it is ' + /lamp: (\\w+)/.exec((awai
       JSON.stringify([small, await written()]));
     await p.close();
   }
+  // several notes of one name: a link to it shows them all, and the one that is chosen is gone to
+  {
+    const settle = async () => { for (let i = 0; i < 60; i++) { await sleep(50); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(2); };
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 60, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] },
+      dice: [{ f: [{ b: [[1, 0.06, 0.06, 0.3, 0.03, 'go to [[Berlin]] today'], [5, 0.06, 0.3, 0.3, 0.03, '![[Berlin]]'], [6, 0.55, 0.5, 0.3, 0.03, 'or to [[Many]] now'], [7, 0.55, 0.7, 0.3, 0.03, 'or to [[Paris]] alone']] },
+        { n: 'Cities', b: [[2, 0.08, 0.08, 0.3, 0.03, '# Berlin\non the Spree'], [8, 0.08, 0.5, 0.3, 0.03, '# Paris\non the Seine']] },
+        { t: 'songs', b: [[3, 0.08, 0.08, 0.3, 0.03, '# Berlin\na song by Lou Reed']] },
+        { b: [[4, 0.08, 0.08, 0.3, 0.03, '# Trips\nby train\n## Berlin\nin May']] },
+        { b: Array.from({ length: 30 }, (_, i) => [20 + i, 0.02 + 0.16 * (i % 6), 0.04 + 0.15 * Math.floor(i / 6), 0.14, 0.012, `# Many\nnumber ${i + 1}`]) }, {}] }] };
+    pages.set('/same.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/same.html?lang=en', { width: 1400, height: 900 });
+    await settle();
+    // (where a word is painted)
+    const at = (word, first) => p.eval(`(() => {
+      const told = [], was = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t, x, y) { const m = this.getTransform(), r = this.canvas.width / innerWidth, w = this.measureText(t).width / 2; told.push([String(t), (m.a * (x + w) + m.c * y + m.e) / r, (m.b * (x + w) + m.d * y + m.f) / r]); return was.apply(this, arguments); };
+      kubushka.ex.layers(0);
+      for (let i = 0; i < 2; i++) kubushka.ex.frame(performance.now() + 1);
+      kubushka.ex.layers(1);
+      CanvasRenderingContext2D.prototype.fillText = was;
+      const h = told.filter((t) => t[0].includes(${JSON.stringify(word)})).at(${first ? 0 : -1});
+      return h ? [h[1], h[2] - 4] : null;
+    })()`);
+    const laid = async () => { await p.tick(2); return (await p.probe()).several || null; };
+    const front = async () => (await p.probe()).front.slice(0, 2).join();
+    const home = async () => { for (let i = 0; i < 4 && (await front()) !== '0,0'; i++) { await p.key('b'); await settle(); } };
+    const counts = [(await p.probe()).links, (await p.probe()).dangling];
+    // (the link itself; further on, the note it shows below: a click on that is a click on the link it stands for)
+    const berlin = await at('Berlin', true);
+    await p.click(...berlin);
+    const list = await laid();
+    await p.key('ArrowDown');
+    const down = await laid();
+    await p.key('Enter');
+    await settle();
+    const went = [await front(), (await p.probe()).recent[0], await laid()];
+    // the note it did not lead to before says where it is linked from, as the other does
+    await home();
+    await p.click(...(await at('Berlin')));
+    const again = await laid();
+    await p.click(...again.at[0]);
+    await settle();
+    const first = [await front(), (await p.probe()).recent[0]];
+    await home();
+    await p.click(...(await at('Berlin')));
+    await laid();
+    await p.key('Escape');
+    const sent = [await laid(), await front()];
+    await p.click(...(await at('Paris')));
+    await settle();
+    const alone = [await front(), (await p.probe()).recent[0], await laid()];
+    check('a link whose name two notes bear shows both, with where they lie and how they begin, and leads to the one that is chosen - by the arrows or by a click; Esc sends them away, a heading in a third note is not among them, and a name that one note bears leads there at once',
+      counts[0] === 4 && counts[1] === 0 && list && list.n === 2 && list.pick === 0 && list.items.length === 2 && /Cities.*on the Spree/.test(list.items[0]) && /#songs.*a song by Lou Reed/.test(list.items[1]) &&
+      down.pick === 1 && went[0] === '0,2' && went[1] === 3 && went[2] === null && first.join() === '0,1,2' && sent[0] === null && sent[1] === '0,0' && alone.join() === '0,1,8,' && p.logs.length === 0,
+      JSON.stringify([counts, list, down, went, again, first, sent, alone, p.logs]));
+    // the search lists both; and the names offered in a link write out the very one that is chosen
+    await home();
+    await p.key('f');
+    await p.type('berlin');
+    await p.tick(2);
+    const finds = (await p.probe()).finds;
+    await p.key('Escape');
+    await settle();
+    await p.click(900, 180);
+    await settle();
+    await p.type('[[berl');
+    await p.tick(2);
+    const offer = (await p.probe()).suggest;
+    await p.key('ArrowDown');
+    await p.key('Enter');
+    const text = (await p.probe()).edit.text;
+    await p.key('Enter', CTRL);
+    await settle();
+    const meant = [await front(), (await p.probe()).recent[0], await laid()];
+    check('the search lists the notes of one name one by one, and so do the names offered in a link: what is chosen there is written by its number and leads to that note alone',
+      finds && finds.filter((f) => /^Berlin · /.test(Array.isArray(f) ? f[0] : f)).length === 2 && offer && offer.items.length === 2 && offer.items.every((n) => n.startsWith('Berlin · ')) && text === '[[^b3|Berlin]]' && meant.join() === '0,2,3,',
+      JSON.stringify([finds, offer, text, meant]));
+    // more of them than there is room for come a page at a time
+    await home();
+    await p.click(...(await at('Many')));
+    const many = await laid();
+    await p.key('ArrowUp');
+    const last = await laid();
+    check('of thirty notes of one name as many are shown as there is room for, and the arrows go on to the others', many && many.n === 30 && many.items.length >= 5 && many.items.length < 30 && /number 1$/.test(many.items[0]) && many.at.every((a) => a[1] > 0 && a[1] < 900) &&
+      last.pick === 29 && /number 30$/.test(last.items[last.items.length - 1]), JSON.stringify([many, last]));
+    await p.close();
+    // by touch
+    p = await launch(origin + '/same.html?lang=en', { width: 412, height: 915, phone: true });
+    await settle();
+    await p.reach(() => at('Berlin'));
+    let small = await laid();
+    if (!small) { await p.tap(...(await at('Berlin'))); await settle(); small = await laid(); }
+    if (small) { await p.tap(...small.at[1]); await settle(); }
+    const there = [await front(), (await p.probe()).recent[0], await laid()];
+    check('on a phone the notes of one name stand in the window, and a tap on one goes there', small && small.items.length === 2 && small.at.every((a) => a[0] > 0 && a[0] < 412 && a[1] > 0 && a[1] < 915) && there.join() === '0,2,3,' && p.logs.length === 0, JSON.stringify([small, there, p.logs]));
+    await p.close();
+  }
+  // what is chosen is sent to another sheet: found by its name, its number, its level
+  {
+    const settle = async () => { for (let i = 0; i < 60; i++) { await sleep(50); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(2); };
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 60, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] },
+      dice: [{ n: 'House', f: [{ b: [[1, 0.1, 0.1, 0.3, 0.03, '# Parcel\nto be sent'], [2, 0.1, 0.5, 0.3, 0.03, 'see [[^b1|it]] and [[Parcel]]']] },
+        { n: 'Cities', b: [[3, 0.1, 0.1, 0.3, 0.03, '# Berlin\non the Spree']] }, { t: 'songs', b: [[4, 0.5, 0.5, 0.3, 0.03, '# Refrain\nla la']] }, {}, {}, {}] },
+      { p: [0, 0], f: [{ n: 'Cellar', b: [[5, 0.1, 0.1, 0.3, 0.03, '# Jars\nof jam']] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/send.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/send.html?lang=en', { width: 1400, height: 900 });
+    await settle();
+    const now = async () => { await p.tick(2); return p.probe(); };
+    // (where a note lies: die, sheet, place and width; and the ink of a sheet)
+    const lies = async (id) => { const all = JSON.parse(await p.eval('kubushka.notes()')); for (const [d, die] of all.dice.entries()) for (const [f, face] of die.f.entries()) { const b = (face.b || []).find((x) => x[0] === id); if (b) return [d, f, b[1], b[2], b[3]].join(); } return null; };
+    const chosen = async (name) => { const l = await p.loc(name), at = [l[0] + 20, l[1] + l[3] / 3]; for (const [type, buttons] of [['mouseMoved', 0], ['mousePressed', 2], ['mouseReleased', 0]]) await p.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: type === 'mouseMoved' ? 'none' : 'right', buttons, clickCount: 1 }); return now(); };
+    const menu = await chosen('Parcel');
+    await p.click(...menu.send_btn);
+    const near = (await now()).sends;
+    const asked = {};
+    const say = async (q) => { await p.eval("document.activeElement.value = ''"); for (let i = 0; i < 30 && (await p.probe()).prompt; i++) await p.key('Backspace'); await p.type(q); };
+    for (const q of ['cit', 'song', 'berlin', 'level 1', 'level 0 sheet 4', 'cellar', 'nowhere at all']) {
+      await say(q);
+      asked[q] = (await now()).sends.items;
+    }
+    await p.key('Enter');
+    const none = (await now()).sends;
+    check('a note chosen with the right button can be sent to another sheet: the nearest are offered, and what is typed finds a sheet by its title, its tags, the notes on it, its level and its number',
+      near && near.pick === 0 && near.items[0] === 'Cellar · level 1' && near.items.includes('Cities · House · level 0') && near.items.includes('#songs · Refrain · House · level 0') && near.items.includes('sheet 4 · House · level 0') && !near.items.some((n) => n.includes('Parcel')) &&
+      asked.cit.join() === 'Cities · House · level 0' && asked.song.join() === '#songs · Refrain · House · level 0' && asked.berlin.join() === 'Cities · House · level 0' && asked['level 1'][0] === 'Cellar · level 1' && asked['level 1'].every((n) => n.endsWith('level 1')) &&
+      asked['level 0 sheet 4'].join() === 'sheet 4 · House · level 0' && asked.cellar.join() === 'Cellar · level 1' && asked['nowhere at all'].length === 0 && none && none.items.length === 0, JSON.stringify([menu.send_btn, near, asked, none]));
+    // the arrows and Enter
+    await say('house');
+    const before = (await now()).sends;
+    await p.key('ArrowDown');
+    const second = (await now()).sends;
+    await p.key('ArrowUp');
+    await p.key('Enter');
+    const after = await now();
+    const there = await lies(1);
+    const told = [after.toast, after.front.slice(0, 2).join(), after.links, after.dangling];
+    await p.key('z', CTRL);
+    await now();
+    const back = await lies(1);
+    check('Enter sends it: the same note lies at a free place there, as wide as it was, the links to it hold, the view stays; and Ctrl+Z brings it back',
+      before.pick === 0 && second.pick === 1 && before.items[0] === 'Cities · House · level 0' && /^0,1,/.test(there) && there !== '0,1,0.1,0.1,0.3' && /,0\.3$/.test(there) && told.join() === 'sent to Cities · House · level 0,0,0,2,0' && back === '0,0,0.1,0.1,0.3',
+      JSON.stringify([before, second, there, told, back]));
+    // by a click
+    await p.key('Escape');
+    await now();
+    const m2 = await chosen('Parcel');
+    await p.click(...m2.send_btn);
+    const list = (await now()).sends;
+    await p.click(...list.at[list.items.indexOf('#songs · Refrain · House · level 0')]);
+    await now();
+    const clicked = await lies(1);
+    check('a click on one of the sheets sends it there - to the very place it had, where that is free', clicked === '0,2,0.1,0.1,0.3' && p.logs.length === 0, JSON.stringify([list, clicked, p.logs]));
+    await p.close();
+    // a loop around two notes, the arrow between them and half of a drawing; another arrow leads to a note outside
+    const line = (id, g, x, y, a = 0, b = 0) => [id, g, x, y, 0.001, 0.003, [0, 0, 128, 10, 4, 128, 20, 0, 128], 0, a, b];
+    const drawn = { ...store, sk: [], dice: [{ f: [{ b: [[1, 0.1, 0.1, 0.2, 0.03, '# One'], [2, 0.1, 0.3, 0.2, 0.03, '# Two'], [3, 0.7, 0.7, 0.2, 0.03, '# Three']],
+      s: [line(10, 0, 0.1, 0.2, 1, 2), line(11, 0, 0.3, 0.3, 2, 3), line(12, 20, 0.3, 0.12), line(13, 20, 0.7, 0.3)] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/send.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(drawn) + b)));
+    p = await launch(origin + '/send.html?lang=en', { width: 1400, height: 900 });
+    await settle();
+    const one = await p.loc('One'), two = await p.loc('Two');
+    const [x0, y0, x1, y1] = [one[0] - 30, one[1] - 25, one[0] + 330, two[1] + two[3] + 25];
+    const way = [[x0, y0]];
+    for (const [x, y] of [[x1, y0], [x1, y1], [x0, y1], [x0, y0 + 4]]) { const [a, b] = way[way.length - 1]; for (let i = 1; i <= 6; i++) way.push([a + (x - a) * i / 6, b + (y - b) * i / 6]); }
+    await p.drag(way);
+    const caught = await now();
+    await p.click(...caught.send_btn);
+    await p.type('sheet 2');
+    await now();
+    await p.key('Enter');
+    await now();
+    const sheets = JSON.parse(await p.eval('kubushka.notes()')).dice[0].f.slice(0, 2).map((f) => [(f.b || []).map((b) => b[0]), (f.s || []).map((l) => [l[0], l[1]])]);
+    const [stayed, gone] = sheets;
+    check('what a loop has caught goes together: the notes, the arrow between them and the ink - a drawing that is taken apart becomes two, and an arrow to a note that stays is gone',
+      caught.sel.blocks === 2 && stayed[0].join() === '3' && gone[0].join() === '1,2' && stayed[1].map((l) => l[0]).join() === '13' && gone[1].map((l) => l[0]).join() === '10,12' && stayed[1][0][1] !== gone[1][1][1] && p.logs.length === 0,
+      JSON.stringify([caught.sel, sheets, p.logs]));
+    await p.close();
+    // into the die under a sheet, where there is none yet; and by touch
+    const bare = { ...store, dice: [{ f: [{ b: [[1, 0.1, 0.1, 0.5, 0.05, '# Parcel\nto be sent'], [2, 0.1, 0.6, 0.5, 0.05, '# Other']], s: [] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/send.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(bare) + b)));
+    p = await launch(origin + '/send.html?lang=en', { width: 412, height: 915, phone: true });
+    await settle();
+    const l = await p.loc('Parcel');
+    await p.swipe([[l[0] + 30, l[1] + l[3] / 3]], 700);
+    const held = await now();
+    if (held.send_btn) await p.tap(...held.send_btn);
+    const small = (await now()).sends;
+    if (small) await p.tap(...small.at[0]);
+    await settle();
+    const inside = await lies(1);
+    // (the die it came to lie in: it lies under the sheet the note was on)
+    const under = JSON.parse(await p.eval('kubushka.notes()')).dice[Number(inside.split(',')[0])].p;
+    check('on a phone a finger resting on the note brings the button, the sheets stand in the window, and a tap sends it - a level in, into a die that was not there yet', small && small.items[0] === 'level 1' && small.at.every((a) => a[0] > 0 && a[0] < 412 && a[1] > 0 && a[1] < 915) && !/^0,/.test(inside) && under && under.join() === '0,0' && p.logs.length === 0,
+      JSON.stringify([held.send_btn, held.sel, small, inside, under, p.logs]));
+    await p.close();
+  }
   // what the search offers is gone through with the arrows; the one Enter goes to is marked
   {
     const settle = async () => { for (let i = 0; i < 60; i++) { await sleep(50); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(2); };

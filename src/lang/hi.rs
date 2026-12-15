@@ -33,6 +33,8 @@ pub static LANG: Lang = Lang {
         delete: "हटाएँ",
         copy: "कॉपी",
         cut: "कट",
+        send_to: "भेजें",
+        sent_to: "भेजा गया: {}",
         paste: "पेस्ट",
         linked_from: "जहाँ से लिंक है",
         find_prompt: "खोजें",

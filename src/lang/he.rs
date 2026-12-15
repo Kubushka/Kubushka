@@ -35,6 +35,8 @@ pub static LANG: Lang = Lang {
         delete: "מחיקה",
         copy: "העתקה",
         cut: "גזירה",
+        send_to: "שליחה אל",
+        sent_to: "נשלח אל {}",
         paste: "הדבקה",
         linked_from: "מקושר מתוך",
         find_prompt: "חיפוש",

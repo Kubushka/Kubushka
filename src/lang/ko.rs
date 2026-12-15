@@ -33,6 +33,8 @@ pub static LANG: Lang = Lang {
         delete: "삭제",
         copy: "복사",
         cut: "잘라내기",
+        send_to: "보내기",
+        sent_to: "보냈습니다: {}",
         paste: "붙여넣기",
         linked_from: "여기로 오는 링크",
         find_prompt: "찾기",

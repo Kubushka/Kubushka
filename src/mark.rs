@@ -501,6 +501,10 @@ pub trait Ctx {
     fn media(&mut self, src: &str, what: u8) -> MediaBox;
     fn width(&mut self, bits: u8, px: f64, s: &str) -> f64;
     fn embed(&self, name: &str) -> Embed;
+    /// Do several notes bear this name?
+    fn several(&self, _name: &str) -> bool {
+        false
+    }
     /// The text to show for a block reference like ((b12)).
     fn label(&self, name: &str) -> Option<String>;
     /// The lines of a list (see `query`), as text to lay out.
@@ -3099,6 +3103,10 @@ impl<'a> Flow<'a> {
                                 l.e = e;
                             }
                             self.out.decos.push(Deco { x: bar, y: y0, w: 1.6, h: self.y - y0, kind: DecoKind::Embed });
+                            // (there are other notes of this name: the bar is a double one, as the line under such a link is)
+                            if self.cx.several(name) {
+                                self.out.decos.push(Deco { x: bar + 3.6, y: y0, w: 1.6, h: self.y - y0, kind: DecoKind::Embed });
+                            }
                             first = false;
                             continue;
                         }

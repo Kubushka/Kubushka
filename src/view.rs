@@ -18,6 +18,36 @@ fn first_shown(text: &str, max: usize) -> String {
     let s = first_line(text, max);
     mark::show_dates(&s).unwrap_or(s)
 }
+/// Digits as some of the languages write them, as the program reads them.
+fn ascii_digits(s: &str) -> String {
+    let d = |c: char| [0x660u32, 0x6f0, 0x966].iter().find_map(|z| (c as u32).checked_sub(*z).filter(|n| *n < 10)).and_then(|n| char::from_digit(n, 10));
+    s.chars().map(|c| d(c).unwrap_or(c)).collect()
+}
+/// The number asked for with a word - `level 2`, where the language says `level {}` - and
+/// what else is asked for.
+fn asked_number(q: &str, said: &str) -> (Option<i32>, String) {
+    let said = said.to_lowercase();
+    let (pre, post) = said.split_once("{}").unwrap_or((&said, ""));
+    let (pre, post) = (pre.trim(), post.trim());
+    let mut at = 0;
+    while let Some(i) = q[at..].find(|c: char| c.is_ascii_digit()).map(|i| i + at) {
+        let end = q[i..].find(|c: char| !c.is_ascii_digit()).map_or(q.len(), |n| n + i);
+        let before = q[..i].trim_end_matches(['-', '\u{2212}']);
+        let less = before.len() < i;
+        let (a, b) = (before.trim_end(), q[end..].trim_start());
+        if let (Some(a), Some(b)) = (a.strip_suffix(pre), b.strip_prefix(post)) {
+            if let Ok(n) = q[i..end].parse::<i32>() {
+                return (Some(if less { -n } else { n }), format!("{} {}", a.trim_end(), b.trim_start()).trim().to_string());
+            }
+        }
+        at = end;
+    }
+    (None, q.to_string())
+}
+/// A line, cut to so many letters.
+fn short_line(s: &str, max: usize) -> String {
+    if s.chars().count() <= max { s.to_string() } else { s.chars().take(max - 1).collect::<String>().trim_end().to_string() + "…" }
+}
 /// What a block of program is called where it is listed: its kind; what its note is called -
 /// where the note begins with words, and not with the block itself -; and what the block
 /// makes, by name: its macros, widgets, drawn blocks, filters, commands. (Read from what is
@@ -1719,10 +1749,11 @@ impl App {
                             }
                             break 'item;
                         }
-                        let mut missing = false;
+                        let (mut missing, mut several) = (false, false);
                         if it.link != 0 && it.style & LINK != 0 {
                             if let Some(l) = lay.links.get(it.link as usize - 1) {
                                 missing = l.kind != LinkKind::Url && !mark::marker_tag(&l.name) && self.index.resolve(&l.name).is_none();
+                                several = !self.index.shared_by(&l.name).is_empty();
                             }
                         }
                         // as its element is styled (see `paint_pieces`): bold or slanted or neither, and - in a
@@ -1776,7 +1807,7 @@ impl App {
                             host::font(tbits | if it.rtl && it.style & MONO == 0 { RTL } else { 0 }, dpx);
                             host::text(&it.text, dx, it.y, colour);
                         }
-                        let lined = if it.style & LINK != 0 { it.style & DIM == 0 && piece.line >= 0 } else { piece.line > 0 && !blank };
+                        let lined = if it.style & LINK != 0 { it.style & DIM == 0 && (piece.line >= 0 || several) } else { piece.line > 0 && !blank };
                         if lined {
                             let tw = if it.text.ends_with(' ') { self.meas.raw(tbits, dpx, it.text.trim_end()).min(dw) } else { dw };
                             let ux = if it.rtl { dx + self.meas.raw(tbits, dpx, &it.text).min(dw) - tw } else { dx };
@@ -1790,6 +1821,10 @@ impl App {
                             } else {
                                 host::begin();
                                 host::rect(ux, it.y + it.px * 0.12, tw, it.px * 0.055);
+                                // (a double line: several notes bear this name)
+                                if several {
+                                    host::rect(ux, it.y + it.px * 0.23, tw, it.px * 0.055);
+                                }
                                 host::fill(own_ink(ink(0.7)));
                             }
                         }
@@ -2616,6 +2651,86 @@ impl App {
         }
     }
 
+    /// Where a note lies that is not the only one of its name, and how it begins: what
+    /// tells it from the others where they are laid out to choose from.
+    pub fn whereabouts(&self, t: &Target) -> String {
+        let (die, face, id) = match *t {
+            Target::Block { die, face, id, .. } => (die, face, id),
+            Target::Sketch { die, face, .. } => (die, face, 0),
+            Target::Source(_) | Target::Face { .. } => return String::new(),
+        };
+        let Some(d) = self.store.dice.get(die) else { return String::new() };
+        let f = &d.faces[face];
+        let mut place: Vec<String> = [&d.name, &f.title].into_iter().filter(|n| !n.is_empty()).cloned().collect();
+        // (a sheet without a name is known by its tags, by the note at its head, or by its number)
+        if f.title.is_empty() {
+            // (not by one that is called the same)
+            let name = |b: &Block| first_shown(&b.text, 26);
+            let mine = f.blocks.iter().find(|b| b.id == id).map(name);
+            let head = || f.blocks.iter().find(|b| b.text.starts_with('#') && b.id != id && Some(name(b).to_lowercase()) != mine.as_ref().map(|m| m.to_lowercase())).map(name);
+            place.push(if !f.tags.is_empty() { tag_label(&f.tags) } else { head().unwrap_or_else(|| fill(self.t().sheet_n, &(face + 1).to_string())) });
+        }
+        match *t {
+            Target::Block { off, .. } => {
+                let text = self.store.block(die, face, id).map(|b| b.text.as_str()).unwrap_or("");
+                if off > 0 {
+                    place.push(first_shown(text, 26));
+                }
+                let plain = |l: &&str| {
+                    let l = l.trim();
+                    !l.is_empty() && !l.starts_with("![") && !l.starts_with("```") && mark::brace_line(l).is_none() && !l.starts_with("{{")
+                };
+                if let Some(l) = section(text, off).lines().skip(1).find(plain) {
+                    place.push(first_shown(l, 34));
+                }
+            }
+            _ => place.push(self.t().a_sketch.into()),
+        }
+        place.join(" · ")
+    }
+
+    /// The notes that bear the name of the link that was followed, laid out to choose from:
+    /// beside the link - with as many at a time as there is room for, above `top`.
+    fn draw_several(&mut self, top: f64) {
+        let Some(sv) = self.several.clone() else { return };
+        let all: Vec<Target> = self.index.shared_by(&sv.name).to_vec();
+        if all.is_empty() {
+            self.several = None;
+            return;
+        }
+        let (px, pad) = if self.fingers { (14.5, 11.0) } else { (13.0, 9.0) };
+        let step = px * 2.2 + 4.0;
+        // (the name above them, and beneath them the way to those there is no room for)
+        let fit = (((top - 12.0) / step).floor() as usize).saturating_sub(2).clamp(1, 12);
+        let pick = sv.pick.min(all.len() - 1);
+        let from = pick / fit * fit;
+        let most = self.w - 16.0;
+        let mut rows: Vec<(String, Option<BtnId>, bool)> = vec![(format!("{} ×{}", sv.name, all.len()), None, false)];
+        for (i, t) in all.iter().enumerate().skip(from).take(fit) {
+            rows.push((self.whereabouts(t), Some(BtnId::Several(i)), i == pick));
+        }
+        if all.len() > fit {
+            let next = if from + fit < all.len() { from + fit } else { 0 };
+            rows.push((format!("{}–{} / {} …", from + 1, (from + fit).min(all.len()), all.len()), Some(BtnId::SeveralMore(next)), false));
+        }
+        for r in &mut rows {
+            while r.0.chars().count() > 8 && self.chip_w(&r.0, 0, px, pad) > most {
+                r.0 = r.0.chars().take(r.0.chars().count() - 3).collect::<String>().trim_end_matches('…').to_string() + "…";
+            }
+        }
+        let wide = rows.iter().map(|r| self.chip_w(&r.0, if r.1.is_none() { ITAL } else { 0 }, px, pad)).fold(0.0, f64::max);
+        let tall = rows.len() as f64 * step;
+        let (hx, hy) = if sv.at.0 < 0.0 || sv.at.1 < 0.0 { ((self.w - wide) / 2.0, 60.0) } else { sv.at };
+        let x = (hx - 10.0).clamp(8.0, (self.w - wide - 8.0).max(8.0));
+        let y = if hy + 14.0 + tall <= top - 4.0 { hy + 14.0 } else { (hy - 14.0 - tall).clamp(6.0, (top - tall - 4.0).max(6.0)) };
+        for (i, (label, id, on)) in rows.into_iter().enumerate() {
+            let bits = if id.is_none() { ITAL } else { 0 };
+            // (`chip` counts from the side where reading begins: there the rows are in line)
+            let x = if self.rtl() { self.w - x - wide } else { x };
+            self.chip(x, y + i as f64 * step, &label, on, id, bits, px, pad);
+        }
+    }
+
     /// Notes whose title or text contains the query.
     /// What the search panel offers: the notes found, whether beginning a new note is
     /// offered after them, and which of all these Enter goes to - the one the arrows
@@ -2636,6 +2751,122 @@ impl App {
             (None, None) => Some(0),
         };
         (res, make, pick)
+    }
+
+    /// What a sheet is called where one is chosen: by its title, by its tags and the note at
+    /// its head, or by its number; then the name of its die, and the level that is on.
+    pub fn place_said(&self, d: usize, f: usize) -> String {
+        let u = self.t();
+        let die = &self.store.dice[d];
+        let face = &die.faces[f];
+        let mut said: Vec<String> = Vec::new();
+        if !face.title.is_empty() {
+            said.push(face.title.clone());
+        } else {
+            said.push(if face.tags.is_empty() { fill(u.sheet_n, &(f + 1).to_string()) } else { tag_label(&face.tags) });
+            if let Some(b) = face.blocks.iter().find(|b| b.text.starts_with('#')).or(face.blocks.first()) {
+                said.push(first_shown(&b.text, 28));
+            }
+        }
+        if !die.name.is_empty() {
+            said.push(die.name.clone());
+        }
+        said.push(fill(u.level_n, &self.level_said(d)));
+        said.join(" · ")
+    }
+
+    /// The sheets that what is chosen can be sent to, for what was typed, and the one Enter
+    /// sends it to. A sheet answers to its title and its tags, to the name of its die, to its
+    /// number and to its level, and to the names of the notes on it: to all the words at once.
+    pub fn send_offer(&mut self) -> (Vec<(String, Dest)>, Option<usize>) {
+        let Some(p) = self.prompt.clone().filter(|p| p.kind == PromptKind::Send) else { return (Vec::new(), None) };
+        let (d, f) = (self.sel.die, self.sel.face);
+        if self.sel.is_empty() || d >= self.store.dice.len() {
+            return (Vec::new(), None);
+        }
+        let u = self.t();
+        let room = (((self.h - 60.0) / 31.6).floor() as usize).clamp(3, if self.fingers { 8 } else { 12 });
+        let level = self.store.level(d);
+        let line = self.level_line(d, f);
+        // (the die under this sheet comes to be when something is sent into it)
+        let inside = self.store.kid(d, slot_of(f, 0)).is_none().then(|| (fill(u.level_n, &Self::level_text(level + 1)), Dest::Inside));
+        // (a sheet that is out of sight is not sent to)
+        let open = |d: usize, f: usize| {
+            let away = self.store.plain && self.store.dice[d].faces[f].tags.split_whitespace().any(|t| t.trim_start_matches('#').eq_ignore_ascii_case(WORKINGS));
+            !away && self.store.closed_around(d).is_none()
+        };
+        let mut out: Vec<(String, Dest)> = Vec::new();
+        let q = ascii_digits(&p.text.trim().to_lowercase());
+        if q.is_empty() {
+            // nothing asked for yet: a level in and a level out, the other sheets of this die, and
+            // the sheets one has been on of late
+            let mut near: Vec<(usize, usize)> = Vec::new();
+            for n in [level + 1, level - 1] {
+                near.extend(line.iter().filter(|x| x.2 == n).map(|x| (x.0, x.1)));
+            }
+            near.extend((0..6).map(|i| (d, i)));
+            near.extend(self.store.recent.iter().filter_map(|id| self.index.blocks.get(id).copied()));
+            out.extend(inside);
+            let mut seen = std::collections::HashSet::new();
+            for (a, b) in near {
+                if (a, b) != (d, f) && a < self.store.dice.len() && seen.insert((a, b)) && open(a, b) {
+                    out.push((self.place_said(a, b), Dest::Sheet(a, b)));
+                }
+            }
+        } else {
+            let (on_level, rest) = asked_number(&q, u.level_n);
+            let (number, rest) = asked_number(&rest, u.sheet_n);
+            let words: Vec<&str> = rest.split_whitespace().filter(|w| *w != "·").collect();
+            let mut found: Vec<((u8, bool, bool, u32, usize, usize), String, Dest)> = Vec::new();
+            if let Some((label, to)) = inside.filter(|_| number.is_none() && on_level.map_or(q == (level + 1).to_string(), |n| n == level + 1) && (words.is_empty() || on_level.is_none())) {
+                found.push(((0, false, false, 1, 0, 0), label, to));
+            }
+            for a in 0..self.store.dice.len() {
+                let n = self.store.level(a);
+                if on_level.is_some_and(|x| x != n) || (self.store.dice[a].bare() && a != d) {
+                    continue;
+                }
+                let name = self.store.dice[a].name.to_lowercase();
+                for b in 0..6 {
+                    if (a, b) == (d, f) || number.is_some_and(|x| x != b as i32 + 1) || !open(a, b) {
+                        continue;
+                    }
+                    let face = &self.store.dice[a].faces[b];
+                    let (title, tags) = (face.title.to_lowercase(), tag_label(&face.tags).to_lowercase());
+                    let label = self.place_said(a, b);
+                    let low = label.to_lowercase();
+                    // (a number by itself is the number of a sheet or of a level, or stands in a name)
+                    let is = |w: &&str, also: &str| match w.replace('\u{2212}', "-").parse::<i32>() {
+                        Ok(x) => x == n || x == b as i32 + 1 || title.contains(w) || name.contains(w) || tags.contains(w),
+                        Err(_) => low.contains(*w) || tags.contains(w) || also.contains(w),
+                    };
+                    // (the names of its notes are gone through only where what is nearer at hand does not do)
+                    let mut notes = String::new();
+                    if !words.iter().all(|w| is(w, "")) {
+                        notes = face.blocks.iter().flat_map(|b| b.text.lines()).filter(|l| l.starts_with('#')).collect::<Vec<_>>().join("\n").to_lowercase();
+                    }
+                    if !words.iter().all(|w| is(w, &notes)) {
+                        continue;
+                    }
+                    let asked = words.join(" ");
+                    let rank = match () {
+                        _ if words.is_empty() => 3,
+                        _ if title == asked => 0,
+                        _ if !title.is_empty() && title.starts_with(&asked) => 1,
+                        _ if !title.is_empty() && words.iter().all(|w| title.contains(w)) => 2,
+                        _ if words.iter().all(|w| tags.contains(w) || name.contains(w)) => 3,
+                        _ => 4,
+                    };
+                    let on_way = line.iter().any(|x| (x.0, x.1) == (a, b)) || a == d;
+                    found.push(((rank, face.is_empty(), !on_way, n.abs_diff(level), a, b), label, Dest::Sheet(a, b)));
+                }
+            }
+            found.sort_by(|x, y| x.0.cmp(&y.0));
+            out.extend(found.into_iter().map(|x| (x.1, x.2)));
+        }
+        out.truncate(room);
+        let pick = if out.is_empty() { None } else { Some(p.pick.unwrap_or(0).min(out.len() - 1)) };
+        (out, pick)
     }
 
     pub fn find_results(&self, q: &str) -> Vec<(String, Target)> {
@@ -2712,12 +2943,24 @@ impl App {
             }
         }
         let room = 8 - sheets.len().min(3);
+        let mut before: (String, usize) = Default::default();
         for (name, t) in &self.index.titles {
             if out.len() >= room {
                 break;
             }
-            if name.to_lowercase().contains(&q) {
+            let low = name.to_lowercase();
+            if !low.contains(&q) {
+                continue;
+            }
+            if self.index.shared_by(name).is_empty() {
                 out.push((name.clone(), *t));
+                continue;
+            }
+            // (several notes bear this name: each says where it lies - a few of them, and as
+            // many as there is room for when it is this very name that is asked for)
+            before = if before.0 == low { (low, before.1 + 1) } else { (low, 1) };
+            if before.1 <= SAME_NAME || before.0 == q {
+                out.push((format!("{name} · {}", self.whereabouts(t)), *t));
             }
         }
         for s in sheets {
@@ -3275,12 +3518,19 @@ impl App {
     fn draw_preview(&mut self) {
         self.previewed = None;
         let Some((name, since)) = self.hover_link.clone() else { return };
-        if self.now - since < 450.0 || self.review.is_some() || !matches!(self.drag, Drag::None) || self.map {
+        if self.now - since < 450.0 || self.review.is_some() || !matches!(self.drag, Drag::None) || self.map || self.several.is_some() {
             return;
         }
-        let Some(Target::Block { die, face, id, off }) = self.index.resolve(&name) else { return };
-        let Some(text) = self.store.block(die, face, id).map(|b| b.text.clone()) else { return };
-        let text = section(&text, off);
+        // (several notes bear this name: where each of them lies)
+        let shared = self.index.shared_by(&name);
+        let text = if shared.is_empty() {
+            let Some(Target::Block { die, face, id, off }) = self.index.resolve(&name) else { return };
+            let Some(text) = self.store.block(die, face, id).map(|b| b.text.clone()) else { return };
+            section(&text, off).to_string()
+        } else {
+            let rows: Vec<String> = shared.iter().take(5).map(|t| format!("• {}", short_line(&self.whereabouts(t), 40))).collect();
+            format!("{name} ×{}\n{}{}", shared.len(), rows.join("\n"), if shared.len() > 5 { "\n…" } else { "" })
+        };
         self.previewed = Some(name);
         let mut lines = text.lines().filter(|l| !l.trim().is_empty());
         let title = first_shown(lines.next().unwrap_or(""), 44);
@@ -3873,7 +4123,7 @@ impl App {
                 let (px, pad, step) = (13.0, 9.0, 31.0);
                 let n = sg.items.len() as f64;
                 let y0 = if cy1 + 6.0 + n * step <= top - 4.0 { cy1 + 6.0 } else { (cy0 - 4.0 - n * step).max(4.0) };
-                for (i, name) in sg.items.iter().enumerate() {
+                for (i, (_, name)) in sg.items.iter().enumerate() {
                     let label = if name.chars().count() > 44 { format!("{}…", name.chars().take(43).collect::<String>()) } else { name.clone() };
                     let cw = self.chip_w(&label, 0, px, pad);
                     let x = (cx - 10.0).clamp(4.0, (self.w - cw - 4.0).max(4.0));
@@ -3884,10 +4134,16 @@ impl App {
             }
         }
 
+        if !map {
+            self.draw_several(top);
+        }
+
         // things to do with the selection: above it
         let ed_sel = self.edit.as_ref().map(|e| e.s != e.e).unwrap_or(false);
         let s = self.sel.clone();
-        if (ed_sel || !s.is_empty()) && !map && self.connect.is_none() && !matches!(self.drag, Drag::MoveSel { moved: true, .. }) {
+        // (not while it is asked where to send it: the sheets to choose from have the room)
+        let sending = self.prompt.as_ref().is_some_and(|p| p.kind == PromptKind::Send);
+        if (ed_sel || !s.is_empty()) && !map && !sending && self.connect.is_none() && !matches!(self.drag, Drag::MoveSel { moved: true, .. }) {
             if let Some(bb) = self.sel_screen_box() {
                 let text = ed_sel || !s.ranges.is_empty() || !s.blocks.is_empty();
                 let mut ops: Vec<(&str, Op, u8)> = Vec::new();
@@ -3909,6 +4165,10 @@ impl App {
                 }
                 if !ed_sel && !s.blocks.is_empty() {
                     ops.push(("★", Op::Pin, 0));
+                }
+                // (whole notes, and ink: to another sheet)
+                if !ed_sel && s.ranges.is_empty() && !self.store.ro {
+                    ops.push((u.send_to, Op::Send, 0));
                 }
                 // (whole notes, or words of them: taken along to be put down elsewhere)
                 if !ed_sel && (!s.blocks.is_empty() || !s.ranges.is_empty()) {
@@ -3958,7 +4218,7 @@ impl App {
         // corner on the far side - the near side is where its threads arrive.
         // (while names are offered for a link that is being written, they have the room)
         self.back_at = None;
-        if let Some(t) = self.subject().filter(|_| !map && self.suggest.is_none()) {
+        if let Some(t) = self.subject().filter(|_| !map && !sending && self.suggest.is_none()) {
             let back = self.index.backlinks(&t);
             // (and where it is spoken of without a link: one click makes the link)
             let said = self.mentions();
@@ -4078,6 +4338,7 @@ impl App {
             host::stroke(ink(0.5), 1.2);
             let label = match p.kind {
                 PromptKind::Find => u.find_prompt,
+                PromptKind::Send => u.send_to,
                 PromptKind::Name(_) => u.name_prompt,
                 PromptKind::SheetTags(..) => u.sheet_tags_prompt,
                 PromptKind::SheetName(..) => u.sheet_name_prompt,
@@ -4119,6 +4380,21 @@ impl App {
                 }
                 let me = if self.me.is_empty() { format!("{} …", u.your_name) } else { format!("{}: {}", u.your_name, self.me) };
                 self.chip(x, ry, &me, false, Some(BtnId::Me), 0, 13.0, 10.0);
+            }
+            if p.kind == PromptKind::Send {
+                let (res, pick) = self.send_offer();
+                let mut ry = y + 46.0;
+                for (i, (label, to)) in res.into_iter().enumerate() {
+                    let mut label = label;
+                    while label.chars().count() > 8 && self.chip_w(&label, 0, 13.0, 10.0) > bw {
+                        label = label.chars().take(label.chars().count() - 3).collect::<String>().trim_end_matches('…').to_string() + "…";
+                    }
+                    self.chip(chips_x, ry, &label, pick == Some(i), Some(BtnId::SendTo(to)), 0, 13.0, 10.0);
+                    ry += 13.0 * 2.2 + 3.0;
+                }
+                if pick.is_none() {
+                    self.chip(chips_x, ry, u.no_such_name, false, None, ITAL, 13.0, 10.0);
+                }
             }
             if p.kind == PromptKind::Find {
                 // (the one Enter goes to stands in full ink: the arrows move it)
@@ -4228,6 +4504,21 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::program_label;
+
+    #[test]
+    fn a_number_is_asked_for_with_its_word() {
+        use super::{ascii_digits, asked_number};
+        let ask = |q: &str, said: &str| asked_number(q, said);
+        assert_eq!(ask("level 2", "level {}"), (Some(2), "".into()));
+        assert_eq!(ask("songs level -1 sheet 3", "level {}"), (Some(-1), "songs sheet 3".into()));
+        assert_eq!(ask("songs level \u{2212}1 sheet 3", "sheet {}"), (Some(3), "songs level \u{2212}1".into()));
+        assert_eq!(ask("ebene2", "Ebene {}"), (Some(2), "".into()));
+        assert_eq!(ask("3번 장", "{}번 장"), (Some(3), "".into()));
+        assert_eq!(ask("第 12 页", "第 {} 页"), (Some(12), "".into()));
+        assert_eq!(ask("plan 9", "level {}"), (None, "plan 9".into()));
+        assert_eq!(ask("level", "level {}"), (None, "level".into()));
+        assert_eq!(ask(&ascii_digits("سطح ۲"), "سطح {}"), (Some(2), "".into()));
+    }
 
     #[test]
     fn a_block_of_program_is_listed_by_its_note_and_by_what_it_makes() {

@@ -24,7 +24,7 @@ itself included. An untouched copy saves itself byte for byte.
 | Drag inside the note you are writing in | select words |
 | A second click at the same place, in the note you are writing in | selects the word there; a third click, all that the note says |
 | Drag on empty paper, or the **lasso** tool | throw a lasso around notes and ink |
-| The right mouse button on a note, or a finger resting on it | chooses the note |
+| The right mouse button on a note, or a finger resting on it | chooses the note, and shows the row of what can be done with it — **send to** moves it to another sheet |
 | **Ctrl + C**, **Ctrl + X**, with notes or words chosen | copy them, or cut them out of their sheet |
 | **Ctrl + V**, while no note is written in | puts them down where the pointer is — on this sheet or another |
 | Words marked on another page, dragged onto the paper | a note of them, where they are let go |
@@ -73,6 +73,20 @@ from anything else — copied there and pasted here, or marked on a web page
 and dragged onto the paper — are a note of their own where they are put. Put
 down over a note, they lie below it and not across it. Words chosen out of a
 note are taken along as words. Ink is not taken along: it stays where it is.
+
+**Sending notes to another sheet.** **send to**, in the same row, asks for a
+sheet and moves there what is chosen, while the view stays where it is. Before
+anything is typed it offers the sheet a level in and the one a level out, the
+other sheets of this die, and those one has been on of late. Typed words find a
+sheet by its title, its tags, the name of its die, the names of the notes on
+it, its number and its level — `songs`, `#trip`, `sheet 3`, `level 1`, and
+several of them together: `level 1 songs`. A number alone is a sheet or a level
+of that number. **↑ ↓** and **Enter**, a click or a tap choose the sheet. What
+was sent lies there at the same place, or at the nearest that is free, as wide
+and as large as it was; it is the same note, and every link to it still leads
+to it. Ink that is chosen goes along, and so does an arrow between two notes
+that go; an arrow to a note that stays behind is gone. **Ctrl + Z** brings
+everything back.
 
 In a narrow window the things to do with what is chosen stand in as many rows
 as it takes.
@@ -621,6 +635,20 @@ note, and every `[[link]]`, `![[transclusion]]` and `#tag` that led to the old
 name is rewritten to the new one — unless another note already bears that
 name. One **Ctrl + Z** takes both back. The same holds for a drawing that is
 given another name.
+
+**Several notes may bear one name.** A link to it then means all of them: it
+has a double line under it, and whoever follows it is shown the notes of that
+name, each with where it lies and how it begins, and chooses one — with a click
+or a tap, or with **↑ ↓** and **Enter**; **Esc** sends the list away. A thread
+runs to each of them, and each of them is *linked from* where the link stands.
+A transclusion shows the first of them, with a double bar at its side. The
+search lists them one by one, and so do the names that are offered while a link
+is written: the one chosen there is meant and no other, and is written by its
+number, `[[^b12|Name]]` — such a link leads to that note whatever it is called
+later. Upper and lower case make no difference, and the title a note begins with
+comes before a heading further down in another note: the link leads to the title.
+If one of two notes of a name is given another name, the links that said the old
+one stay, and lead to the note that still bears it.
 
 **Where a link leads** shows when the pointer rests on it, or on its thread:
 the heading and the first lines of the note.

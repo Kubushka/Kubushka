@@ -66,6 +66,9 @@ pub struct Ui {
     pub delete: &'static str,
     pub copy: &'static str,
     pub cut: &'static str,
+    /// Notes go to another sheet; and where they went ({}).
+    pub send_to: &'static str,
+    pub sent_to: &'static str,
     pub paste: &'static str,
     // labels
     pub linked_from: &'static str,
@@ -378,7 +381,7 @@ mod tests {
             let u = &l.ui;
             let all = [
                 u.write, u.draw, u.lasso, u.back, u.find, u.today, u.home, u.save, u.help, u.bold, u.italic, u.strike, u.mark, u.code, u.extract, u.connect,
-                u.bigger, u.smaller, u.name, u.reference, u.delete, u.copy, u.cut, u.paste, u.linked_from, u.find_prompt, u.name_prompt, u.new_note, u.a_sketch, u.sketch_named,
+                u.bigger, u.smaller, u.name, u.reference, u.delete, u.copy, u.cut, u.send_to, u.sent_to, u.paste, u.linked_from, u.find_prompt, u.name_prompt, u.new_note, u.a_sketch, u.sketch_named,
                 u.language, u.connect_hint, u.not_on_sheet, u.no_such_name, u.copied, u.copied_ref, u.nowhere_back, u.nothing_undo, u.nothing_redo,
                 u.note_exists, u.nothing_to_link, u.connected, u.self_link, u.saved, u.not_saved, u.changed_elsewhere, u.draft, u.aria, u.file_kind, u.attach, u.loading,
                 u.hide_threads, u.show_threads, u.whole_screen, u.whole_screen_off, u.saved_elsewhere, u.unloadable, u.open_here, u.open_tab, u.scripts_off, u.scripts_on, u.sheet_tags_prompt, u.sheet_name_prompt, u.die_name_prompt, u.attached, u.too_big, u.overview, u.present, u.your_name, u.modified, u.created, u.show_workings, u.hide_workings, u.pause, u.play, u.later, u.earlier, u.nothing_to_roll, u.roll, u.run_one, u.run_all, u.sheet_n, u.redo, u.undo, u.modules_wait, u.run_modules, u.share, u.light_paper, u.dark_paper, u.read_only, u.reader_copy, u.imported, u.export_md, u.import_md, u.no_lock, u.unlocked, u.locked, u.wrong_password, u.password_again, u.password, u.lock, u.original, u.print, u.export_die, u.the_die, u.die_beneath, u.die_above, u.level_n, u.die_to_level, u.not_a_notebook, u.merged, u.merge, u.looking_back, u.no_versions, u.restore, u.history, u.no_mic, u.record, u.nothing_due, u.easy, u.good, u.hard, u.again, u.show_answer, u.review, u.mentioned_in, u.relinked,
@@ -388,7 +391,7 @@ mod tests {
             assert!(s.sheets.contains(&format!("data-tag=\"{}\"", s.sheet_tag)), "{}: the sheet's style does not name its tag", l.code);
             assert!(s.lists.lines().any(|line| crate::mark::list_line(line.trim()).is_some()), "{}: no list in the note on lists", l.code);
             assert!(all.iter().all(|t| !t.trim().is_empty()), "{}: an empty text", l.code);
-            for t in [u.sheet_n, u.modules_wait, u.imported, u.merged, u.saved_elsewhere, u.relinked, u.new_note, u.sketch_named, u.copied_ref, u.attached, u.too_big] {
+            for t in [u.sheet_n, u.level_n, u.sent_to, u.modules_wait, u.imported, u.merged, u.saved_elsewhere, u.relinked, u.new_note, u.sketch_named, u.copied_ref, u.attached, u.too_big] {
                 assert_eq!(t.matches("{}").count(), 1, "{}: {t:?} needs exactly one {{}}", l.code);
             }
             // a language written from right to left says so, and the others do not

@@ -1681,7 +1681,7 @@ impl App {
                 .iter()
                 .enumerate()
                 .filter(|(_, s)| s.a == fo && s.b != fo)
-                .filter(|(_, s)| seen_names.insert(format!("{}{}", s.embed, s.name)))
+                .filter(|(_, s)| seen_names.insert(format!("{}{}{}", s.embed, if self.index.shared_by(&s.name).is_empty() { 0 } else { s.b }, s.name)))
                 .map(|(si, s)| (if s.embed { format!("![[{}]]", s.name) } else { format!("[[{}]]", s.name) }, BtnId::SpaceGo(si, false)))
                 .collect();
             lay(self, &mut y, "", out);

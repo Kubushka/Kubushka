@@ -33,6 +33,8 @@ pub static LANG: Lang = Lang {
         delete: "elimina",
         copy: "copia",
         cut: "taglia",
+        send_to: "invia a",
+        sent_to: "inviato a {}",
         paste: "incolla",
         linked_from: "collegata da",
         find_prompt: "cerca",

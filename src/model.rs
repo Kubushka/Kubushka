@@ -705,6 +705,8 @@ impl Store {
         let (mine, there, was) = (notes(self), notes(theirs), base.map(notes));
         let (my_lines, their_lines, old_lines) = (lines(self), lines(theirs), base.map(lines));
         let mut n = [0usize; 4];
+        // (the notes that came in, and which of them have a number of this copy now)
+        let came: std::cell::RefCell<Vec<(u32, u32)>> = Default::default();
         // 0: with its own number; 1: with a new one; 2: with a new one, beside mine and tagged
         let put = |me: &mut Store, at: &(Place, usize, Block), how: u8| {
             let d = me.die_at(&at.0);
@@ -722,6 +724,7 @@ impl Store {
             if how > 0 && me.dice[d].faces[at.1].blocks.iter().any(|x| x.text == b.text) {
                 return 0;
             }
+            came.borrow_mut().push((if how == 1 { at.2.id } else { b.id }, b.id));
             me.dice[d].faces[at.1].blocks.push(b);
             1
         };
@@ -766,6 +769,23 @@ impl Store {
                 if !there.contains_key(id) && w.get(id).is_some_and(|o| same(m, o)) {
                     drop(self, m);
                     n[2] += 1;
+                }
+            }
+        }
+        // a link that leads to a note by its number, `[[^b12|Name]]`, goes on leading to that note
+        let came = came.into_inner();
+        let moved: Vec<(u32, u32)> = came.iter().filter(|c| c.0 != c.1).copied().collect();
+        for &(_, id) in came.iter().filter(|_| !moved.is_empty()) {
+            let Some(text) = self.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter()).find(|b| b.id == id).map(|b| b.text.clone()).filter(|t| t.contains("^b")) else { continue };
+            let mut now = text.clone();
+            for &(old, new) in &moved {
+                if let Some((t, _)) = crate::mark::relink(&now, &format!("^b{old}"), &format!("^b{new}")) {
+                    now = t;
+                }
+            }
+            if now != text {
+                if let Some(b) = self.dice.iter_mut().flat_map(|d| d.faces.iter_mut()).flat_map(|f| f.blocks.iter_mut()).find(|b| b.id == id) {
+                    (b.text, b.rev) = (now, fresh());
                 }
             }
         }
@@ -1894,13 +1914,25 @@ pub struct LinkRec {
     pub name: String,
     pub embed: bool,
     pub to: Option<Target>,
+    /// Several notes bear the name: the link is written down once for each of them (see
+    /// `Index::bearers`), and this is not the first time.
+    pub again: bool,
 }
+
+/// How many of the notes that bear one name a link is written down for.
+const FAN: usize = 8;
 
 #[derive(Default)]
 pub struct Index {
     pub epoch: u32,
-    names: HashMap<String, Target>,
-    /// Every name as it was written, for searching.
+    /// For every name the note that bears it - the first, where there are several -, and
+    /// whether it is the title of that note (and not a heading further down in it).
+    names: HashMap<String, (Target, bool)>,
+    /// The names that several notes bear, and all of these notes.
+    shared: HashMap<String, Vec<Target>>,
+    /// A heading has given way to the title of another note (see `bears`).
+    gave_way: bool,
+    /// Every name as it was written, for searching: once for each note that bears it.
     pub titles: Vec<(String, Target)>,
     pub blocks: HashMap<u32, (usize, usize)>,
     pub sketches: HashMap<u32, (usize, usize)>,
@@ -1932,12 +1964,7 @@ impl Index {
                         if title.is_empty() {
                             continue;
                         }
-                        let t = Target::Block { die: di, face: fi, id: b.id, off: *off };
-                        let key = title.to_lowercase();
-                        if !ix.names.contains_key(&key) {
-                            ix.names.insert(key, t);
-                            ix.titles.push((title.clone(), t));
-                        }
+                        ix.bears(title, Target::Block { die: di, face: fi, id: b.id, off: *off }, *off == 0);
                     }
                     for l in &sc.links {
                         if l.kind != LinkKind::Url {
@@ -1956,19 +1983,21 @@ impl Index {
             let Some(&(di, fi)) = ix.sketches.get(g) else { continue };
             let t = Target::Sketch { die: di, face: fi, g: *g };
             if !sk.name.trim().is_empty() {
-                let key = sk.name.trim().to_lowercase();
-                if !ix.names.contains_key(&key) {
-                    ix.names.insert(key, t);
-                    ix.titles.push((sk.name.trim().to_string(), t));
-                }
+                ix.bears(sk.name.trim(), t, true);
             }
             for l in &sk.links {
                 raw.push((di, fi, Origin::Sketch { g: *g }, l.clone(), false));
             }
         }
         for (i, (path, _)) in store.sources.iter().enumerate() {
-            ix.names.insert(format!("$:/{}", path.to_lowercase()), Target::Source(i));
+            ix.names.insert(format!("$:/{}", path.to_lowercase()), (Target::Source(i), true));
             ix.titles.push((format!("$:/{path}"), Target::Source(i)));
+        }
+        // (a heading that gives way to the title of another note is not found by its name)
+        if ix.gave_way {
+            let mut titles = std::mem::take(&mut ix.titles);
+            titles.retain(|(name, t)| ix.bearers(name).iter().any(|b| b == t));
+            ix.titles = titles;
         }
         ix.titles.sort_by_cached_key(|t| t.0.to_lowercase());
         // (notes that are gone need not be remembered)
@@ -1977,9 +2006,54 @@ impl Index {
         }
         for (die, face, from, name, embed) in raw {
             let to = ix.resolve(&name);
-            ix.links.push(LinkRec { die, face, from, name, embed, to });
+            // (a transclusion shows one note, whoever else bears the name)
+            let others: Vec<Target> = if embed { Vec::new() } else { ix.shared_by(&name).iter().skip(1).take(FAN - 1).copied().collect() };
+            for t in others {
+                ix.links.push(LinkRec { die, face, from, name: name.clone(), embed, to: Some(t), again: true });
+            }
+            ix.links.push(LinkRec { die, face, from, name, embed, to, again: false });
         }
         ix
+    }
+
+    /// `t` bears the name `title`. The title of a note comes before a heading further down in
+    /// another one; among equals all of them bear it, in the order they lie in the notebook -
+    /// and a note bears a name once, however often it is written in it.
+    fn bears(&mut self, title: &str, t: Target, top: bool) {
+        let key = title.to_lowercase();
+        match self.names.get(&key).copied() {
+            Some((_, true)) if !top => return,
+            Some((first, was)) if was == top => {
+                let all = self.shared.entry(key).or_insert_with(|| vec![first]);
+                if all.iter().any(|x| x.same(&t)) {
+                    return;
+                }
+                all.push(t);
+            }
+            was => {
+                self.gave_way |= was.is_some();
+                self.shared.remove(&key);
+                self.names.insert(key, (t, top));
+            }
+        }
+        self.titles.push((title.to_string(), t));
+    }
+
+    /// All the notes that bear a name, if there are several: the one a link leads to first.
+    pub fn shared_by(&self, name: &str) -> &[Target] {
+        // (as a rule there are none, and this is asked for every link that is painted)
+        if self.shared.is_empty() {
+            return &[];
+        }
+        self.shared.get(&name.trim().to_lowercase()).map(|v| v.as_slice()).filter(|v| v.len() > 1).unwrap_or(&[])
+    }
+
+    /// The notes a name can mean: none, one, or all that bear it.
+    pub fn bearers(&self, name: &str) -> Vec<Target> {
+        match self.shared_by(name) {
+            [] => self.resolve(name).into_iter().collect(),
+            all => all.to_vec(),
+        }
     }
 
     pub fn resolve(&self, name: &str) -> Option<Target> {
@@ -1997,7 +2071,7 @@ impl Index {
             };
         }
         let name = if name.starts_with("$:/") { split_range(name).0 } else { name };
-        self.names.get(&name.to_lowercase()).copied()
+        self.names.get(&name.to_lowercase()).map(|n| n.0)
     }
 
     /// All links that arrive at `t`.
@@ -2129,7 +2203,16 @@ pub fn first_line(text: &str, max: usize) -> String {
     let line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
     let cls = mark::classify(line, false);
     let body = &line[(cls.ind + cls.mark).min(line.len())..];
-    let mut s = mark::plain_title(body).replace("[[", "").replace("]]", "");
+    // (of a link that says words of its own - `[[^b12|the song]]` - the words)
+    let (mut said, mut rest) = (String::new(), body);
+    while let Some((i, n)) = rest.find("[[").and_then(|i| Some((i, rest[i..].find("]]")?))) {
+        let link = &rest[i + 2..i + n];
+        said.push_str(&rest[..i]);
+        said.push_str(link.split_once('|').map_or(link, |x| x.1));
+        rest = &rest[i + n + 2..];
+    }
+    said.push_str(rest);
+    let mut s = mark::plain_title(&said).replace("[[", "").replace("]]", "");
     if s.chars().count() > max {
         s = s.chars().take(max.saturating_sub(1)).collect::<String>().trim_end().to_string() + "…";
     }
@@ -2542,6 +2625,50 @@ mod tests {
     }
 
     #[test]
+    fn a_name_that_several_notes_bear() {
+        let mut s = Store::new();
+        let a = s.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "# Berlin\nthe city\n## Food");
+        let b = s.add_block(0, 1, 0.1, 0.1, 0.3, 0.02, "# berlin\nthe song\n## Berlin");
+        let c = s.add_block(0, 2, 0.1, 0.1, 0.3, 0.02, "see [[Berlin]] and [[Food]], [[^b2|the song]]\n![[Berlin]]");
+        // a heading gives way to a title, wherever they lie
+        let d = s.add_block(0, 3, 0.1, 0.1, 0.3, 0.02, "# Cities\n## Rome\n## Berlin");
+        let e = s.add_block(0, 4, 0.1, 0.1, 0.3, 0.02, "# Rome");
+        let f = s.add_block(0, 5, 0.1, 0.1, 0.3, 0.02, "# Meals\n## Food\n## Food");
+        s.touch();
+        let ix = Index::build(&s);
+        let ids = |v: &[Target]| v.iter().map(|t| if let Target::Block { id, .. } = t { *id } else { 0 }).collect::<Vec<_>>();
+        assert_eq!(ids(ix.shared_by(" BERLIN")), [a, b]);
+        assert_eq!(ids(&ix.bearers("rome")), [e]);
+        assert!(ix.shared_by("rome").is_empty());
+        assert_eq!(ids(ix.shared_by("food")), [a, f]);
+        assert_eq!(ids(&ix.bearers("nowhere")), [0u32; 0]);
+        // what is found by its name: each note once
+        assert_eq!(ix.titles.iter().filter(|t| t.0.to_lowercase() == "berlin").count(), 2);
+        assert_eq!(ids(&ix.titles.iter().filter(|t| t.0 == "Rome").map(|t| t.1).collect::<Vec<_>>()), [e]);
+        // the link is known at both notes; what is shown is the first, and is known there only
+        let at = |id| ix.backlinks(&Target::Block { die: 0, face: 0, id, off: 0 }).into_iter().map(|i| &ix.links[i]).collect::<Vec<_>>();
+        assert_eq!((at(a).iter().filter(|l| l.embed).count(), at(a).iter().filter(|l| l.name == "Berlin").count()), (1, 2));
+        assert_eq!((at(b).iter().filter(|l| l.embed).count(), at(b).iter().filter(|l| l.name == "Berlin").count()), (0, 1));
+        assert!(at(b).iter().any(|l| l.name == "^b2") == (b == 2));
+        assert_eq!(ix.links.iter().filter(|l| !l.again).count(), 4);
+        assert!(at(c).is_empty() && at(d).is_empty());
+    }
+
+    #[test]
+    fn a_link_by_number_goes_along_when_its_note_gets_another_one() {
+        let base = Store::new();
+        let (mut mine, mut theirs) = (Store::new(), Store::new());
+        let m = mine.add_block(0, 0, 0.1, 0.1, 0.3, 0.02, "# Mine");
+        let t = theirs.add_block(0, 0, 0.5, 0.5, 0.3, 0.02, "# Theirs");
+        assert_eq!(m, t);
+        theirs.add_block(0, 0, 0.5, 0.7, 0.3, 0.02, &format!("see [[^b{t}|Theirs]]"));
+        mine.merge(Some(&base), &theirs);
+        let all = &mine.dice[0].faces[0].blocks;
+        let now = all.iter().find(|b| b.text == "# Theirs").unwrap().id;
+        assert!(now != t && all.iter().any(|b| b.text == format!("see [[^b{now}|Theirs]]")), "{:?}", all.iter().map(|b| (b.id, &b.text)).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn threads_out_of_sight_are_kept_with_the_notebook() {
         let mut s = sample();
         let cam = CamState { base: 0, q: Quat::axis(v3(0.0, 1.0, 0.0), 0.0), k: 1.0, tx: 0.0, ty: 0.0 };
@@ -2766,6 +2893,7 @@ mod tests {
         assert_eq!(section(t, off), "## B\nbody\n### C\ndeep");
         assert_eq!(section(t, 0), t);
         assert_eq!(first_line("\n  - **bold** [[x]] thing", 40), "bold x thing");
+        assert_eq!(first_line("see [[^b1|it]], [[A|*b*]] and [[c]] | [[d", 40), "see it, b and c | d");
         assert_eq!(first_line("## A very long heading indeed", 10), "A very lo…");
         assert_eq!(split_range("$:/src/lib.rs:3-4"), ("$:/src/lib.rs", Some((3, 4))));
         assert_eq!(split_range("$:/src/lib.rs"), ("$:/src/lib.rs", None));

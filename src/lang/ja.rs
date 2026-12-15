@@ -33,6 +33,8 @@ pub static LANG: Lang = Lang {
         delete: "削除",
         copy: "コピー",
         cut: "切り取り",
+        send_to: "送る",
+        sent_to: "送りました: {}",
         paste: "貼り付け",
         linked_from: "リンク元",
         find_prompt: "検索",
