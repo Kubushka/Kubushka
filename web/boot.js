@@ -3021,7 +3021,7 @@
         // (`near`: the note from which `sheet:here` and `die:here` are meant)
         notes(filter, near) { asked++; return ask('notes', { filter: String(filter || ''), near: near | 0 }); },
         tasks(filter, near) { return a.notes('is:task ' + String(filter || ''), near); },
-        note(id) { return ask('here', id | 0); },
+        note(id) { asked++; return ask('here', id | 0); },
         today() { return today; },
         get lang() { return lang; },
         get night() { return night; },
