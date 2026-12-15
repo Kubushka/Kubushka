@@ -156,7 +156,7 @@ try {
   const cut = (html, open) => { const a = html.indexOf(open) + open.length; return [a, html.indexOf('</scr' + 'ipt>', a)]; };
   /// The same notebook with an earlier program (its README says so), and with notes, a vault and a file of its own.
   const earlier = (notes, extra = '') => {
-    let h = latest.replace(README, README + 'An earlier one.\n');
+    let h = latest.replace(README, README + 'An earlier one.\n').replace(/^(version\s*=\s*")[^"]+(")/m, (_, a, b) => a + '0.0.9' + b);
     const [a, b] = cut(h, STORE);
     h = h.slice(0, a) + notes + h.slice(b, b + 9) + extra + h.slice(b + 9);
     // (and, where there is more of the reader's, an earlier version it keeps of itself: that stands before the notes)
@@ -175,12 +175,12 @@ try {
     asWeave = r.status === 0 && readFileSync(join(tmp, 'woven.html'), 'utf8') === new1 ? 'same' : 'differs';
   }
   const lib2 = new Library({ dir: join(tmp, 'side'), dataDir: join(tmp, 'side-data'), templates: { guide: join(root, 'kubushka.html') }, trash: async () => {} });
-  const ahead = { ...inspect(old1), version: '99.0.0' };
-  check('the program of a notebook is told from what is the reader\'s: an earlier one is known as such - one with a later number is not -, and renewed it has the launcher\'s program around its own notes, vault and files, byte for byte as ./build.sh --notes makes it',
-    pl.version === po.version && /^\d+\.\d+\.\d+$/.test(pl.version) && pl.mark !== po.mark && pn.mark === pl.mark && program(earlier(notesOf('Other'))).mark === po.mark &&
+  const ahead = { ...inspect(old1), version: '99.0.0' }, beside = { ...inspect(old1), version: pl.version };
+  check('the program of a notebook is told from what is the reader\'s: an earlier one is known as such by its number - one with a later number is not, nor another program of the same number -, and renewed it has the launcher\'s program around its own notes, vault and files, byte for byte as ./build.sh --notes makes it',
+    po.version === '0.0.9' && /^\d+\.\d+\.\d+$/.test(pl.version) && pl.mark !== po.mark && pn.mark === pl.mark && program(earlier(notesOf('Other'))).mark === po.mark &&
     partOf(new1, 'id', 'store') === notesOf('Older') && partOf(new1, 'id', 'vault') === 'c2VhbGVk' && partOf(new1, 'data-version', 'mxafk7el-nhs9ys') === 'ZWFybGllcg==' && new1.indexOf('data-version=') < new1.indexOf(STORE) && partOf(new1, 'data-file', 'mine.txt') === 'bWluZQ==' && partOf(new1, 'data-file', 'mark.svg') === 'bXkgb3du' &&
     parts(new1).filter((p) => p.attrs.includes('data-file=')).length === new Set(parts(new1).filter((p) => p.attrs.includes('data-file=')).map((p) => p.attrs)).size &&
-    partOf(new1, 'data-src', 'README.md') === partOf(latest, 'data-src', 'README.md') && lib2.stale(inspect(old1)) && !lib2.stale(inspect(latest)) && !lib2.stale(ahead) && asWeave !== 'differs' &&
+    partOf(new1, 'data-src', 'README.md') === partOf(latest, 'data-src', 'README.md') && lib2.stale(inspect(old1)) && !lib2.stale(inspect(latest)) && !lib2.stale(ahead) && !lib2.stale(beside) && asWeave !== 'differs' &&
     later('1.10.0', '1.9.3') && later('0.2.0', '0.1.9') && !later('0.1.0', '0.1.0') && !later('', '0.1.0') && later('0.1.0', ''),
     JSON.stringify([pl, po, pn, asWeave, parts(new1).filter((p) => p.attrs.includes('data-file')).map((p) => p.attrs)]));
 

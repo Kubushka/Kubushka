@@ -248,10 +248,11 @@ class Library {
     return this.newest.mark ? this.newest : null;
   }
 
-  /// Does a notebook carry another program than the launcher's - and not a later one?
+  /// Does a notebook carry an earlier Kubushka than the launcher's? Its number says so, and nothing else: one of the
+  /// same number may have been built a little later than the launcher's own, and is left as it is.
   stale(info) {
     const now = this.latest();
-    return !!(now && info && info.mark && info.mark !== now.mark && !later(info.version, now.version));
+    return !!(now && info && info.mark && info.mark !== now.mark && later(now.version, info.version));
   }
 
   /// The launcher's program around the notes of a notebook. What the file was before

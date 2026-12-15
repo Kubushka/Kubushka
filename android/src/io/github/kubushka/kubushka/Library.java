@@ -100,12 +100,13 @@ final class Library {
     return newest != null && !newest.mark.isEmpty() ? newest : null;
   }
 
-  /// Does a notebook carry another program than the app's - and not a later one?
+  /// Does a notebook carry an earlier Kubushka than the app's? Its number says so, and nothing else: one of the
+  /// same number may have been built a little later than the app's own, and is left as it is.
   private boolean stale(JSONObject info) { return stale(info, latest()); }
 
   static boolean stale(JSONObject info, Core.Program now) {
     String mark = info == null ? "" : info.optString("mark");
-    return now != null && !mark.isEmpty() && !mark.equals(now.mark) && !Core.later(info.optString("version"), now.version);
+    return now != null && !mark.isEmpty() && !mark.equals(now.mark) && Core.later(now.version, info.optString("version"));
   }
 
   static JSONObject json(Core.Info i) throws JSONException {

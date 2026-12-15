@@ -583,15 +583,24 @@ try {
   // ---------------------------------------------------------------- a notebook that carries an earlier Kubushka
   const earlier = onDevice('Journal.html').replace(/^(version\s*=\s*")[^"]+(")/m, (_, a, b) => a + '0.0.9' + b);
   push(earlier, `${DIR}/Earlier.html`);
+  // (another program of the same number, and a later one: neither is offered anything)
+  const numbered = (v) => onDevice('Journal.html').replace(/^(version\s*=\s*")([^"]+)(")/m, (_, a, n, b) => a + (v || n) + b + '\n# another one');
+  push(numbered(''), `${DIR}/Beside.html`);
+  push(numbered('99.0.0'), `${DIR}/Ahead.html`);
   await shell.ev('launcher.ask("books")');
   const offered = await until(() => shell.ev('!!document.querySelector(".book[data-file=\\"Earlier.html\\"] .chip.update")'));
+  const left = await until(() => shell.ev('["Beside.html", "Ahead.html"].every((f) => document.querySelector(`.book[data-file="${f}"]`)) && [...document.querySelectorAll(".chip.update")].map((c) => c.closest(".book").dataset.file).join()'));
+  const othersDiffer = [numbered(''), numbered('99.0.0')].every((h) => program(h).mark !== program(built).mark) && program(numbered('')).version === program(built).version;
+  sh(`rm -f ${DIR}/Beside.html ${DIR}/Ahead.html`);
+  await shell.ev('launcher.ask("books")');
+  await until(() => shell.ev('!document.querySelector(".book[data-file=\\"Beside.html\\"], .book[data-file=\\"Ahead.html\\"]")'));
   await shell.press('.book[data-file="Earlier.html"] .chip.update');
   const told = await until(async () => (await toastNow()) === WORDS.en.updated.replace('{}', 'Earlier'), 20000);
   const renewed = onDevice('Earlier.html');
   const kept = own('ls files/library-*/before-update 2>/dev/null');
-  check('a notebook that carries an earlier Kubushka has "update" on its card: it is given the app\'s own program, its notes stay as they are, and what it was before is kept by the app',
-    offered && told && program(renewed).mark === program(built).mark && renewed.includes('written on a phone - twice') && /Earlier\.html$/.test(kept) && !(await shell.ev('!!document.querySelector(".chip.update")')),
-    JSON.stringify([offered, told, program(renewed), kept]));
+  check('a notebook that carries an earlier Kubushka has "update" on its card: it is given the app\'s own program, its notes stay as they are, and what it was before is kept by the app; one of the same number or a later one is offered nothing',
+    offered && left === 'Earlier.html' && othersDiffer && told && program(renewed).mark === program(built).mark && renewed.includes('written on a phone - twice') && /Earlier\.html$/.test(kept) && !(await shell.ev('!!document.querySelector(".chip.update")')),
+    JSON.stringify([offered, left, othersDiffer, told, program(renewed), kept]));
 
   // ---------------------------------------------------------------- under lock: no picture
   await shell.press('.book[data-file="Earlier.html"] .cover');

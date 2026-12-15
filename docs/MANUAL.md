@@ -1473,8 +1473,9 @@ no picture of it is ever taken.
   folder. A notebook that is open and not saved is left alone until it is
   saved; one that is open and saved is read anew in its tab. With several such
   notebooks, **update all** beside **+ new notebook** does them one after the
-  other. A notebook whose program is *later* than the launcher's (a higher
-  number in its `Cargo.toml`) is not offered anything.
+  other. What counts is the number alone (the one in its `Cargo.toml`): only
+  where the launcher's is the higher one is anything offered - not for a
+  notebook that is later than the launcher, nor for one of the same number.
 - **⋯** at the top: your name (told once here, every notebook opened afterwards
   knows who writes - see *Sheets, their titles and
   their tags*), paper as the device has it,
