@@ -35,9 +35,34 @@ const pages = new Map([['/kubushka.html', readFileSync(file)]]);
 const dav = { puts: 0, refused: 0, tag: 1, slow: 0, coming: 0 };
 // (what is asked for under /leak is written down: program shut in a closed room must never get this far)
 const leaks = [];
+// A folder of notebooks, as the launcher and the app keep one: what they answer at a notebook's address, under
+// `.kubushka/` (see `library` in web/boot.js). A test says what it holds; what it was asked is written down.
+const shelf = { on: false, me: '', books: [], in: [], names: {}, asked: [], slow: 0, told: false };
 const server = createServer((req, rsp) => {
   const path = new URL(req.url, 'http://x').pathname;
   if (path.startsWith('/leak')) leaks.push(path);
+  const lib = /^\/dav\/\.kubushka\/(\w+)$/.exec(path);
+  if (lib && shelf.on) {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const answer = (code, body) => { rsp.writeHead(code, { 'content-type': 'application/json' }); rsp.end(body === undefined ? '' : JSON.stringify(body)); };
+    req.resume();
+    req.on('end', () => {
+      const body = Object.fromEntries([...q].filter(([k]) => k !== 'id' || lib[1] === 'go'));
+      shelf.asked.push([lib[1], body, q.get('id') || '']);
+      if (lib[1] === 'books') return void setTimeout(() => { shelf.told = true; answer(200, { me: shelf.me, books: shelf.books }); }, shelf.slow);
+      if (lib[1] === 'in') return answer(200, { in: shelf.in });
+      if (lib[1] === 'names') return shelf.names[q.get('id')] ? answer(200, { names: shelf.names[q.get('id')] }) : answer(404);
+      if (lib[1] === 'go') return answer(shelf.books.some((b) => b.id === body.id) ? 204 : 404);
+      if (lib[1] === 'name') {
+        const b = shelf.books.find((x) => x.file === body.file);
+        if (!b) return answer(404);
+        if (!b.id) b.id = 'cccccc3333';
+        return answer(200, { id: b.id });
+      }
+      answer(404);
+    });
+    return;
+  }
   if (path.startsWith('/dav/') && req.method !== 'GET') {
     const etag = `"v${dav.tag}"`;
     if (req.method === 'OPTIONS') { rsp.writeHead(200, { dav: '1', allow: 'OPTIONS, GET, HEAD, PUT' }); rsp.end(); return; }
@@ -179,7 +204,7 @@ async function launch(url, { width = 1280, height = 800, phone = false, scheme =
     ctrl: (down) => p.eval(`dispatchEvent(new KeyboardEvent('${down ? 'keydown' : 'keyup'}',{key:'Control',ctrlKey:${down},bubbles:true}))`),
     async type(text) { await send('Input.insertText', { text }); await sleep(60); },
     async key(key, mod = 0) {
-      const vk = { Enter: 13, Escape: 27, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36 }[key] ?? key.toUpperCase().charCodeAt(0);
+      const vk = { Enter: 13, Escape: 27, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, Backspace: 8, Delete: 46 }[key] ?? key.toUpperCase().charCodeAt(0);
       const base = { key, code: key.length === 1 ? 'Key' + key.toUpperCase() : key, windowsVirtualKeyCode: vk, modifiers: mod };
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
@@ -2159,6 +2184,17 @@ try {
     const at = (await p.probe()).mark;
     await hit(at[0] + (phone ? -7 : 2), at[1] + (phone ? -7 : 2));
     await p.type('Songs');
+    // a press into the field that is being typed in keeps it open, and puts the caret where it falls: at the end, at the beginning
+    const fw = Math.min((phone ? 412 : 1280) - 24, 430), fx = ((phone ? 412 : 1280) - fw) / 2;
+    await hit(fx + fw - 14, 34);
+    await p.type('X');
+    const atEnd = await p.probe();
+    await p.key('Backspace');
+    await hit(fx + 6, 34);
+    await p.type('Y');
+    const atStart = await p.probe();
+    await p.key('Backspace');
+    await p.tick(2);
     await hit(...(await button('tags of this sheet')).slice(0, 2));
     const tags = await p.probe();
     await p.key('Escape');
@@ -2199,11 +2235,12 @@ try {
     await p.key('z', CTRL);
     await p.tick(2);
     const undone = await kept();
-    check(`${phone ? 'by touch, too: ' : ''}the circle over a die in the room asks for its name, the pips of a sheet for its title: both are kept, found, and taken back by undo`,
-      tags.asks === 'tags' && tags.title === 'Songs' && asked.asks === 'die' && asked.prompt === '' && !!asked.space && Math.min(circle[2], circle[3]) >= (phone ? 32 : 18)
+    check(`${phone ? 'by touch, too: ' : ''}the circle over a die in the room asks for its name, the pips of a sheet for its title - a press into the field being typed in keeps it open, with the caret where it falls -: both are kept, found, and taken back by undo`,
+      atEnd.asks === 'title' && atEnd.prompt === 'SongsX' && atStart.asks === 'title' && atStart.prompt === 'YSongs'
+      && tags.asks === 'tags' && tags.title === 'Songs' && asked.asks === 'die' && asked.prompt === '' && !!asked.space && Math.min(circle[2], circle[3]) >= (phone ? 32 : 18)
       && !named.prompt && !named.asks && !!named.space && JSON.stringify(first) === '[["First name",""],"Songs","night"]' && holds === 'First name' && JSON.stringify(second) === JSON.stringify(first) && !!over
       && byDie.some((f) => f === '⬡ First name') && bySheet.some((f) => f === '▢ Songs · #night') && JSON.stringify(undone) === '[["",""],"Songs","night"]' && p.logs.length === 0,
-      JSON.stringify([tags.asks, tags.title, asked.asks, asked.prompt, !!asked.space, circle, named.asks, first, holds, second, over, byDie, bySheet, undone]) + p.logs.join(' | '));
+      JSON.stringify([atEnd.asks, atEnd.prompt, atStart.asks, atStart.prompt, tags.asks, tags.title, asked.asks, asked.prompt, !!asked.space, circle, named.asks, first, holds, second, over, byDie, bySheet, undone]) + p.logs.join(' | '));
     await p.close();
   }
 
@@ -2649,7 +2686,8 @@ try {
     const v1 = await view();
     const lay1 = await p.loc('Outer');
     // of two fingers that have brought the sheet closer one lifts: the other goes on, and slides the view
-    await touch([['pointerdown', 1, 160, 500, 0], ['pointerdown', 2, 200, 500, 10], ...[1, 2, 3, 4, 5, 6].flatMap((i) => [['pointermove', 1, 160 - 5 * i, 500, 10], ['pointermove', 2, 200 + 5 * i, 500, 0]]), ['pointerup', 1, 130, 500, 10]]);
+    // (closer, not so close that the die in its middle has come into sight and is gone into: see the fingers that do that, further down)
+    await touch([['pointerdown', 1, 160, 500, 0], ['pointerdown', 2, 200, 500, 10], ...[1, 2, 3, 4].flatMap((i) => [['pointermove', 1, 160 - 5 * i, 500, 10], ['pointermove', 2, 200 + 5 * i, 500, 0]]), ['pointerup', 1, 140, 500, 10]]);
     const two = await view();
     await touch([['pointermove', 2, 220, 500, 10], ['pointermove', 2, 180, 500, 10], ['pointermove', 2, 150, 500, 10], ['pointerup', 2, 150, 500, 10]]);
     await settle();
@@ -2809,6 +2847,34 @@ try {
     const seenDice = new Set(sp.seen.map((l) => l[0])).size;
     check('in the overview in space a long column hangs whole in the window',
       seenDice === N + 1 && Math.min(...ys) > 0 && Math.max(...ys) < 760 && p.logs.length === 0, JSON.stringify([sp.dice, seenDice, Math.round(Math.min(...ys)), Math.round(Math.max(...ys))]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // a window that changes its shape while the view is on its way: the view arrives all the same
+  {
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 6, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [
+      { b: [[1, 0.1, 0.1, 0.5, 0.03, '# Here\nwhere the view rests']] }, {}, {}, { b: [[2, 0.2, 0.3, 0.5, 0.03, '# There\nwhere it is going']] }, {}, {}] }] };
+    pages.set('/onway.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/onway.html?lang=en');
+    const settle = async () => { for (let i = 0; i < 80; i++) { await sleep(50); await p.tick(); if (!(await p.probe()).flying) break; } await p.tick(2); };
+    await settle();
+    const from = (await p.probe()).front;
+    // (said and reshaped in one breath: nothing of the way is behind the view yet)
+    const flying = await p.eval('(() => { kubushka.go("There"); const f = kubushka.probe().flying; kubushka.ex.resize(700, 500); return f; })()');
+    await p.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 500, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    await settle();
+    const to = (await p.probe()).front;
+    // (and with the keyboard of a phone, which goes a moment after the way was begun)
+    await p.eval('kubushka.go("Here")');
+    await p.tick(3);
+    const midway = (await p.probe()).flying;
+    await p.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    await settle();
+    const back = (await p.probe()).front;
+    check('a window that changes its shape while the view is on its way - the keyboard of a phone that goes, a tab that comes to the front - does not keep it from arriving where it was going',
+      from[1] === 0 && !!flying && to[1] === 3 && !!midway && back[1] === 0 && p.logs.length === 0, JSON.stringify([from, flying, to, midway, back]) + p.logs.join(' | '));
     await p.close();
   }
 
@@ -3499,6 +3565,40 @@ try {
         && under.here === 0 && under.dive === 1 && !under.diving && inside.here !== 0 && inside.here === inside.base && inside.dive === 0 && near(inside.k, rest.k, 1)
         && out.here === 0 && out.base === 0 && out.dive === 0 && near(out.k, rest.k, 1) && p.logs.length === 0,
         JSON.stringify([rest.k, [glass.k, glass.here, glass.dive], [under.k, under.here, under.dive], [inside.k, inside.here, inside.base], [out.k, out.here, out.base]]) + p.logs.join(' | '));
+      // fingers are not that exact: they spread beside the middle of the window, in one go, and lift one after
+      // the other - the die that has come into sight under them is gone into all the same, and its sheet is
+      // shown as it is read. Where they push the middle of the sheet out of the window, there is no die to go into.
+      const hand = async (cx, cy, from, to) => {
+        await touch('touchStart', [[cx - from, cy]]);
+        await sleep(60);
+        await touch('touchStart', [[cx - from, cy], [cx + from, cy]]);
+        for (let i = 1; i <= 16; i++) { const d = from + (to - from) * i / 16; await touch('touchMove', [[cx - d, cy], [cx + d, cy]]); await sleep(14); }
+        await frames(8);
+        const seen = await p.probe();
+        // (the second finger is gone; the first one lingers, slides a little, and goes)
+        await touch('touchMove', [[cx - to, cy]]);
+        await sleep(50);
+        await touch('touchMove', [[cx - to + 3, cy + 2]]);
+        await sleep(40);
+        await touch('touchEnd', []);
+        await sleep(80);
+        await settle();
+        await frames(10);
+        return seen;
+      };
+      await p.close();
+      p = await launch(origin + '/kubushka.html?lang=en', { width: 412, height: 915, phone: true });
+      await settle();
+      for (let i = 0; i < 3; i++) await p.swipe([[330, 300], [280, 300], [245, 300]]);
+      await settle();
+      const beside = await hand(206, 520, 30, 110);
+      const within = await p.probe();
+      const far = await hand(120, 300, 30, 125);
+      const stayed = await p.probe();
+      check('on a phone the fingers need not find the middle of the window, nor lift together: the die in the middle of a sheet that they have brought close, and that is in the window, is gone into - and none is where they have pushed that middle out of the window',
+        beside.dive === 1 && beside.here === 0 && within.here !== 0 && within.here === within.base && within.dive === 0 && near(within.k, rest.k, 1)
+        && far.dive === 0 && far.k > rest.k * 3 && stayed.here === within.here && stayed.k > rest.k * 3 && p.logs.length === 0,
+        JSON.stringify([rest.k, [beside.k, beside.dive, beside.here], [within.k, within.here, within.base], [far.k, far.dive], [stayed.k, stayed.here]]) + p.logs.join(' | '));
     }
     await p.close();
     p = await launch(origin + '/desk.html', { width: 412, height: 915, phone: true });
@@ -4959,6 +5059,162 @@ kubushka.macro('yonder', async () => 'yonder it is ' + /lamp: (\\w+)/.exec((awai
     check('a die five dice deep is a speck in the room, and the wheel upon it comes close to it: it stays under the pointer, and its sheets are drawn',
       new Set(bases).size === 6 && small.n > 0 && small.wide < 6 && at.n >= 3 && at.wide >= 150 && Math.hypot(at.x - small.x, at.y - small.y) < 120 && !!written && s.r < 0.02,
       JSON.stringify([bases, small, at, s.r, written]));
+    await p.close();
+    p = null;
+  }
+
+  // links between notebooks: a notebook of a folder knows the others, links into them by their names for links,
+  // is linked to from them - and, opened in a browser alone, says where such a link leads
+  {
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', id: 'aaaaaa1111', next: 20, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] },
+      dice: [{ f: [{ b: [
+        [1, 0.08, 0.08, 0.4, 0.03, '# Alpha\nsee [[@bbbbbb2222|Beta]] and [[@bbbbbb2222/^b5|the deep note]]'],
+        [2, 0.08, 0.3, 0.4, 0.03, '## From elsewhere\n{{list: is:elsewhere}}'],
+        [4, 0.55, 0.3, 0.4, 0.03, '## To the notebook\n{{list: is:elsewhere [[Alpha]]}}'],
+      ] }, { b: [[3, 0.1, 0.1, 0.4, 0.03, '# Second\nwords']] }, {}, {}, {}, {}] }] };
+    const withStore = (st) => Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(st) + b));
+    pages.set('/dav/alpha.html', withStore(store));
+    Object.assign(shelf, { on: true, me: 'aaaaaa1111', asked: [],
+      books: [{ id: 'aaaaaa1111', title: 'Alpha', file: 'alpha.html' }, { id: 'bbbbbb2222', title: 'Beta', file: 'beta.html' }, { id: '', title: 'Gamma', file: 'gamma.html' }],
+      in: [{ book: 'bbbbbb2222', title: 'Beta', from: 9, head: 'A note in Beta', to: 'Alpha' }, { book: 'bbbbbb2222', title: 'Beta', from: 11, head: 'Another', to: '' }, { book: 'bbbbbb2222', title: 'Beta', from: 12, head: 'Third one', to: 'Second' }],
+      names: { bbbbbb2222: [[5, 'Deep note'], [6, 'Other note']] } });
+    p = await launch(origin + '/dav/alpha.html?lang=en', { width: 1400, height: 900 });
+    await p.settle();
+    for (let i = 0; i < 60 && !shelf.asked.some((a) => a[0] === 'in'); i++) await sleep(50);
+    await sleep(100);
+    await p.tick(3);
+    const mirrored = () => p.eval(`(() => { kubushka.mirror(); return document.querySelector('#mirror').textContent; })()`);
+    const press = (start) => p.eval(`(() => { kubushka.mirror(); const a = [...document.querySelectorAll('#mirror a, #mirror button')].find((a) => a.textContent.trim().startsWith(${JSON.stringify(start)})); if (!a) return false; a.click(); return true; })()`);
+    const asked = (what) => shelf.asked.filter((a) => a[0] === what).map((a) => a[1]);
+    const text = await mirrored();
+    // (all of them in one list; in the other those that link to the note of the notebook's title - by its name, or to the notebook itself)
+    const times = (what) => text.split(what).length - 1;
+    const listed = times('Beta › A note in Beta') === 2 && times('Beta › Another') === 2 && times('Beta › Third one') === 1;
+    const arrow = /Beta\s*↗/.test(text);
+    // following a link into another notebook asks the folder to open it there
+    await press('Beta');
+    await press('the deep note');
+    await sleep(150);
+    const went = JSON.stringify(asked('go'));
+    // the note that links are made to shows, with the caret in it, the notes of other notebooks that link to it
+    const at = await p.loc('Alpha');
+    await p.click(at[0] + 20, at[1] + 10);
+    await p.tick(3);
+    const chips = await p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].map((b) => b.textContent.trim()).filter((t) => t.startsWith('⧉')); })()`);
+    await press('⧉ Beta · A note in Beta');
+    await sleep(150);
+    const back = JSON.stringify(asked('go').slice(-1));
+    await p.key('Escape');
+    await p.tick(2);
+    // names are offered while a link is written: after `@` the other notebooks, after a notebook's name and a stroke its notes
+    const offered = async () => { await sleep(120); await p.tick(2); return ((await p.probe()).suggest || { items: [] }).items; };
+    const written = async () => ((await p.probe()).edit || {}).text;
+    await p.click(900, 600);
+    await p.settle();
+    await p.type('[[@');
+    const books = await offered();
+    await p.type('bbbbbb2222/');
+    await offered();
+    const notes = await offered();
+    await p.type('de');
+    const deep = await offered();
+    await p.key('Enter');
+    const one = await written();
+    // a notebook that has no name for links yet is given one when it is chosen, and then linked to
+    await p.type(' and [[Gam');
+    const gamma = await offered();
+    await p.key('Enter');
+    await sleep(200);
+    await p.tick(2);
+    const two = await written();
+    // a notebook is also named by what it is called: after that and a stroke, its notes are offered
+    await p.type(' [[@beta/de');
+    await offered();
+    const byTitle = await offered();
+    await p.key('Enter');
+    const three = await written();
+    // and a note of another notebook is offered by its own name, after the notes of this one
+    await p.type(' [[Other no');
+    await offered();
+    const plainly = await offered();
+    await p.key('Enter');
+    const four = await written();
+    await p.key('Escape');
+    await p.tick(2);
+    // saved, the notebook keeps what the files of the notebooks it links into are called: for a browser alone
+    await p.key('s', CTRL);
+    for (let i = 0; i < 40 && !/"beside":/.test(notesIn(pages.get('/dav/alpha.html'))); i++) await sleep(100);
+    const kept = (/"beside":(\{[^}]*\})/.exec(notesIn(pages.get('/dav/alpha.html'))) || [])[1] || '';
+    // an address says where to go: `#go=` and a name
+    const before = (await p.probe()).front;
+    await p.eval(`location.hash = '#go=Second'`);
+    await p.settle();
+    const after = [(await p.probe()).front, await p.eval('location.hash')];
+    await p.close();
+    // a notebook that is written into its file has a name for links from then on
+    const bare = { ...store, id: undefined, dice: [{ f: [{ b: [[1, 0.1, 0.1, 0.4, 0.03, '# Bare\nno name yet']] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/dav/bare.html', withStore(bare));
+    shelf.me = '';
+    p = await launch(origin + '/dav/bare.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    await p.click(700, 500);
+    await p.type('more');
+    await p.key('Escape');
+    await p.key('s', CTRL);
+    for (let i = 0; i < 40 && !/"id":"[a-z2-9]{12}"/.test(notesIn(pages.get('/dav/bare.html'))); i++) await sleep(100);
+    const named = (/"id":"([a-z2-9]{12})"/.exec(notesIn(pages.get('/dav/bare.html'))) || [])[1] || '';
+    await p.close();
+    // (and one whose file the folder has given a name meanwhile - for a link from another notebook - takes that name)
+    pages.set('/dav/given.html', withStore(bare));
+    shelf.me = 'dddddd4444';
+    p = await launch(origin + '/dav/given.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    for (let i = 0; i < 60 && !shelf.asked.some((a) => a[0] === 'in'); i++) await sleep(50);
+    await sleep(150);
+    await p.click(700, 500);
+    await p.type('more');
+    await p.key('Escape');
+    await p.key('s', CTRL);
+    for (let i = 0; i < 40 && !/"id":"/.test(notesIn(pages.get('/dav/given.html'))); i++) await sleep(100);
+    const given = (/"id":"([a-z0-9]+)"/.exec(notesIn(pages.get('/dav/given.html'))) || [])[1] || '';
+    await p.close();
+    shelf.me = 'aaaaaa1111';
+    // a link followed in a notebook just opened, before the folder has said which notebooks there are, waits for
+    // that - and is followed then
+    Object.assign(shelf, { slow: 2500, told: false, asked: [] });
+    pages.set('/dav/early.html', withStore(store));
+    p = await launch(origin + '/dav/early.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    const early = (await press('Beta')) && !shelf.told && asked('go').length === 0;
+    for (let i = 0; i < 80 && !asked('go').length; i++) await sleep(50);
+    const late = shelf.told && JSON.stringify(asked('go')) === JSON.stringify([{ id: 'bbbbbb2222', to: '' }]) && !((await p.probe()).toast || '');
+    shelf.slow = 0;
+    await p.close();
+    pages.set('/alone.html', withStore({ ...store, beside: { bbbbbb2222: 'Beta & more.html', zzzzzz9999: '../../etc/passwd.html' } }));
+    p = await launch(origin + '/alone.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    await p.eval('window.opened = []; window.open = (u) => { window.opened.push(String(u)); return null; }');
+    await press('Beta');
+    await press('the deep note');
+    await p.tick(2);
+    const besideIt = await p.eval('window.opened');
+    await p.close();
+    pages.set('/alone.html', withStore(store));
+    p = await launch(origin + '/alone.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    await press('Beta');
+    await p.tick(2);
+    const alone = (await p.probe()).toast || '';
+    shelf.on = false;
+    check('a notebook of a folder links into the others: the link says it leads out, the folder opens the notebook where it leads, the notes of other notebooks that link here are listed and stand by the note they link to, and their names are offered while a link is written - a notebook without a name for links is given one -; an address can say where to go, saving gives a notebook its name for links and keeps what the files of the notebooks it links into are called - so that in a browser alone a link into another notebook opens the file beside this one, and says where it leads only when no file is known',
+      listed && arrow && went === JSON.stringify([{ id: 'bbbbbb2222', to: '' }, { id: 'bbbbbb2222', to: '^b5' }]) && chips.length === 2 && back === JSON.stringify([{ id: 'bbbbbb2222', to: '^b9' }])
+      && books.join() === '⧉ Beta,⧉ Gamma' && notes.join() === 'Deep note · ⧉ Beta,Other note · ⧉ Beta' && deep.join() === 'Deep note · ⧉ Beta' && one === '[[@bbbbbb2222/^b5|Deep note]]'
+      && gamma.join() === '⧉ Gamma' && two === '[[@bbbbbb2222/^b5|Deep note]] and [[@cccccc3333|Gamma]]' && JSON.stringify(after[0]) !== JSON.stringify(before) && after[1] === ''
+      && byTitle.join() === 'Deep note · ⧉ Beta' && three === two + ' [[@bbbbbb2222/^b5|Deep note]]' && plainly.join() === 'Other note · ⧉ Beta' && four === three + ' [[@bbbbbb2222/^b6|Other note]]'
+      && kept === '{"bbbbbb2222":"beta.html","cccccc3333":"gamma.html"}' && early && late
+      && JSON.stringify(besideIt) === JSON.stringify([origin + '/Beta%20%26%20more.html', origin + '/Beta%20%26%20more.html#go=%5Eb5'])
+      && named.length === 12 && given === 'dddddd4444' && /launcher/.test(alone) && p.logs.length === 0,
+      JSON.stringify({ listed, arrow, went, chips, back, books, notes, deep, one, gamma, two, byTitle, three, plainly, four, kept, besideIt, early, late, before, after, named, given, alone }) + p.logs.join(' | '));
     await p.close();
     p = null;
   }

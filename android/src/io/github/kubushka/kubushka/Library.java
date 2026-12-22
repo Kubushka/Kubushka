@@ -23,7 +23,7 @@ import org.json.JSONObject;
 /// folder as a phone gives one.
 final class Library {
   /// The form of what is kept about the notebooks between two runs.
-  private static final int KEPT = 3;
+  private static final int KEPT = 4;
 
   /// The notebook new ones begin as: the one the app brings along.
   interface Guide {
@@ -110,7 +110,7 @@ final class Library {
   }
 
   static JSONObject json(Core.Info i) throws JSONException {
-    JSONObject o = new JSONObject().put("fresh", i.fresh).put("locked", i.locked).put("plain", i.plain).put("sheets", i.sheets).put("notes", i.notes).put("todo", i.todo).put("aside", i.aside).put("title", i.title);
+    JSONObject o = new JSONObject().put("fresh", i.fresh).put("locked", i.locked).put("plain", i.plain).put("sheets", i.sheets).put("notes", i.notes).put("todo", i.todo).put("aside", i.aside).put("title", i.title).put("book", i.book);
     if (i.mark != null) o.put("version", i.version).put("mark", i.mark);
     return o;
   }
@@ -205,8 +205,8 @@ final class Library {
     if ("template".equals(kind)) {
       JSONObject e = from == null ? null : index.optJSONObject(from);
       if (e == null || !e.optBoolean("template") || e.optJSONObject("info") == null) throw new Shelf.Problem("bad_kind");
-      shelf.create(file, shelf.read(from));
-      // (the copy is a notebook like any other: it is no template itself)
+      shelf.create(file, ownName(shelf.read(from)));
+      // (the copy is a notebook like any other: it is no template itself, and has a name for links of its own)
       entry(file).put("color", color);
       keep();
       return file;
@@ -218,7 +218,7 @@ final class Library {
       if (at < 0 || b < 0 || !Core.trim(html.substring(a, b)).equals("{}")) throw new Shelf.Problem("bad_kind");
       html = html.substring(0, a) + "{\"plain\":1}" + html.substring(b);
     }
-    shelf.create(file, html.getBytes(StandardCharsets.UTF_8));
+    shelf.create(file, ownName(html.getBytes(StandardCharsets.UTF_8)));
     entry(file).put("color", color);
     keep();
     return file;
@@ -254,7 +254,7 @@ final class Library {
     String n = freeName(nameOf(file));
     if (n.isEmpty()) throw new Shelf.Problem("bad_name");
     String to = n + ".html";
-    shelf.create(to, mine(file));
+    shelf.create(to, ownName(mine(file)));
     JSONObject from = index.optJSONObject(file);
     entry(to).put("color", from == null ? 0 : from.optInt("color"));
     keep();
@@ -272,13 +272,208 @@ final class Library {
 
   /// A copy of a notebook that lies elsewhere. Says the name it has here - or nothing, if it is no notebook.
   String takeIn(String name, byte[] data) throws IOException, JSONException {
-    if (Core.inspect(new String(data, StandardCharsets.UTF_8)) == null) return "";
+    Core.Info info = Core.inspect(new String(data, StandardCharsets.UTF_8));
+    if (info == null) return "";
     String n = freeName(name);
     if (n.isEmpty()) return "";
+    // (a notebook that comes from elsewhere keeps its name for links - unless one of the folder has that already)
+    if (!info.book.isEmpty() && fileOf(info.book) != null) data = ownName(data);
     shelf.create(n + ".html", data);
     entry(n + ".html");
     keep();
     return n;
+  }
+
+  // ---------------------------------------------------------------- the notebooks among each other
+  //
+  // Names for links, and what the notebooks hold: launcher/library.js says the same, question for question.
+
+  /// A copy has a name for links of its own (one under lock cannot: see `Core.withBookId`).
+  private static byte[] ownName(byte[] data) {
+    String named = Core.withBookId(new String(data, StandardCharsets.UTF_8), Core.newBookId());
+    return named == null ? data : named.getBytes(StandardCharsets.UTF_8);
+  }
+
+  /// The files of the folder that are notebooks, and what is known of each. (Read while the overview may be
+  /// reading the folder anew: what changes meanwhile is read again.)
+  private List<String[]> notebooks() {
+    for (int tries = 0; ; tries++) {
+      try {
+        List<String[]> out = new ArrayList<>();
+        for (Iterator<String> k = index.keys(); k.hasNext();) {
+          String file = k.next();
+          JSONObject e = index.optJSONObject(file), info = e == null ? null : e.optJSONObject("info");
+          if (info != null) out.add(new String[] { file, info.optString("book"), String.valueOf(e.optLong("mtime")), String.valueOf(info.optBoolean("locked")) });
+        }
+        return out;
+      } catch (java.util.ConcurrentModificationException x) {
+        if (tries > 5) return new ArrayList<>();
+      }
+    }
+  }
+
+  private static boolean conflictCopy(String f) {
+    String low = f.toLowerCase(Locale.ROOT);
+    return low.contains("sync-conflict") || low.contains("conflicted copy") || low.contains("(conflict");
+  }
+
+  /// The notebook of the folder that has this name for links - of copies that share it, the one that is no copy
+  /// made by a program that keeps folders alike, or else the latest.
+  String fileOf(String id) {
+    if (!Core.validBook(id)) return null;
+    String best = null;
+    long when = 0;
+    boolean copy = true;
+    for (String[] n : notebooks()) {
+      if (!id.equals(n[1])) continue;
+      boolean c = conflictCopy(n[0]);
+      long m = Long.parseLong(n[2]);
+      if (best == null || (copy && !c) || (c == copy && m > when)) { best = n[0]; when = m; copy = c; }
+    }
+    return best;
+  }
+
+  /// The notebooks of the folder as a notebook is told of them: name for links, what it is called, file.
+  JSONArray shelfOf() throws JSONException {
+    List<String[]> all = notebooks();
+    all.sort((x, y) -> nameOf(x[0]).compareTo(nameOf(y[0])));
+    JSONArray out = new JSONArray();
+    for (String[] n : all) out.put(new JSONObject().put("id", n[1]).put("title", nameOf(n[0])).put("file", n[0]));
+    return out;
+  }
+
+  /// Gives a notebook of the folder a name for links, if it has none, and says what it is (null: it cannot have one).
+  String nameForLinks(String file) throws IOException {
+    if (file == null || !isPage(file) || file.contains("/")) return null;
+    byte[] data = mine(file);
+    String html = new String(data, StandardCharsets.UTF_8);
+    Core.Info info = Core.inspect(html);
+    if (info != null && !info.book.isEmpty()) return info.book;
+    String id = Core.newBookId(), named = Core.withBookId(html, id);
+    if (named == null) return null;
+    shelf.write(file, named.getBytes(StandardCharsets.UTF_8));
+    return id;
+  }
+
+  /// What a notebook of the folder holds (see `Core.contents`), read once for each state of its file.
+  private final java.util.Map<String, Object[]> held = new java.util.HashMap<>();
+  Core.Contents inside(String file) {
+    Shelf.Item st;
+    try { st = shelf.stat(file); } catch (IOException e) { st = null; }
+    synchronized (held) {
+      if (st == null) { held.remove(file); return null; }
+      Object[] known = held.get(file);
+      if (known != null && (Long) known[0] == st.mtime && (Long) known[1] == st.size) return (Core.Contents) known[2];
+    }
+    Core.Contents c;
+    try { c = Core.contents(text(file)); } catch (Exception e) { return null; }
+    synchronized (held) { held.put(file, new Object[] { st.mtime, st.size, c }); }
+    return c;
+  }
+
+  /// The note that is nearest to a place in a notebook, as `^b12` (see `nearOf` in launcher/library.js): a notebook
+  /// that carries an earlier Kubushka can be led to a note, not shown a sheet or a die.
+  String nearOf(String file, String at) {
+    at = Core.trim(at == null ? "" : at);
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("^[§⬡]?\\^b(\\d+)").matcher(at);
+    if (m.find()) return "^b" + m.group(1);
+    if (at.isEmpty()) return "";
+    Core.Contents c = inside(file);
+    if (c == null) return "";
+    m = java.util.regex.Pattern.compile("^§(\\d{1,9})\\.(\\d{1,9})$").matcher(at);
+    if (m.matches()) {
+      for (Core.Sheet sh : c.sheets) if (sh.die == Integer.parseInt(m.group(1)) && sh.face == Integer.parseInt(m.group(2)) && sh.first != 0) return "^b" + sh.first;
+      return "";
+    }
+    m = java.util.regex.Pattern.compile("^⬡(\\d{1,9})$").matcher(at);
+    if (m.matches()) {
+      for (Core.Sheet sh : c.sheets) if (sh.die == Integer.parseInt(m.group(1)) && sh.first != 0) return "^b" + sh.first;
+      return "";
+    }
+    if (at.startsWith("§") || at.startsWith("⬡")) return "";
+    for (Core.Note n : c.notes) if (!n.name.isEmpty() && n.name.equalsIgnoreCase(at)) return "^b" + n.id;
+    return "";
+  }
+
+  /// What the notes of a notebook are called: [number, name] of each note that begins with a heading.
+  JSONArray names(String id) {
+    String file = fileOf(id);
+    Core.Contents c = file == null ? null : inside(file);
+    if (c == null) return null;
+    JSONArray out = new JSONArray();
+    for (Core.Note n : c.notes) if (!n.name.isEmpty()) out.put(new JSONArray().put(n.id).put(n.name));
+    return out;
+  }
+
+  /// The notes of the other notebooks of the folder that link into the notebook of the name `id`.
+  JSONArray linksInto(String id, String self) throws JSONException {
+    JSONArray out = new JSONArray();
+    if (!Core.validBook(id)) return out;
+    for (String[] n : notebooks()) {
+      if (n[0].equals(self) || n[1].isEmpty() || n[1].equals(id)) continue;
+      Core.Contents c = inside(n[0]);
+      if (c == null) continue;
+      for (Core.Link l : c.links) {
+        if (!l.book.equals(id)) continue;
+        String head = "";
+        for (Core.Note x : c.notes) if (x.id == l.from) { head = Core.headOf(x.text, 60); break; }
+        out.put(new JSONObject().put("book", n[1]).put("title", nameOf(n[0])).put("from", l.from).put("head", head).put("to", l.to));
+      }
+    }
+    return out;
+  }
+
+  /// What is found inside the notebooks of the folder (see `search` in launcher/library.js).
+  JSONArray search(String q, int most) throws JSONException {
+    List<String> words = new ArrayList<>();
+    for (String w : Core.trim(q == null ? "" : q).toLowerCase(Locale.ROOT).split("\\s+")) if (!w.isEmpty() && words.size() < 12) words.add(w);
+    JSONArray out = new JSONArray();
+    if (words.isEmpty()) return out;
+    List<String[]> all = notebooks();
+    all.sort((x, y) -> Long.compare(Long.parseLong(y[2]), Long.parseLong(x[2])));
+    int left = most;
+    for (String[] nb : all) {
+      if (left <= 0) break;
+      if (Boolean.parseBoolean(nb[3])) continue;
+      Core.Contents c = inside(nb[0]);
+      if (c == null) continue;
+      List<JSONObject> found = new ArrayList<>();
+      List<Integer> rank = new ArrayList<>();
+      for (Core.Sheet sh : c.sheets) if ((!sh.title.isEmpty() || !sh.tags.isEmpty()) && has(sh.title + " " + sh.tags, words)) { found.add(hit("sheet", "§" + sh.die + "." + sh.face, sh.title, sh.tags, "")); rank.add(0); }
+      for (Core.Die d : c.dice) if (has(d.name, words)) { found.add(hit("die", "⬡" + d.die, d.name, "", "")); rank.add(1); }
+      for (Core.Note n : c.notes) {
+        if (!has(n.text, words)) continue;
+        String low = n.text.toLowerCase(Locale.ROOT);
+        int i = Math.max(0, low.indexOf(words.get(0)));
+        int ls = n.text.lastIndexOf('\n', i) + 1, le = n.text.indexOf('\n', ls);
+        String line = Core.headOf(n.text.substring(ls, le < 0 ? n.text.length() : le), 120);
+        String title = n.name.isEmpty() ? Core.headOf(n.text, 60) : n.name;
+        String sheet = "";
+        for (Core.Sheet sh : c.sheets) if (sh.die == n.die && sh.face == n.face) { sheet = sh.title; break; }
+        found.add(hit("note", "^b" + n.id, title, sheet, !n.name.isEmpty() && !line.equals(n.name) ? line : ""));
+        rank.add(has(title, words) ? 2 : 3);
+      }
+      if (found.isEmpty()) continue;
+      Integer[] order = new Integer[found.size()];
+      for (int i = 0; i < order.length; i++) order[i] = i;
+      java.util.Arrays.sort(order, (x, y) -> rank.get(x) - rank.get(y));
+      JSONArray shown = new JSONArray();
+      int take = Math.min(left, 60);
+      for (int i = 0; i < order.length && i < take; i++) shown.put(found.get(order[i]));
+      out.put(new JSONObject().put("file", nb[0]).put("name", nameOf(nb[0])).put("found", shown).put("more", Math.max(0, found.size() - 60)));
+      left -= Math.min(found.size(), 60);
+    }
+    return out;
+  }
+
+  private static boolean has(String text, List<String> words) {
+    String low = text.toLowerCase(Locale.ROOT);
+    for (String w : words) if (!low.contains(w)) return false;
+    return true;
+  }
+
+  private static JSONObject hit(String kind, String go, String title, String tags, String text) throws JSONException {
+    return new JSONObject().put("kind", kind).put("go", go).put("title", title).put("tags", tags).put("text", text);
   }
 
   void setColor(String file, int color) throws JSONException {

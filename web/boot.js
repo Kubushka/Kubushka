@@ -367,6 +367,9 @@
       const own = attachments.get(plain) || attachments.get(to);
       window.open(own ? own.url() : to, '_blank', 'noopener');
     },
+    // (the other notebooks of the folder: see `library`)
+    // (a file opened beside this one is opened at once: a browser lets a page open a tab while a hand is still on it)
+    h_library(kind, p, n) { const what = str(p, n); if (kind === 4) library.ask(kind, what); else Promise.resolve().then(() => library.ask(kind, what)); },
     // (not from inside the program: saving asks it what there is to save, and it
     // answers nothing while it is still busy with the key that asked for this)
     h_save() { Promise.resolve().then(save); },
@@ -2620,7 +2623,10 @@
     // (which state of the notebook this is can be seen without the key: that is no secret)
     let stamp = '';
     try { stamp = JSON.parse(store).stamp || ''; } catch (_) { /* notes without a stamp */ }
-    const stub = JSON.stringify({ locked: 1, stamp, salt: flat(lock.salt), rounds: ROUNDS });
+    // (nor is the notebook's name for links: other notebooks find it by that)
+    let id = '';
+    try { id = JSON.parse(store).id || ''; } catch (_) { /* notes without one */ }
+    const stub = JSON.stringify({ locked: 1, stamp, ...(id ? { id } : {}), salt: flat(lock.salt), rounds: ROUNDS });
     return bound(els.filter((el) => !el.dataset.version && !el.dataset.file).map((el) => (el === storeEl ? piece(el, stub) + '\n<script type="application/octet-stream" id="vault">' + base64(sealed) + '</scr' + 'ipt>' : piece(el, el.textContent))));
   }
   // Ask for a password: once to open something, twice to set one (nothing, twice: no lock).
@@ -3689,6 +3695,8 @@
       } catch (_) { return false; }
     }
     const stamp = newStamp();
+    // (a notebook that is written into its file has a name for links from then on)
+    if (ex.touched()) ex.name_for_links();
     // (what the file holds until now becomes an earlier version)
     if (ex.touched()) await keepVersion();
     if (quiet) sparse();
@@ -3781,6 +3789,77 @@
     // (and what was written meanwhile is a draft again)
     if (ok) draftRev = rev;
     return ok;
+  }
+
+  // ---------------------------------------------------------------- the other notebooks of the folder
+
+  // Where the notebook is opened by the launcher or the app, they answer at its own address,
+  // under `.kubushka/`: which notebooks lie in the folder (`books`), what the notes of one of them
+  // are called (`names`), which notes of others link here (`in`) - and they open another
+  // notebook where a link leads (`go`), and give one a name for links (`name`). Anywhere else
+  // nobody answers there, and the program says, of a link into another notebook, where it leads.
+  const library = {
+    // (all of it asked for, with what goes with it in the address: a phone's app sees no more of a question than that)
+    async call(path, said = {}) {
+      const q = new URLSearchParams(said).toString();
+      const r = await fetch('.kubushka/' + path + (q ? '?' + q : ''), { cache: 'no-store' });
+      if (!r.ok) throw new Error(String(r.status));
+      return r.status === 204 ? null : r.json();
+    },
+    tell(what) { if (ex) ex.library(...put(JSON.stringify(what)), now()); },
+    // (asked when the notebook is opened, when it is come back to, and when the launcher says the folder has changed)
+    // (`first`: the first asking, as long as it is not answered - whether somebody answers is what it says in the end)
+    first: null,
+    async look() {
+      if (!dav) return false;
+      try {
+        const books = await library.call('books');
+        if (!books || !Array.isArray(books.books)) return false;
+        library.tell(books);
+        library.tell({ in: (await library.call('in')).in || [] });
+        return true;
+      } catch (_) { return false; /* nobody answers: there is no folder to speak of */ }
+    },
+    async ask(kind, what) {
+      try {
+        if (kind === 1) {
+          const [id, to] = what.split('\t');
+          await library.call('go', { id, to: to || '' });
+        } else if (kind === 2) {
+          const r = await library.call('names', { id: what });
+          library.tell({ of: what, names: (r && r.names) || [] });
+        } else if (kind === 3) {
+          const r = await library.call('name', { file: what });
+          library.tell(r && r.id ? { file: what, named: r.id } : { refused: what });
+        } else if (kind === 4) {
+          const [file, to, id] = what.split('\t');
+          // (a notebook just opened has not heard from its folder yet: that is waited for, and the folder asked)
+          if (library.first && id && await library.first) {
+            try { await library.call('go', { id, to: to || '' }); } catch (_) { library.tell({ nowhere: id }); }
+            return;
+          }
+          // (in a browser alone: the other notebook's file, beside this one, in a tab of its own)
+          // (said a moment later: the program is in the middle of following the link, and is not to be told now)
+          if (!file) { setTimeout(() => library.tell({ nowhere: id || '' }), 0); return; }
+          const at = new URL(encodeURIComponent(file), location.href);
+          if (to) at.hash = 'go=' + encodeURIComponent(to);
+          window.open(at.href, '_blank', 'noopener');
+        }
+      } catch (_) {
+        if (kind === 3) library.tell({ refused: what });
+        else if (kind === 1) library.look();
+      }
+    },
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) library.look(); });
+  function goWhereSaid() {
+    const m = /^#go=(.*)$/.exec(location.hash || '');
+    if (!m || !ex) return;
+    let what = m[1];
+    try { what = decodeURIComponent(what); } catch (_) { /* as it is written */ }
+    // (said once: the address is the notebook's again, so that the same place can be asked for again)
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { /* a page that may not */ }
+    ex.go_deep(...put(what), now());
   }
 
   // ---------------------------------------------------------------- what is saved elsewhere meanwhile
@@ -4136,7 +4215,12 @@
   setInterval(draftWhenIdle, 1500);
   // where this notebook was saved to the last time, and whether it can be sent back
   remembered().then((h) => { if (h && !handle && h.name === fileName()) handle = h; });
-  canPut();
+  // (until it is known whether a folder answers, a link into another notebook waits for that: see `library.ask`)
+  library.first = canPut().then(() => library.look(), () => false);
+  library.first.then(() => { library.first = null; });
+  // an address may say where in the notebook to go: `kubushka.html#go=^b12` (see `go_deep`)
+  goWhereSaid();
+  addEventListener('hashchange', goWhereSaid);
   addEventListener('pagehide', writeDraft);
   document.addEventListener('visibilitychange', () => { if (document.hidden) writeDraft(); });
 
@@ -4366,6 +4450,9 @@
     probe: () => { const n = ex.probe(); return JSON.parse(str(ex.out_ptr(), n)); },
     locate: (name) => { const n = ex.locate(...put(name)); return n ? JSON.parse(str(ex.out_ptr(), n)) : null; },
     notes: () => exportStore(fileStamp),
+    // (the launcher or the app says that the folder has changed: what is said of the other notebooks is asked anew)
+    library: () => library.look(),
+    go: (what) => ex.go_deep(...put(String(what || '')), now()),
   };
   schedule();
 })();

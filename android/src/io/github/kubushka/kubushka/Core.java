@@ -253,6 +253,8 @@ final class Core {
     boolean fresh = true, locked, plain;
     int sheets, notes, todo, aside;
     String title = "", version, mark;
+    /// Its name for links ("": none).
+    String book = "";
   }
 
   /// Is this the page of a notebook at all? (What `inspect` asks first.)
@@ -274,6 +276,7 @@ final class Core {
     Map<?, ?> m = s instanceof Map ? (Map<?, ?>) s : null;
     info.locked = m != null && truthy(m.get("locked"));
     info.plain = m != null && truthy(m.get("plain"));
+    info.book = m != null && m.get("id") instanceof String && validBook((String) m.get("id")) ? (String) m.get("id") : "";
     Program prog = program(html);
     if (prog != null) { info.version = prog.version; info.mark = prog.mark; }
     List<?> dice = m != null && m.get("dice") instanceof List ? (List<?>) m.get("dice") : new ArrayList<>();
@@ -378,6 +381,175 @@ final class Core {
       if (ch != '*' && ch != '_' && ch != '~' && ch != '=' && ch != '`' && ch != '[' && ch != ']') c.append(ch);
     }
     return trim(c.toString());
+  }
+
+  // ---------------------------------------------------------------- a notebook's name for links, and what it holds
+  //
+  // As launcher/library.js says them (`withBookId`, `contents`, `headOf`): notes of one notebook link into another
+  // by its name for links, `[[@k3f9m2q8xw4t/Some note]]`, which it keeps in its notes (the store's `id`).
+
+  private static final String SIGNS = "abcdefghijkmnpqrstuvwxyz23456789";
+  private static final java.util.regex.Pattern BOOK = java.util.regex.Pattern.compile("[a-z0-9]{6,32}");
+  private static final java.util.regex.Pattern LINK = java.util.regex.Pattern.compile("\\[\\[@([a-z0-9]{6,32})(?:/([^\\]|\n]*))?(?:\\|[^\\]\n]*)?\\]\\]");
+  private static final java.util.regex.Pattern HEADING = java.util.regex.Pattern.compile("^[ \t]{0,3}#{1,6}[ \t]+(.*)$");
+  private static final java.util.regex.Pattern FENCE = java.util.regex.Pattern.compile("^[ \t]*(```|~~~).*", java.util.regex.Pattern.DOTALL);
+
+  static boolean validBook(String id) { return id != null && BOOK.matcher(id).matches(); }
+
+  static String newBookId() {
+    java.security.SecureRandom r = new java.security.SecureRandom();
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < 12; i++) b.append(SIGNS.charAt(r.nextInt(SIGNS.length())));
+    return b.toString();
+  }
+
+  /// A string as JSON.stringify writes it.
+  static String quote(String s) {
+    StringBuilder b = new StringBuilder("\"");
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      switch (c) {
+        case '"': b.append("\\\""); break;
+        case '\\': b.append("\\\\"); break;
+        case '\n': b.append("\\n"); break;
+        case '\r': b.append("\\r"); break;
+        case '\t': b.append("\\t"); break;
+        case '\b': b.append("\\b"); break;
+        case '\f': b.append("\\f"); break;
+        default:
+          if (c < 0x20 || (Character.isSurrogate(c) && !(Character.isHighSurrogate(c) && i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) && !(Character.isLowSurrogate(c) && i > 0 && Character.isHighSurrogate(s.charAt(i - 1))))) b.append(String.format("\\u%04x", (int) c));
+          else b.append(c);
+      }
+    }
+    return b.append('"').toString();
+  }
+
+  /// The page with `id` as the notebook's name for links: nothing else of it is changed. Null for a page whose
+  /// notes cannot be read - or are under lock: the name lies inside too, and only the notebook can write there.
+  static String withBookId(String html, String id) {
+    int at = html.indexOf(STORE);
+    if (at < 0 || !validBook(id)) return null;
+    int a = at + STORE.length(), b = html.indexOf("</script>", a);
+    if (b < 0) return null;
+    Object s;
+    try { s = new Json(html.substring(a, b)).whole(); } catch (RuntimeException e) { return null; }
+    if (!(s instanceof Map) || truthy(((Map<?, ?>) s).get("locked"))) return null;
+    Object old = ((Map<?, ?>) s).get("id");
+    String text = trim(html.substring(a, b));
+    if (old instanceof String && !((String) old).isEmpty()) {
+      String was = "\"id\":" + quote((String) old);
+      int i = text.indexOf(was);
+      if (i < 0) return null;
+      text = text.substring(0, i) + "\"id\":" + quote(id) + text.substring(i + was.length());
+    } else {
+      if (!text.startsWith("{")) return null;
+      String rest = text.substring(1);
+      text = "{\"id\":" + quote(id) + (trim(rest).startsWith("}") ? "" : ",") + rest;
+    }
+    try {
+      Object again = new Json(text).whole();
+      if (!(again instanceof Map) || !id.equals(((Map<?, ?>) again).get("id"))) return null;
+    } catch (RuntimeException e) { return null; }
+    return html.substring(0, a) + text + html.substring(b);
+  }
+
+  /// What a notebook holds, to be searched and linked to from outside (see `contents` in launcher/library.js).
+  static final class Contents {
+    String book = "";
+    boolean locked;
+    final List<Sheet> sheets = new ArrayList<>();
+    final List<Die> dice = new ArrayList<>();
+    final List<Note> notes = new ArrayList<>();
+    final List<Link> links = new ArrayList<>();
+  }
+  static final class Sheet { int die, face, notes, first; String title, tags; }
+  static final class Die { int die; String name; }
+  static final class Note { int id, die, face; String text, name; }
+  static final class Link { int from; String book, to; }
+
+  private static int whole(Object v) {
+    if (!(v instanceof Double)) return 0;
+    double d = (Double) v;
+    return Double.isNaN(d) || Double.isInfinite(d) ? 0 : (int) (long) d;
+  }
+
+  private static String plainTitle(String t) {
+    String s = t.replace("**", "").replace("==", "").replace("~~", "");
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < s.length(); i++) if (s.charAt(i) != '*' && s.charAt(i) != '`') b.append(s.charAt(i));
+    return trim(b.toString());
+  }
+
+  static Contents contents(String html) {
+    Contents out = new Contents();
+    int at = html.indexOf(STORE);
+    if (at < 0) return out;
+    int a = at + STORE.length(), b = html.indexOf("</script>", a);
+    if (b < 0) return out;
+    Object s;
+    try { s = new Json(html.substring(a, b)).whole(); } catch (RuntimeException e) { return out; }
+    if (!(s instanceof Map)) return out;
+    Map<?, ?> m = (Map<?, ?>) s;
+    if (m.get("id") instanceof String && validBook((String) m.get("id"))) out.book = (String) m.get("id");
+    if (truthy(m.get("locked"))) { out.locked = true; return out; }
+    List<?> dice = m.get("dice") instanceof List ? (List<?>) m.get("dice") : new ArrayList<>();
+    for (int die = 0; die < dice.size(); die++) {
+      if (!(dice.get(die) instanceof Map)) continue;
+      Map<?, ?> d = (Map<?, ?>) dice.get(die);
+      if (d.get("n") instanceof String && !trim((String) d.get("n")).isEmpty()) { Die x = new Die(); x.die = die; x.name = trim((String) d.get("n")); out.dice.add(x); }
+      List<?> faces = d.get("f") instanceof List ? (List<?>) d.get("f") : new ArrayList<>();
+      for (int face = 0; face < faces.size(); face++) {
+        if (!(faces.get(face) instanceof Map)) continue;
+        Map<?, ?> f = (Map<?, ?>) faces.get(face);
+        List<?> notes = f.get("b") instanceof List ? (List<?>) f.get("b") : new ArrayList<>();
+        String title = f.get("n") instanceof String ? trim((String) f.get("n")) : "", tags = f.get("t") instanceof String ? trim((String) f.get("t")) : "";
+        if (!notes.isEmpty() || !title.isEmpty() || !tags.isEmpty()) {
+          Sheet sh = new Sheet();
+          sh.die = die; sh.face = face; sh.title = title; sh.tags = tags; sh.notes = notes.size();
+          sh.first = !notes.isEmpty() && notes.get(0) instanceof List && !((List<?>) notes.get(0)).isEmpty() ? whole(((List<?>) notes.get(0)).get(0)) : 0;
+          out.sheets.add(sh);
+        }
+        for (Object n : notes) {
+          if (!(n instanceof List) || ((List<?>) n).size() < 6 || !(((List<?>) n).get(5) instanceof String)) continue;
+          String text = (String) ((List<?>) n).get(5);
+          int id = whole(((List<?>) n).get(0));
+          boolean fence = false;
+          String name = "";
+          String[] lines = text.split("\n", -1);
+          for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (FENCE.matcher(line).matches()) { fence = !fence; continue; }
+            if (fence) continue;
+            if (i == 0) { java.util.regex.Matcher h = HEADING.matcher(line); if (h.matches()) name = plainTitle(h.group(1)); }
+            if (line.contains("[[@")) {
+              // (what stands between two backticks is code, as in the program: no link)
+              java.util.regex.Matcher l = LINK.matcher(line.replaceAll("`[^`]*`", ""));
+              while (l.find()) { Link k = new Link(); k.from = id; k.book = l.group(1); k.to = l.group(2) == null ? "" : trim(l.group(2)); out.links.add(k); }
+            }
+          }
+          Note x = new Note();
+          x.id = id; x.die = die; x.face = face; x.text = text; x.name = name;
+          out.notes.add(x);
+        }
+      }
+    }
+    return out;
+  }
+
+  private static final java.util.regex.Pattern LEAD = java.util.regex.Pattern.compile("^[ \t]*(#{1,6}|[-*+>]|\\d+[.)])[ \t]+");
+  private static final java.util.regex.Pattern WIKI = java.util.regex.Pattern.compile("\\[\\[(?:[^\\]|]*\\|)?([^\\]]*)\\]\\]");
+  private static final java.util.regex.Pattern RULE = java.util.regex.Pattern.compile("^[ \t]*(```|~~~|---).*", java.util.regex.Pattern.DOTALL);
+
+  /// How a note begins, to be shown in a line: its first line that says something, without the signs of its marks.
+  static String headOf(String text, int most) {
+    String line = "";
+    for (String l : text.split("\n", -1)) if (!trim(l).isEmpty() && !RULE.matcher(l).matches()) { line = l; break; }
+    line = LEAD.matcher(line).replaceFirst("");
+    line = WIKI.matcher(line).replaceAll("$1");
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < line.length(); i++) { char c = line.charAt(i); if (c != '*' && c != '_' && c != '~' && c != '=' && c != '`') b.append(c); }
+    line = trim(b.toString());
+    return line.length() > most ? line.substring(0, most - 1) + "…" : line;
   }
 
   // ---------------------------------------------------------------- names

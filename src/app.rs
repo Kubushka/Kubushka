@@ -85,11 +85,124 @@ impl Meas {
     }
 }
 
+/// Another notebook of the folder, as the launcher or the app tells of it.
+#[derive(Clone, Debug, Default)]
+pub struct Book {
+    /// Its name for links ("" while it has none), what it is called, and its file.
+    pub id: String,
+    pub title: String,
+    pub file: String,
+}
+
+/// A note of another notebook that links into this one.
+#[derive(Clone, Debug, Default)]
+pub struct Incoming {
+    /// The notebook it lies in, and what that is called.
+    pub book: String,
+    pub title: String,
+    /// The note, by its number, and how it begins.
+    pub from: u32,
+    pub head: String,
+    /// What in this notebook it links to: a name, `^b12` - or nothing: the notebook itself.
+    pub to: String,
+}
+
+/// The other notebooks of the folder, as far as the launcher or the app has told of them.
+/// (Opened in a browser alone, nobody tells of any.)
+#[derive(Default)]
+pub struct Library {
+    /// Has anybody told of them?
+    pub here: bool,
+    /// This notebook's own name for links, as the host knows it.
+    pub me: String,
+    pub books: Vec<Book>,
+    /// What the notes of a notebook are called - its notes by number and name -, and of which notebooks that was asked.
+    pub names: HashMap<String, Vec<(u32, String)>>,
+    pub asked: std::collections::HashSet<String>,
+    pub incoming: Vec<Incoming>,
+    /// A notebook without a name for links was chosen while a link was written: it is being given one, and
+    /// then the link is written - into this note, at this place, if what stands there is still what was typed.
+    pub naming: Option<(String, u32, usize, String)>,
+}
+
+impl Library {
+    pub fn title_of(&self, id: &str) -> Option<&str> {
+        self.books.iter().find(|b| b.id == id).map(|b| b.title.as_str())
+    }
+
+    /// The notes of other notebooks that link into this one and that a filter lets through (`is:elsewhere`,
+    /// `[[Name]]` for what they link to, words for what they say), as the lines of a list.
+    pub fn list(&self, filter: &str, index: &Index, store: &Store) -> String {
+        // (a link to the notebook itself is one to the note that gives it its title: see `App::incoming_to`)
+        let title = store.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter()).find(|b| b.text.starts_with('#')).map(|b| b.id);
+        let mut names: Vec<String> = Vec::new();
+        let mut words: Vec<String> = Vec::new();
+        let mut limit = usize::MAX;
+        let mut rest = filter;
+        while let Some(i) = rest.find("[[") {
+            words.extend(rest[..i].split_whitespace().map(|w| w.to_lowercase()));
+            let Some(j) = rest[i..].find("]]") else { break };
+            names.push(rest[i + 2..i + j].split('|').next().unwrap_or("").trim().to_string());
+            rest = &rest[i + j + 2..];
+        }
+        words.extend(rest.split_whitespace().map(|w| w.to_lowercase()));
+        words.retain(|w| {
+            if let Some(n) = w.strip_prefix("limit:") {
+                limit = n.parse().unwrap_or(limit);
+                return false;
+            }
+            !w.contains(':') && w != "|"
+        });
+        let same = |to: &str, name: &str| -> bool {
+            let to = to.trim();
+            if to.is_empty() {
+                return matches!(index.resolve(name), Some(Target::Block { id, .. }) if Some(id) == title);
+            }
+            if to.eq_ignore_ascii_case(name.trim()) {
+                return true;
+            }
+            match (index.resolve(to), index.resolve(name)) {
+                (Some(a), Some(b)) => match (a, b) {
+                    (Target::Block { id: x, .. }, Target::Block { id: y, .. }) => x == y,
+                    (a, b) => a.same(&b),
+                },
+                _ => false,
+            }
+        };
+        let mut rows: Vec<(String, String, String)> = Vec::new();
+        for i in &self.incoming {
+            if !names.iter().all(|n| same(&i.to, n)) {
+                continue;
+            }
+            let all = format!("{} {}", i.title, i.head).to_lowercase();
+            if !words.iter().all(|w| all.contains(w.as_str())) {
+                continue;
+            }
+            let shown = format!("{} › {}", i.title, i.head).replace(['[', ']', '|'], " ");
+            rows.push((i.title.to_lowercase(), i.head.to_lowercase(), format!("[[@{}/^b{}|{}]]", i.book, i.from, shown.trim())));
+        }
+        rows.sort();
+        rows.dedup_by(|a, b| a.2 == b.2);
+        rows.truncate(limit);
+        if rows.is_empty() {
+            return "—".to_string();
+        }
+        rows.into_iter().map(|r| r.2).collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// Does a filter ask for what links here from other notebooks?
+pub fn asks_elsewhere(filter: &str) -> bool {
+    filter.split_whitespace().any(|w| w.eq_ignore_ascii_case("is:elsewhere"))
+}
+
 struct Cx<'a> {
     meas: &'a mut Meas,
     store: &'a Store,
     index: &'a Index,
     facts: &'a RefCell<crate::query::Facts>,
+    /// The other notebooks of the folder.
+    library: &'a Library,
     /// Where the note being laid out stands: die, sheet, and which note it is.
     here: (usize, usize, u32),
     /// Program of the notebook waits for leave: what a note shows in the place of a call
@@ -99,6 +212,9 @@ struct Cx<'a> {
 
 impl<'a> Ctx for Cx<'a> {
     fn list(&self, filter: &str) -> String {
+        if asks_elsewhere(filter) {
+            return self.library.list(filter, self.index, self.store);
+        }
         crate::query::list(self.store, filter, self.here, self.facts)
     }
     fn module(&mut self, name: &str, args: &str, at: usize) -> mark::Called {
@@ -141,6 +257,14 @@ impl<'a> Ctx for Cx<'a> {
         mark::MediaBox { id, w: info.w, h: info.h }
     }
     fn label(&self, name: &str) -> Option<String> {
+        // (into another notebook: what that is called, or what the note meant there is called)
+        if let Some((id, to)) = mark::book_link(name) {
+            if to.is_empty() {
+                return Some(self.library.title_of(id).map(|t| t.to_string()).unwrap_or_else(|| format!("@{id}")));
+            }
+            let n: Option<u32> = to.strip_prefix("^b").and_then(|n| n.split('.').next()).and_then(|n| n.parse().ok());
+            return Some(n.and_then(|n| self.library.names.get(id)?.iter().find(|x| x.0 == n).map(|x| x.1.clone())).unwrap_or_else(|| to.to_string()));
+        }
         match self.index.resolve(name)? {
             Target::Block { die, face, id, .. } => Some(first_line(&self.store.block(die, face, id)?.text, 64)),
             Target::Sketch { g, .. } => {
@@ -567,6 +691,8 @@ pub enum BtnId {
     SpaceName(usize),
     /// The other field of the two a sheet has: its title (true), or its tags.
     SheetField(bool),
+    /// One of the notes of other notebooks that link here (by its place among them).
+    GoBook(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -716,7 +842,7 @@ impl Seen {
 }
 
 /// Two fingers that bring the die in the middle of a sheet this close (1: it fills the window) go into it.
-pub const INTO: f64 = 0.6;
+pub const INTO: f64 = 0.5;
 /// How long the dice in the middle of the sheets take to come into sight, and to go: milliseconds.
 pub const DIVE_MS: f64 = 170.0;
 
@@ -987,6 +1113,10 @@ pub struct App {
     pub bar_h: f64,
     /// Where the list of what links to the thing in hand was drawn, and where that thing is: both as boxes on the screen.
     pub back_at: Option<[f64; 8]>,
+    /// Where the field that is being typed in was drawn: its box, where its words begin and end, and whether they read from the right.
+    pub prompt_at: Option<([f64; 4], f64, f64, bool)>,
+    /// The other notebooks of the folder, as the launcher or the app has told of them.
+    pub library: Library,
     /// Can the browser hand a file to another app? Then there is a button for it.
     pub can_share: bool,
     /// The blocks of program the notebook carries, as the page was last told (see `sync_code`).
@@ -1162,6 +1292,8 @@ impl App {
             down_xy: (0.0, 0.0),
             bar_h: 0.0,
             back_at: None,
+            prompt_at: None,
+            library: Library::default(),
             ctrl_held: false,
             loose: None,
             touched: false,
@@ -1293,8 +1425,12 @@ impl App {
             let rev = self.store.rev + 1;
             let epoch = fresh();
             let sources = std::mem::take(&mut self.store.sources);
+            let book = std::mem::take(&mut self.store.book);
+            let beside = std::mem::take(&mut self.store.beside);
             self.store = Store::new();
             self.store.sources = sources;
+            self.store.book = book;
+            self.store.beside = beside;
             crate::seed::plant(&mut self.store, &LANGS[i].seed);
             self.store.rev = rev;
             self.store.epoch = epoch;
@@ -1678,7 +1814,7 @@ impl App {
 
     /// How large the die is that lies in the middle of the sheet in front, on the die
     /// the view rests on: 1 when it would fill the window. 0 while the middle of the
-    /// window is not on it, or it is one that is kept out of sight.
+    /// sheet is not in the window, or the die is one that is kept out of sight.
     pub fn child_size(&mut self) -> f64 {
         let d = self.die_in_view();
         let fr = self.frame_of(d);
@@ -1686,9 +1822,10 @@ impl App {
         if self.store.kid(d, slot_of(f, 0)).is_some_and(|c| self.store.closed(c)) {
             return 0.0;
         }
-        let (a, b) = self.face_aff(&fr, f).inv().apply(self.w / 2.0, self.h / 2.0);
-        let l = lair();
-        if a < l.0 || a > l.2 || b < l.1 || b > l.3 {
+        // (the middle of the sheet, where the die lies, is in the window: fingers do not find the very middle
+        // of a window, and need not - the die they have brought close is the one they see)
+        let (mx, my) = self.face_aff(&fr, f).apply(0.5, 0.5);
+        if mx < 0.0 || mx > self.w || my < 0.0 || my > self.h {
             return 0.0;
         }
         child_k() * fr.k / self.fit_k().max(1e-9)
@@ -1702,7 +1839,8 @@ impl App {
         let want = if self.diving {
             1.0
         } else if self.gesture.as_ref().is_some_and(|g| g.mode == 1) {
-            smooth(self.child_size(), 0.3, 0.55)
+            // (it is all there when it is large enough to be gone into: what the fingers see is what they get)
+            smooth(self.child_size(), 0.26, INTO)
         } else {
             0.0
         };
@@ -1886,6 +2024,16 @@ impl App {
                 self.cache.clear();
                 self.make_room(false);
                 self.default_cam();
+            }
+        }
+        if self.store.book.is_empty() {
+            if let Some(j) = parsed.as_ref() {
+                self.store.book = book_of(j);
+            }
+        }
+        if self.store.beside.is_empty() {
+            if let Some(j) = parsed.as_ref() {
+                self.store.beside = beside_of(j);
             }
         }
         self.choose_lang();
@@ -2736,7 +2884,7 @@ impl App {
         }
         let rtl = self.rtl();
         let waits = self.waits();
-        let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: at, waits };
+        let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, library: &self.library, here: at, waits };
         mark::set_bare(true);
         let lay = mark::layout(&text, &Opts { width, edit: false, unit: 0.62 / width.max(1.0), rtl }, &mut cx);
         mark::set_bare(false);
@@ -3181,6 +3329,124 @@ impl App {
         self.cache.clear();
     }
 
+    /// The notes of other notebooks that link to this note: to it by its number, by one of its names - or, where
+    /// it is the notebook's title (the first note that begins with a heading), to the notebook itself.
+    pub fn incoming_to(&self, id: u32) -> Vec<usize> {
+        if self.library.incoming.is_empty() {
+            return Vec::new();
+        }
+        let title = self.store.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter()).find(|b| b.text.starts_with('#')).map(|b| b.id);
+        (0..self.library.incoming.len())
+            .filter(|&i| {
+                let to = self.library.incoming[i].to.trim();
+                if to.is_empty() {
+                    return title == Some(id);
+                }
+                matches!(self.index.resolve(to), Some(Target::Block { id: b, .. }) if b == id)
+            })
+            .collect()
+    }
+
+    /// The names for links of the notebooks this one links into.
+    pub fn linked_books(&self) -> std::collections::BTreeSet<String> {
+        let mut out = std::collections::BTreeSet::new();
+        for b in self.store.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter()) {
+            let mut rest = b.text.as_str();
+            while let Some(i) = rest.find("[[@") {
+                rest = &rest[i + 3..];
+                let id: String = rest.chars().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect();
+                if mark::valid_book(&id) {
+                    out.insert(id);
+                }
+            }
+        }
+        out
+    }
+
+    /// What the files of the notebooks linked into are called is kept with the notes, as far as it is known:
+    /// a link is then followed in a browser alone too (see `Store::beside`). Of notebooks no longer linked
+    /// into, nothing is kept.
+    pub fn note_beside(&mut self) {
+        let linked = self.linked_books();
+        let mut beside: std::collections::BTreeMap<String, String> = self.store.beside.iter().filter(|(id, _)| linked.contains(*id)).map(|(a, b)| (a.clone(), b.clone())).collect();
+        for b in &self.library.books {
+            if linked.contains(&b.id) && file_beside(&b.file) {
+                beside.insert(b.id.clone(), b.file.clone());
+            }
+        }
+        self.store.beside = beside;
+    }
+
+    /// The notebook is about to be written into its file: if it has no name for links yet, it is given one now.
+    pub fn ensure_book(&mut self) {
+        // (the launcher or the app may have given its file one meanwhile, for a link from another notebook: that one)
+        if self.store.book.is_empty() && !self.store.ro && self.library.here && mark::valid_book(&self.library.me) {
+            self.store.book = self.library.me.clone();
+        }
+        if self.store.book.is_empty() && !self.store.ro {
+            const SIGNS: &[u8] = b"abcdefghijkmnpqrstuvwxyz23456789";
+            self.store.book = (0..12).map(|_| SIGNS[((host::rand() * SIGNS.len() as f64) as usize).min(SIGNS.len() - 1)] as char).collect();
+        }
+        self.note_beside();
+    }
+
+    /// What the launcher or the app says of the other notebooks of the folder, as JSON: the notebooks
+    /// (`books`), the notes of one of them (`names`, with `of`), what links here (`in`).
+    pub fn library_says(&mut self, json: &str) {
+        let Some(j) = crate::json::parse(json) else { return };
+        // (said by the page itself, not by a folder: a link into another notebook was followed and leads nowhere)
+        if !j.get("nowhere").is_null() {
+            self.toast(self.t().book_elsewhere);
+            host::frame();
+            return;
+        }
+        self.library.here = true;
+        let text = |v: &crate::json::J, k: &str| v.get(k).str().to_string();
+        if !j.get("books").is_null() {
+            self.library.books = j.get("books").arr().iter().map(|b| Book { id: text(b, "id"), title: text(b, "title"), file: text(b, "file") }).collect();
+            if !j.get("me").is_null() {
+                self.library.me = text(&j, "me");
+            }
+            // (what the notes of a notebook are called may have changed since it was asked)
+            self.library.asked.clear();
+        }
+        if !j.get("names").is_null() {
+            let of = text(&j, "of");
+            let names = j.get("names").arr().iter().map(|n| (n.at(0).int() as u32, n.at(1).str().to_string())).collect();
+            self.library.names.insert(of, names);
+        }
+        if !j.get("in").is_null() {
+            self.library.incoming = j
+                .get("in")
+                .arr()
+                .iter()
+                .map(|i| Incoming { book: text(i, "book"), title: text(i, "title"), from: i.get("from").int() as u32, head: text(i, "head"), to: text(i, "to") })
+                .collect();
+        }
+        // a notebook was given a name for links so that a link to it could be written: now it is written
+        if !j.get("named").is_null() {
+            let (file, id) = (text(&j, "file"), text(&j, "named"));
+            if let Some(b) = self.library.books.iter_mut().find(|b| b.file == file) {
+                b.id = id.clone();
+            }
+            if let Some((f, note, start, said)) = self.library.naming.take() {
+                if f == file && mark::valid_book(&id) {
+                    self.write_link_to_book(note, start, &said, &id);
+                }
+            }
+        }
+        if !j.get("refused").is_null() {
+            self.library.naming = None;
+            self.toast(self.t().no_such_book);
+        }
+        // (the words of links into other notebooks, and the lists of what links here, are laid out anew)
+        self.forget_layouts();
+        self.store.epoch = fresh();
+        self.suggest_live_again();
+        host::frame();
+    }
+
+
     pub fn is_editing(&self, id: u32) -> bool {
         self.edit.as_ref().map(|e| e.id == id).unwrap_or(false)
     }
@@ -3308,7 +3574,7 @@ impl App {
         mark::set_leading(fc.leading, fc.align);
         let b = &self.store.dice[d].faces[f].blocks[bi];
         let waits = self.waits();
-        let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: (d, f, b.id), waits };
+        let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, library: &self.library, here: (d, f, b.id), waits };
         let opts = Opts { width: wlp / k, edit, unit: b.size / EM * k, rtl };
         // A style sheet that gives pieces of notes a size of their own, or room around them, is
         // asked what it makes of this note - laid out as ever, and written out for it - and the
@@ -3330,7 +3596,7 @@ impl App {
             if !rooms.is_empty() {
                 mark::set_rooms(rooms.to_vec());
                 let waits = self.waits();
-                let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, here: (d, f, b.id), waits };
+                let mut cx = Cx { meas: &mut self.meas, store: &self.store, index: &self.index, facts: &self.facts, library: &self.library, here: (d, f, b.id), waits };
                 lay = mark::layout(&b.text, &opts, &mut cx);
             }
             if self.rooms_cache.len() > 4000 {
@@ -4151,7 +4417,8 @@ impl App {
         let aff = self.face_aff(&fr, face);
         let (x0, y0) = aff.apply(bb.0, bb.1);
         let (x1, y1) = aff.apply(bb.2, bb.3);
-        format!("[{},{},{},{},{},{},{}]", x0, y0, x1 - x0, y1 - y0, die, face, fr.m.mul_v(FN[face]).z)
+        // (... and how wide and how high it is on its sheet, in the measure of the sheet: what lays notes out from outside asks for it)
+        format!("[{},{},{},{},{},{},{},{},{}]", x0, y0, x1 - x0, y1 - y0, die, face, fr.m.mul_v(FN[face]).z, bb.2 - bb.0, bb.3 - bb.1)
     }
 
     // ------------------------------------------------------------ undo

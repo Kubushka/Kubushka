@@ -246,6 +246,16 @@ final class Tab {
       sh.put("Cache-Control", "no-store");
       try { return new WebResourceResponse("application/octet-stream", null, 200, "OK", sh, new java.io.FileInputStream(f)); } catch (IOException e) { return no(404); }
     }
+    // (what a notebook of the folder may ask of the others: see `Main.shelfAnswer`)
+    if (asked.startsWith("/.kubushka/")) {
+      if (!method.equals("GET") || q.isForMainFrame()) return no(405);
+      String said = main.shelfAnswer(this, asked.substring(11), u);
+      if (said == null) return no(404);
+      Map<String, String> jh = new HashMap<>();
+      jh.put("Cache-Control", "no-store");
+      if (said.isEmpty()) return new WebResourceResponse(null, null, 204, "No Content", jh, new ByteArrayInputStream(new byte[0]));
+      return new WebResourceResponse("application/json", "utf-8", 200, "OK", jh, new ByteArrayInputStream(said.getBytes(StandardCharsets.UTF_8)));
+    }
     if (!book.file.equals(u.getPath() == null || u.getPath().isEmpty() ? null : u.getPath().substring(1))) return no(404);
     Map<String, String> h = new HashMap<>();
     try {
@@ -282,7 +292,18 @@ final class Tab {
           Shelf.Item now = book.shelf.stat(book.file);
           if (wish != null && now != null && !wish.equals(steady(now))) return no(412);
           String text = body.toString();
-          if (Core.inspect(text) == null) return no(422);
+          Core.Info sent = Core.inspect(text);
+          if (sent == null) return no(422);
+          // (the name for links the file has is the name it keeps, or links into it would lead nowhere. A notebook
+          // that carries an earlier Kubushka does not know of names for links and would save itself without one;
+          // and one that was open while its file was given a name may have taken another for itself.
+          // Asked of the file itself, as it lies there now: what is remembered of it may be older than its name)
+          if (book.lib && !sent.locked && now != null) {
+            String had = "";
+            try { Core.Info there = Core.inspect(new String(book.shelf.read(book.file), StandardCharsets.UTF_8)); if (there != null && there.book != null) had = there.book; } catch (Exception e) { /* not to be read: no name known */ }
+            String named = had.isEmpty() || had.equals(sent.book) ? null : Core.withBookId(text, had);
+            if (named != null) text = named;
+          }
           byte[] all = text.getBytes(StandardCharsets.UTF_8);
           book.shelf.write(book.file, all);
           Shelf.Item then = book.shelf.stat(book.file);

@@ -18,7 +18,7 @@ const { pathToFileURL } = require('node:url');
 const fs = require('fs');
 const fsp = fs.promises;
 const crypto = require('crypto');
-const { Library, inspect, writeAtomic } = require('./library');
+const { Library, inspect, writeAtomic, withBookId } = require('./library');
 const { CODES, langFor } = require('./words');
 const { Updater } = require('./update');
 
@@ -137,6 +137,7 @@ async function refresh() {
   }
   tell('books', books);
   tellState();
+  for (const t of tabs) if (t.book.lib && !t.loading) ask_page(t, SHELF);
   return books;
 }
 
@@ -315,15 +316,21 @@ function openTab(book, opt = {}) {
 }
 
 /// Open a notebook of the folder - or go to the tab it is open in.
-async function openBook(file) {
+/// `at`: where in it to go (see `go_deep` in the program) - nothing: where it was left.
+async function openBook(file, at = '') {
   const there = tabs.find((t) => t.book.lib && t.book.file === file);
-  if (there) return select(there.key);
+  if (there) {
+    select(there.key);
+    if (at) goIn(there, at);
+    return;
+  }
   const card = (await listing).find((b) => b.file === file);
   if (!card) return;
   const book = { id: card.id, file, path: lib.full(file), lib: true };
   books.set(book.id, book);
   lib.touchOpened(file);
-  openTab(book, { color: card.color, fresh: card.info.fresh, locked: card.info.locked });
+  const t = openTab(book, { color: card.color, fresh: card.info.fresh, locked: card.info.locked });
+  if (at) goIn(t, at);
 }
 
 /// Open a notebook that lies anywhere: one of the folder as such, any other where it lies.
@@ -646,6 +653,7 @@ async function serve(request) {
   if (!u.hostname.endsWith(HOST)) return net.fetch(request, { bypassCustomProtocolHandlers: true });
   const no = (status) => new Response(null, { status });
   const book = books.get(u.hostname.slice(0, -HOST.length));
+  if (book && u.pathname.startsWith('/.kubushka/')) return shelfAnswer(book, u, request).catch(() => no(500));
   let name = null;
   try { name = decodeURIComponent(u.pathname.slice(1)); } catch (_) { /* not a name */ }
   if (!book || name !== book.file) return no(404);
@@ -672,8 +680,19 @@ async function serve(request) {
         let now = null;
         try { now = mark(await fsp.stat(book.path)); } catch (_) { /* the file is gone: it is written anew */ }
         if (wish && now && wish !== now) return no(412);
-        const body = Buffer.from(await request.arrayBuffer());
-        if (!inspect(body.toString('utf8'))) return no(422);
+        let body = Buffer.from(await request.arrayBuffer());
+        const sent = inspect(body.toString('utf8'));
+        if (!sent) return no(422);
+        // (the name for links the file has is the name it keeps, or links into it would lead nowhere. A notebook
+        // that carries an earlier Kubushka does not know of names for links and would save itself without one;
+        // and one that was open while its file was given a name may have taken another for itself.
+        // Asked of the file itself, as it lies there now: what is remembered of it may be older than its name)
+        let had = '';
+        if (book.lib && !sent.locked) { try { had = (inspect(await fsp.readFile(book.path, 'utf8')) || {}).book || ''; } catch (_) { /* no file yet: no name yet */ } }
+        if (had && had !== sent.book) {
+          const named = withBookId(body.toString('utf8'), had);
+          if (named) body = Buffer.from(named, 'utf8');
+        }
         await writeAtomic(book.path, body);
         return new Response(null, { status: 204, headers: { ETag: mark(await fsp.stat(book.path)) } });
       }
@@ -683,6 +702,76 @@ async function serve(request) {
   } catch (e) {
     return no(e && e.code === 'ENOENT' ? 404 : 500);
   }
+}
+
+/// What a notebook of the folder may ask of the others, at its own address (see `library` in web/boot.js; what goes
+/// with a question stands in the address, as on a phone, where nothing else of it can be read): which
+/// notebooks lie there, what the notes of one are called, which notes of others link to it - and it may have
+/// another one opened where a link leads, and have one given a name for links. A notebook that lies elsewhere
+/// is in no folder: it is answered nothing. (Nothing else can ask: see `guard`.)
+async function shelfAnswer(book, u, request) {
+  const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  const no = (status) => new Response(null, { status });
+  if (!book.lib) return no(404);
+  const what = u.pathname.slice('/.kubushka/'.length);
+  await listing;
+  const me = ((lib.index[book.file] || {}).info || {}).book || '';
+  if (request.method === 'GET' && what === 'books') return json({ me, books: lib.shelf() });
+  if (request.method === 'GET' && what === 'in') return json({ in: me ? await lib.linksInto(me, book.file) : [] });
+  if (request.method === 'GET' && what === 'names') {
+    const names = await lib.names(u.searchParams.get('id') || '');
+    return names ? json({ names }) : no(404);
+  }
+  if (request.method !== 'GET') return no(405);
+  const body = Object.fromEntries(u.searchParams);
+  if (what === 'go') {
+    const file = lib.fileOf(String(body.id || ''));
+    if (!file) return no(404);
+    openBook(file, String(body.to || '').slice(0, 200));
+    return no(204);
+  }
+  if (what === 'name') {
+    const id = await lib.nameForLinks(String(body.file || '')).catch(() => null);
+    if (!id) return no(404);
+    await refresh();
+    return json({ id });
+  }
+  return no(404);
+}
+
+/// Open notebooks are told that the folder has changed: what they know of the other notebooks is asked anew.
+const SHELF = `(() => { const n = ${BOOK}; if (n && n.library) n.library(); })()`;
+
+/// Go where an address says in a notebook that lies open (see `go_deep` in the program) - once it can.
+/// A notebook that carries an earlier Kubushka knows no such word: it is led to the nearest note (see `nearOf` in
+/// library.js) the way one of its own links leads there.
+async function goIn(t, at) {
+  const near = t.book.lib ? await lib.nearOf(t.book.file, at).catch(() => '') : '';
+  const code = `(() => {
+    const n = ${BOOK};
+    if (!n || !n.probe) return false;
+    if (n.go) { n.go(${JSON.stringify(at)}); return true; }
+    const e = n.ex, near = ${JSON.stringify(near)};
+    if (!e || !e.mirror_go || !e.alloc || !e.memory) return false;
+    if (!near) return true;
+    const lead = () => {
+      const b = new TextEncoder().encode(near), p = e.alloc(b.length);
+      new Uint8Array(e.memory.buffer, p, b.length).set(b);
+      e.mirror_go(p, b.length, 0, performance.now() + 1);
+    };
+    lead();
+    // (an earlier Kubushka gives up its way when its window changes shape - as it does when a tab comes to the
+    // front: it is led there once more, a moment after the window has come to rest)
+    const again = () => { clearTimeout(window.__kubushkaLed); window.__kubushkaLed = setTimeout(lead, 120); };
+    addEventListener('resize', again);
+    setTimeout(() => removeEventListener('resize', again), 2000);
+    return true;
+  })()`;
+  for (let i = 0; i < 150 && tabs.includes(t); i++) {
+    if (!t.loading && (await ask_page(t, code)) === true) return true;
+    await pause(100);
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- what the overview asks for
@@ -722,7 +811,8 @@ handle('ready', () => {
   if (process.env.KUBUSHKA_TIMING) console.log('kubushka: overview shown ' + Math.round(process.uptime() * 1000) + ' ms after the program was started');
 });
 handle('books', () => refresh());
-handle('open', (file) => openBook(String(file)));
+handle('open', (file, at) => openBook(String(file), typeof at === 'string' ? at.slice(0, 200) : ''));
+handle('search', (q) => lib.search(String(q || '').slice(0, 200)));
 handle('select', (key) => select(key === 'start' ? 'start' : +key));
 handle('close', (key) => closeTab(+key));
 handle('answer', (what) => answer(String(what)));

@@ -2,7 +2,7 @@
 // What the overview may ask of the program around it - these things, and no others.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const ASKS = ['boot', 'ready', 'books', 'open', 'select', 'close', 'answer', 'create', 'rename', 'duplicate', 'trash', 'reveal', 'color', 'template', 'takeIn', 'folder', 'set', 'update', 'upgrade', 'undock',
+const ASKS = ['boot', 'ready', 'books', 'open', 'search', 'select', 'close', 'answer', 'create', 'rename', 'duplicate', 'trash', 'reveal', 'color', 'template', 'takeIn', 'folder', 'set', 'update', 'upgrade', 'undock',
   // (asked by the strip over a notebook in a window of its own: own.js)
   'own-boot', 'own-dock', 'own-close', 'own-answer'];
 const TOLD = ['state', 'books', 'thumb', 'toast', 'new', 'update'];

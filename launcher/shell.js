@@ -32,7 +32,7 @@
   const phone = boot.platform === 'android';
   document.documentElement.classList.toggle('phone', phone);
   let W = WORDS[settings.lang] || WORDS.en;
-  const ui = { query: '', creating: false, draft: null, bad: '', renaming: null, confirming: null, menu: null, panel: false, first: true, updating: new Set() };
+  const ui = { inside: false, found: null, asked: '', query: '', creating: false, draft: null, bad: '', renaming: null, confirming: null, menu: null, panel: false, first: true, updating: new Set() };
   const t = (key, arg) => (W[key] || WORDS.en[key] || key).replace('{}', arg === undefined ? '' : arg);
   const nameOf = (file) => file.replace(/\.html?$/i, '');
 
@@ -165,10 +165,15 @@
     $('emblem').replaceChildren(die());
     $('motto').textContent = t('motto');
     $('tools').replaceChildren(el('button', { class: 'chip' + (ui.panel ? ' on' : ''), id: 'more', 'aria-expanded': String(ui.panel), 'aria-label': t('settings'), title: t('settings'), text: '···', onclick: () => { ui.panel = !ui.panel; renderHead(); renderPanel(); } }));
-    const find = el('input', { id: 'find', type: 'search', placeholder: t('find'), 'aria-label': t('find'), spellcheck: 'false', autocomplete: 'off', oninput: (e) => { ui.query = e.target.value; renderGrid(); } });
+    const hint = ui.inside ? t('find_inside') : t('find');
+    const find = el('input', { id: 'find', type: 'search', placeholder: hint, 'aria-label': hint, spellcheck: 'false', autocomplete: 'off',
+      oninput: (e) => { ui.query = e.target.value; if (ui.inside) seek(); else renderGrid(); },
+      // (Enter opens what was found first)
+      onkeydown: (e) => { if (e.key === 'Enter' && ui.inside) { const first = document.querySelector('.hit'); if (first) { e.preventDefault(); first.click(); } } } });
     find.value = ui.query;
     $('row').replaceChildren(
       find,
+      el('button', { class: 'chip' + (ui.inside ? ' on' : ''), id: 'inside', text: t('in_books'), 'aria-pressed': String(ui.inside), onclick: () => { ui.inside = !ui.inside; ui.found = null; ui.asked = ''; renderHead(); $('find').focus(); if (ui.inside) seek(); else renderGrid(); } }),
       el('button', { class: 'chip' + (settings.sort !== 'name' ? ' on' : ''), text: t('recent'), 'aria-pressed': String(settings.sort !== 'name'), onclick: () => sortBy('recent') }),
       el('button', { class: 'chip' + (settings.sort === 'name' ? ' on' : ''), text: t('by_name'), 'aria-pressed': String(settings.sort === 'name'), onclick: () => sortBy('name') }),
       el('span', { class: 'gap' }),
@@ -433,9 +438,47 @@
   let held = false, owed = false;
   addEventListener('pointerdown', () => { held = true; }, true);
   for (const kind of ['pointerup', 'pointercancel', 'blur']) addEventListener(kind, () => { held = false; if (owed) { owed = false; setTimeout(renderGrid, 0); } }, true);
+  // ---- what is found inside the notebooks: their sheets, dice and notes, notebook by notebook
+  let seeking = null;
+  function seek() {
+    clearTimeout(seeking);
+    const q = ui.query.trim();
+    if (!q) { ui.found = null; ui.asked = ''; renderGrid(); return; }
+    seeking = setTimeout(async () => {
+      const found = await launcher.ask('search', q).catch(() => []);
+      // (an answer to what is no longer asked is let go)
+      if (!ui.inside || ui.query.trim() !== q) return;
+      ui.found = Array.isArray(found) ? found : [];
+      ui.asked = q;
+      renderGrid();
+    }, 180);
+  }
+  const KIND = { sheet: '▢', die: '⬡', note: '¶' };
+  function foundList() {
+    const kids = [];
+    for (const nb of ui.found) {
+      const b = books.find((x) => x.file === nb.file) || { color: 0 };
+      const rows = nb.found.map((f) => el('button', { class: 'hit', 'data-file': nb.file, 'data-go': f.go, 'aria-label': t('a_' + f.kind) + ': ' + (f.title || f.text) + ' · ' + nb.name,
+        onclick: () => launcher.ask('open', nb.file, f.go) },
+        el('span', { class: 'kind', 'aria-hidden': 'true', title: t('a_' + f.kind), text: KIND[f.kind] || '·' }),
+        el('span', { class: 'what' }, el('b', { text: f.title || f.text || '—' }), f.text && f.title ? el('i', { text: f.text }) : null),
+        f.tags ? el('span', { class: 'where', text: f.tags }) : null));
+      if (nb.more) rows.push(el('p', { class: 'more', text: t('share_more', fmtNum.format(nb.more)) }));
+      kids.push(el('section', { class: 'found' }, el('h3', null, b.color ? el('span', { class: 'ribbon c' + b.color }) : null, el('button', { class: 'nb', text: nb.name, onclick: () => launcher.ask('open', nb.file) })), ...rows));
+    }
+    return kids;
+  }
+
   function renderGrid() {
     if (held) { owed = true; return; }
-    const grid = $('grid'), list = shown();
+    const grid = $('grid');
+    grid.classList.toggle('inside', !!(ui.inside && ui.found && ui.query.trim()));
+    if (ui.inside && ui.found && ui.query.trim()) {
+      const kids = foundList();
+      grid.replaceChildren(...(kids.length ? kids : [el('div', { class: 'nothing' }, el('p', { text: t('none_found', ui.asked) }))]));
+      return;
+    }
+    const list = shown();
     const kids = [];
     if (phone) $('row').hidden = !settings.dir && !books.length && !ui.creating;
     if (ui.creating) kids.push(newCard());
@@ -528,6 +571,7 @@
         renderPanel();
       } else if (ui.query) {
         ui.query = '';
+        ui.found = null;
         $('find').value = '';
         renderGrid();
       }
@@ -590,6 +634,8 @@
     if (JSON.stringify(list) === JSON.stringify(books)) return;
     books = list;
     renderStale();
+    // (what was found inside them may have changed with them)
+    if (ui.inside && ui.query.trim()) seek();
     // (what is being typed stays where it is)
     if (!ui.renaming && !(ui.creating && document.activeElement && document.activeElement.closest('.new'))) renderGrid();
     else if (ui.creating) {

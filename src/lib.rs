@@ -98,6 +98,12 @@ pub extern "C" fn resize(w: f64, h: f64) {
         // (a window that changes its shape changes nothing in the notebook: it is not
         // unsaved because of that)
         let touched = app.touched;
+        // (a view that is on its way arrives first - where it was going, and not where the window happens to
+        // find it: the keyboard of a phone that goes, a tab that comes to the front, change the shape of the
+        // window in the middle of a way, and the way was asked for)
+        if app.anim.is_some() {
+            app.land();
+        }
         let old = app.min_side();
         app.w = w;
         app.h = h;
@@ -190,6 +196,37 @@ pub unsafe extern "C" fn say(p: *mut u8, n: usize, now: f64) {
     let said = take(p, n);
     with(now, |app| app.toast(&said));
     host::frame();
+}
+
+/// What the launcher or the app says of the other notebooks of the folder (see `App::library_says`).
+/// # Safety
+/// The string must come from `alloc` and be fully written.
+#[no_mangle]
+pub unsafe extern "C" fn library(p: *mut u8, n: usize, now: f64) {
+    let said = take(p, n);
+    with(now, |app| app.library_says(&said));
+}
+
+/// Go where an address says (`#go=…`, see `App::go_deep`).
+/// # Safety
+/// The string must come from `alloc` and be fully written.
+#[no_mangle]
+pub unsafe extern "C" fn go_deep(p: *mut u8, n: usize, now: f64) {
+    let what = take(p, n);
+    with(now, |app| app.go_deep(&what));
+}
+
+/// The notebook is about to be written into its file: its name for links, if it has none yet - and what that is.
+#[no_mangle]
+pub extern "C" fn name_for_links() -> usize {
+    let id = with(0.0, |app| {
+        app.ensure_book();
+        app.store.book.clone()
+    });
+    OUT.with(|o| {
+        *o.borrow_mut() = id.into_bytes();
+        o.borrow().len()
+    })
 }
 
 /// Can the browser hand a file to another app (1)?

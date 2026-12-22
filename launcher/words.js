@@ -6,6 +6,7 @@ const WORDS = {
   en: {
     name_of: 'English', rtl: false,
     motto: 'notebooks on a die', find: 'find a notebook', recent: 'latest first', by_name: 'by name', new: 'new notebook',
+    in_books: 'inside the notebooks', find_inside: 'find inside the notebooks', a_sheet: 'sheet', a_die: 'die', a_note: 'note',
     name: 'name', default_name: 'Notebook', guide: 'with the first notes', guide_hint: 'it explains itself, sheet by sheet',
     blank: 'empty', blank_hint: 'how it works is kept out of sight', template: 'template', as_template: 'use as a template', no_template: 'no longer a template', copy_of: 'a copy of “{}”',
     create: 'create', cancel: 'cancel', open: 'open', rename: 'rename', duplicate: 'duplicate', reveal: 'show in folder', del: 'delete', colour: 'colour',
@@ -28,6 +29,7 @@ const WORDS = {
   de: {
     name_of: 'Deutsch', rtl: false,
     motto: 'Notizbücher auf einem Würfel', find: 'Notizbuch suchen', recent: 'neueste zuerst', by_name: 'nach Namen', new: 'neues Notizbuch',
+    in_books: 'in den Notizbüchern', find_inside: 'in den Notizbüchern suchen', a_sheet: 'Blatt', a_die: 'Würfel', a_note: 'Notiz',
     name: 'Name', default_name: 'Notizbuch', guide: 'mit den ersten Notizen', guide_hint: 'es erklärt sich selbst, Blatt für Blatt',
     blank: 'leer', blank_hint: 'wie es funktioniert, bleibt außer Sicht', template: 'Vorlage', as_template: 'als Vorlage verwenden', no_template: 'keine Vorlage mehr', copy_of: 'eine Kopie von „{}“',
     create: 'anlegen', cancel: 'abbrechen', open: 'öffnen', rename: 'umbenennen', duplicate: 'verdoppeln', reveal: 'im Ordner zeigen', del: 'löschen', colour: 'Farbe',
@@ -50,6 +52,7 @@ const WORDS = {
   fr: {
     name_of: 'Français', rtl: false,
     motto: 'des carnets sur un dé', find: 'chercher un carnet', recent: 'les plus récents', by_name: 'par nom', new: 'nouveau carnet',
+    in_books: 'dans les carnets', find_inside: 'chercher dans les carnets', a_sheet: 'feuille', a_die: 'dé', a_note: 'note',
     name: 'nom', default_name: 'Carnet', guide: 'avec les premières notes', guide_hint: 'il s’explique lui-même, feuille après feuille',
     blank: 'vide', blank_hint: 'son fonctionnement reste hors de vue', template: 'modèle', as_template: 'utiliser comme modèle', no_template: 'ne plus utiliser comme modèle', copy_of: 'une copie de « {} »',
     create: 'créer', cancel: 'annuler', open: 'ouvrir', rename: 'renommer', duplicate: 'dupliquer', reveal: 'montrer dans le dossier', del: 'supprimer', colour: 'couleur',
@@ -72,6 +75,7 @@ const WORDS = {
   es: {
     name_of: 'Español', rtl: false,
     motto: 'cuadernos sobre un dado', find: 'buscar un cuaderno', recent: 'los últimos primero', by_name: 'por nombre', new: 'cuaderno nuevo',
+    in_books: 'dentro de los cuadernos', find_inside: 'buscar dentro de los cuadernos', a_sheet: 'hoja', a_die: 'dado', a_note: 'nota',
     name: 'nombre', default_name: 'Cuaderno', guide: 'con las primeras notas', guide_hint: 'se explica solo, hoja por hoja',
     blank: 'vacío', blank_hint: 'cómo funciona queda fuera de la vista', template: 'plantilla', as_template: 'usar como plantilla', no_template: 'ya no es plantilla', copy_of: 'una copia de «{}»',
     create: 'crear', cancel: 'cancelar', open: 'abrir', rename: 'renombrar', duplicate: 'duplicar', reveal: 'mostrar en la carpeta', del: 'eliminar', colour: 'color',
@@ -94,6 +98,7 @@ const WORDS = {
   pt: {
     name_of: 'Português', rtl: false,
     motto: 'cadernos sobre um dado', find: 'procurar um caderno', recent: 'os mais recentes', by_name: 'por nome', new: 'novo caderno',
+    in_books: 'dentro dos cadernos', find_inside: 'procurar dentro dos cadernos', a_sheet: 'folha', a_die: 'dado', a_note: 'nota',
     name: 'nome', default_name: 'Caderno', guide: 'com as primeiras notas', guide_hint: 'ele se explica sozinho, folha por folha',
     blank: 'vazio', blank_hint: 'como funciona fica fora de vista', template: 'modelo', as_template: 'usar como modelo', no_template: 'deixar de ser modelo', copy_of: 'uma cópia de “{}”',
     create: 'criar', cancel: 'cancelar', open: 'abrir', rename: 'renomear', duplicate: 'duplicar', reveal: 'mostrar na pasta', del: 'excluir', colour: 'cor',
@@ -116,6 +121,7 @@ const WORDS = {
   it: {
     name_of: 'Italiano', rtl: false,
     motto: 'quaderni su un dado', find: 'cerca un quaderno', recent: 'prima i più recenti', by_name: 'per nome', new: 'nuovo quaderno',
+    in_books: 'dentro i taccuini', find_inside: 'cerca dentro i taccuini', a_sheet: 'foglio', a_die: 'dado', a_note: 'nota',
     name: 'nome', default_name: 'Quaderno', guide: 'con le prime note', guide_hint: 'si spiega da sé, foglio per foglio',
     blank: 'vuoto', blank_hint: 'come funziona resta fuori vista', template: 'modello', as_template: 'usa come modello', no_template: 'non più un modello', copy_of: 'una copia di «{}»',
     create: 'crea', cancel: 'annulla', open: 'apri', rename: 'rinomina', duplicate: 'duplica', reveal: 'mostra nella cartella', del: 'elimina', colour: 'colore',
@@ -138,6 +144,7 @@ const WORDS = {
   ru: {
     name_of: 'Русский', rtl: false,
     motto: 'блокноты на игральной кости', find: 'найти блокнот', recent: 'сначала новые', by_name: 'по имени', new: 'новый блокнот',
+    in_books: 'внутри блокнотов', find_inside: 'искать внутри блокнотов', a_sheet: 'лист', a_die: 'кубик', a_note: 'заметка',
     name: 'имя', default_name: 'Блокнот', guide: 'с первыми заметками', guide_hint: 'сам себя объясняет, лист за листом',
     blank: 'пустой', blank_hint: 'как он устроен — убрано с глаз', template: 'шаблон', as_template: 'сделать шаблоном', no_template: 'больше не шаблон', copy_of: 'копия «{}»',
     create: 'создать', cancel: 'отмена', open: 'открыть', rename: 'переименовать', duplicate: 'дублировать', reveal: 'показать в папке', del: 'удалить', colour: 'цвет',
@@ -160,6 +167,7 @@ const WORDS = {
   ar: {
     name_of: 'العربية', rtl: true,
     motto: 'دفاتر على حجر نرد', find: 'ابحث عن دفتر', recent: 'الأحدث أولًا', by_name: 'بالاسم', new: 'دفتر جديد',
+    in_books: 'داخل الدفاتر', find_inside: 'ابحث داخل الدفاتر', a_sheet: 'ورقة', a_die: 'نرد', a_note: 'ملاحظة',
     name: 'الاسم', default_name: 'دفتر', guide: 'مع الملاحظات الأولى', guide_hint: 'يشرح نفسه ورقةً بعد ورقة',
     blank: 'فارغ', blank_hint: 'طريقة عمله تبقى بعيدة عن النظر', template: 'قالب', as_template: 'استخدامه قالبًا', no_template: 'لم يعد قالبًا', copy_of: 'نسخة من «{}»',
     create: 'إنشاء', cancel: 'إلغاء', open: 'فتح', rename: 'إعادة تسمية', duplicate: 'نسخة أخرى', reveal: 'إظهار في المجلد', del: 'حذف', colour: 'اللون',
@@ -182,6 +190,7 @@ const WORDS = {
   fa: {
     name_of: 'فارسی', rtl: true,
     motto: 'دفترهایی روی یک تاس', find: 'جستجوی دفتر', recent: 'تازه‌ترها نخست', by_name: 'به ترتیب نام', new: 'دفتر تازه',
+    in_books: 'درون دفترچه\u200cها', find_inside: 'جست\u200cوجو درون دفترچه\u200cها', a_sheet: 'برگ', a_die: 'تاس', a_note: 'یادداشت',
     name: 'نام', default_name: 'دفتر', guide: 'با نخستین یادداشت‌ها', guide_hint: 'خودش را برگ به برگ توضیح می‌دهد',
     blank: 'خالی', blank_hint: 'چگونگی کارش دور از چشم می‌ماند', template: 'الگو', as_template: 'استفاده به‌عنوان الگو', no_template: 'دیگر الگو نباشد', copy_of: 'رونوشتی از «{}»',
     create: 'ساختن', cancel: 'انصراف', open: 'باز کردن', rename: 'تغییر نام', duplicate: 'رونوشت', reveal: 'نمایش در پوشه', del: 'حذف', colour: 'رنگ',
@@ -204,6 +213,7 @@ const WORDS = {
   he: {
     name_of: 'עברית', rtl: true,
     motto: 'מחברות על קובייה', find: 'חיפוש מחברת', recent: 'החדשות תחילה', by_name: 'לפי שם', new: 'מחברת חדשה',
+    in_books: 'בתוך המחברות', find_inside: 'חיפוש בתוך המחברות', a_sheet: 'דף', a_die: 'קובייה', a_note: 'פתק',
     name: 'שם', default_name: 'מחברת', guide: 'עם הפתקים הראשונים', guide_hint: 'היא מסבירה את עצמה, דף אחר דף',
     blank: 'ריקה', blank_hint: 'איך היא פועלת נשאר מחוץ לטווח הראייה', template: 'תבנית', as_template: 'להשתמש כתבנית', no_template: 'כבר לא תבנית', copy_of: 'עותק של ״{}״',
     create: 'יצירה', cancel: 'ביטול', open: 'פתיחה', rename: 'שינוי שם', duplicate: 'שכפול', reveal: 'הצגה בתיקייה', del: 'מחיקה', colour: 'צבע',
@@ -226,6 +236,7 @@ const WORDS = {
   hi: {
     name_of: 'हिन्दी', rtl: false,
     motto: 'एक पासे पर नोटबुकें', find: 'नोटबुक खोजें', recent: 'नई पहले', by_name: 'नाम से', new: 'नई नोटबुक',
+    in_books: 'नोटबुक के भीतर', find_inside: 'नोटबुक के भीतर खोजें', a_sheet: 'पन्ना', a_die: 'पासा', a_note: 'नोट',
     name: 'नाम', default_name: 'नोटबुक', guide: 'पहले नोटों के साथ', guide_hint: 'यह ख़ुद को पन्ना-दर-पन्ना समझाती है',
     blank: 'ख़ाली', blank_hint: 'यह कैसे चलती है, वह नज़र से दूर रहता है', template: 'साँचा', as_template: 'साँचे की तरह इस्तेमाल करें', no_template: 'अब साँचा नहीं', copy_of: '“{}” की एक प्रति',
     create: 'बनाएँ', cancel: 'रद्द करें', open: 'खोलें', rename: 'नाम बदलें', duplicate: 'प्रतिलिपि', reveal: 'फ़ोल्डर में दिखाएँ', del: 'हटाएँ', colour: 'रंग',
@@ -248,6 +259,7 @@ const WORDS = {
   zh: {
     name_of: '中文', rtl: false,
     motto: '骰子上的笔记本', find: '查找笔记本', recent: '最新在前', by_name: '按名称', new: '新建笔记本',
+    in_books: '在笔记本内', find_inside: '在笔记本内搜索', a_sheet: '纸页', a_die: '骰子', a_note: '笔记',
     name: '名称', default_name: '笔记本', guide: '带着最初的笔记', guide_hint: '它一页一页地介绍自己',
     blank: '空白', blank_hint: '它如何运作，收在看不见的地方', template: '模板', as_template: '用作模板', no_template: '不再作为模板', copy_of: '“{}”的副本',
     create: '创建', cancel: '取消', open: '打开', rename: '重命名', duplicate: '复制一份', reveal: '在文件夹中显示', del: '删除', colour: '颜色',
@@ -270,6 +282,7 @@ const WORDS = {
   ja: {
     name_of: '日本語', rtl: false,
     motto: 'サイコロの上のノートブック', find: 'ノートブックを探す', recent: '新しい順', by_name: '名前順', new: '新しいノートブック',
+    in_books: 'ノートブックの中', find_inside: 'ノートブックの中を検索', a_sheet: 'シート', a_die: 'サイコロ', a_note: 'ノート',
     name: '名前', default_name: 'ノートブック', guide: '最初のノート付き', guide_hint: 'シートごとに自分を説明します',
     blank: '空', blank_hint: '仕組みは見えないところにしまわれます', template: 'テンプレート', as_template: 'テンプレートにする', no_template: 'テンプレートをやめる', copy_of: '「{}」のコピー',
     create: '作成', cancel: 'キャンセル', open: '開く', rename: '名前を変える', duplicate: '複製', reveal: 'フォルダで表示', del: '削除', colour: '色',
@@ -292,6 +305,7 @@ const WORDS = {
   ko: {
     name_of: '한국어', rtl: false,
     motto: '주사위 위의 노트북', find: '노트북 찾기', recent: '최신순', by_name: '이름순', new: '새 노트북',
+    in_books: '노트북 안에서', find_inside: '노트북 안에서 찾기', a_sheet: '종이', a_die: '주사위', a_note: '노트',
     name: '이름', default_name: '노트북', guide: '첫 노트와 함께', guide_hint: '종이 한 장씩 스스로를 설명합니다',
     blank: '빈 노트북', blank_hint: '작동 방식은 보이지 않는 곳에 둡니다', template: '템플릿', as_template: '템플릿으로 쓰기', no_template: '템플릿 해제', copy_of: '“{}”의 사본',
     create: '만들기', cancel: '취소', open: '열기', rename: '이름 바꾸기', duplicate: '복제', reveal: '폴더에서 보기', del: '삭제', colour: '색',

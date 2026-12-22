@@ -208,6 +208,7 @@ public final class Main extends Activity {
       }
       tell("books", now);
       tellState();
+      for (Tab t : tabs) if (t.book.lib && !t.loading) t.ask(SHELF, null);
     });
     return books;
   }
@@ -517,20 +518,90 @@ public final class Main extends Activity {
   }
 
   /// Open a notebook of the folder - or go to the tab it is open in. (Beside the drawing thread.)
-  private void openBook(String file) throws Exception {
+  private void openBook(String file) throws Exception { openBook(file, ""); }
+
+  /// `at`: where in it to go (see `go_deep` in the program) - nothing: where it was left.
+  private void openBook(String file, String at) throws Exception {
     if (Elsewhere.is(file)) { openAway(Uri.parse(file), 0, false); return; }
     Library l = lib;
     Shelf s = shelf;
     JSONObject card = cardOf(listing, file);
-    Boolean there = onUi(() -> {
-      for (Tab t : tabs) if (t.book.lib && t.book.file.equals(file)) { select(t.key); return true; }
-      return false;
+    Tab there = onUi(() -> {
+      for (Tab t : tabs) if (t.book.lib && t.book.file.equals(file)) { select(t.key); return t; }
+      return null;
     });
-    if (there || card == null || l == null) return;
+    if (there != null) { if (!at.isEmpty()) goIn(there, at, 0); return; }
+    if (card == null || l == null) return;
     l.touchOpened(file);
     JSONObject info = card.optJSONObject("info");
     final boolean fresh = info != null && info.optBoolean("fresh"), locked = info != null && info.optBoolean("locked");
-    onUi(() -> openTab(new Tab.Book(card.optString("id"), file, s, true, true), card.optInt("color"), fresh, locked));
+    Tab t = onUi(() -> openTab(new Tab.Book(card.optString("id"), file, s, true, true), card.optInt("color"), fresh, locked));
+    if (!at.isEmpty()) goIn(t, at, 0);
+  }
+
+  /// Go where an address says in a notebook that lies open - once it can. A notebook that carries an earlier
+  /// Kubushka knows no such word: it is led to the nearest note (see `Library.nearOf`) the way one of its own links
+  /// leads there. (Beside the drawing thread.)
+  private void goIn(final Tab t, final String at, final int tries) {
+    Library l = lib;
+    String near = "";
+    if (l != null && t.book.lib) try { near = l.nearOf(t.book.file, at); } catch (Exception e) { near = ""; }
+    final String code = "(() => { const n = window.kubushka || window.alea; if (!n || !n.probe) return false;"
+      + " if (n.go) { n.go(" + org.json.JSONObject.quote(at).replace("<", "\\u003c") + "); return true; }"
+      + " const e = n.ex, near = " + org.json.JSONObject.quote(near).replace("<", "\\u003c") + ";"
+      + " if (!e || !e.mirror_go || !e.alloc || !e.memory) return false; if (!near) return true;"
+      + " const lead = () => { const b = new TextEncoder().encode(near), p = e.alloc(b.length); new Uint8Array(e.memory.buffer, p, b.length).set(b);"
+      + " e.mirror_go(p, b.length, 0, performance.now() + 1); }; lead();"
+      // (an earlier Kubushka gives up its way when its window changes shape - as it does when the keyboard of the
+      // phone goes, or a tab comes to the front: it is led there once more, a moment after the window has come to rest)
+      + " const again = () => { clearTimeout(window.__kubushkaLed); window.__kubushkaLed = setTimeout(lead, 120); };"
+      + " addEventListener('resize', again); setTimeout(() => removeEventListener('resize', again), 2000); return true; })()";
+    goInWith(t, code, tries);
+  }
+
+  private void goInWith(final Tab t, final String code, final int tries) {
+    if (tries > 150) return;
+    ui.post(() -> {
+      if (!tabs.contains(t)) return;
+      if (t.loading) { ui.postDelayed(() -> goInWith(t, code, tries + 1), 100); return; }
+      t.ask(code, (v) -> { if (!"true".equals(v)) ui.postDelayed(() -> goInWith(t, code, tries + 1), 100); });
+    });
+  }
+
+  /// Open notebooks are told that the folder has changed: what they know of the other notebooks is asked anew.
+  private static final String SHELF = "(() => { const n = window.kubushka || window.alea; if (n && n.library) n.library(); })()";
+
+  /// What a notebook of the folder may ask of the others, at its own address (see `library` in web/boot.js, and
+  /// `shelfAnswer` in launcher/main.js): JSON - "" for nothing to say, null for no such thing. (Beside the drawing thread.)
+  String shelfAnswer(Tab t, String what, Uri u) {
+    Library l = lib;
+    if (l == null || !t.book.lib) return null;
+    try {
+      JSONObject e = l.known(t.book.file), info = e == null ? null : e.optJSONObject("info");
+      String me = info == null ? "" : info.optString("book");
+      switch (what) {
+        case "books": return new JSONObject().put("me", me).put("books", l.shelfOf()).toString();
+        case "in": return new JSONObject().put("in", me.isEmpty() ? new JSONArray() : l.linksInto(me, t.book.file)).toString();
+        case "names": { JSONArray n = l.names(u.getQueryParameter("id")); return n == null ? null : new JSONObject().put("names", n).toString(); }
+        case "go": {
+          final String file = l.fileOf(u.getQueryParameter("id"));
+          if (file == null) return null;
+          String to = u.getQueryParameter("to");
+          final String at = to == null ? "" : to.length() > 200 ? to.substring(0, 200) : to;
+          io.execute(() -> { try { openBook(file, at); } catch (Exception x) { /* gone meanwhile */ } });
+          return "";
+        }
+        case "name": {
+          String id = l.nameForLinks(u.getQueryParameter("file"));
+          if (id == null) return null;
+          refresh();
+          return new JSONObject().put("id", id).toString();
+        }
+        default: return null;
+      }
+    } catch (Exception x) {
+      return null;
+    }
   }
 
   /// Open a notebook that lies anywhere: one of the folder as such; any other where it lies,
@@ -979,8 +1050,10 @@ public final class Main extends Activity {
       case "books":
         return refresh();
       case "open":
-        openBook(a.getString(0));
+        openBook(a.getString(0), a.optString(1, "").length() > 200 ? "" : a.optString(1, ""));
         return null;
+      case "search":
+        return l == null ? new JSONArray() : l.search(a.optString(0, ""), 400);
       case "select": {
         final Object key = "start".equals(a.opt(0)) ? "start" : (Object) a.getInt(0);
         onUi(() -> { select(key); return null; });

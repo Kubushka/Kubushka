@@ -34,7 +34,7 @@ itself included. An untouched copy saves itself byte for byte.
 | **PageDown**, **PageUp** (or **Ctrl + Shift + ↓ ↑**; under fingers: **⋯ → the die beneath**, **the die above**) | down the column of dice: to the die *beneath* this one - as large as it, with six sheets of its own; it comes to be when it is gone to - and up again. See [Dice beneath dice](#dice-beneath-dice) |
 | The number in a small frame beside the pips, in the corner of a sheet | the *level* of the die: a click or a tap lists the levels on the way through this sheet - one of them is gone to - and offers to move the die a level in or out. See [Levels](#levels) |
 | **Alt + wheel** | a magnifying glass for small print: it looks at the sheet, however close, and never ends up on the die under it |
-| A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. When it has brought the middle of the sheet so close that the die there — it comes into sight under the fingers — nearly fills the window, it goes into that die; pinched together on a whole sheet, out to the die this one lies under |
+| A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. When it has brought the middle of the sheet so close that the die there — it comes into sight under the fingers, wherever in the window that middle is — is half as large as the window and all there, lifting the fingers goes into that die (one after the other will do); pinched together on a whole sheet, out to the die this one lies under |
 | One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. It slides wherever it sets off: over paper, over a note, over a note that is chosen or being written in. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, carries what is chosen, chooses words in the note being written in, or throws a lasso. (On Android the note being written in lies in the phone's own text field: the words there are the phone's to choose, and a finger that sets off on the field slides the view.) Of two fingers that have brought a sheet closer, the one that stays goes on sliding |
 | **home**, in a narrow window | the whole sheet, small — a narrow window shows a sheet as large as it is read, a part at a time. A tap on the whole sheet brings that place close again and does no more; **home** once more goes to where reading begins |
 | Let go of Ctrl / lift the fingers | the die comes to rest: a sheet fills the window |
@@ -582,6 +582,7 @@ work: the key counts, not the letter.
     [[Name|other words]] the same, reading differently
     #tag                 short for [[tag]]
     ((b7))               a link to one block
+    [[@k3f9m2q8xw4t/Name]]   a link into another notebook of the folder (see below)
     ![[Name]]            transclusion: the note itself, live
     ![caption](address)  a picture, a film, a sound, a PDF or a web page
     ![caption|300](address)   … shown so wide; `|300x200` so wide and so high
@@ -626,6 +627,46 @@ that is already there takes the place of the whole name and leaves what comes
 after a `|`. The files of the program are offered to a name that begins with
 `$`: `![[$:/act` finds `$:/src/act.rs`. Nothing is offered inside code, nor to
 a caret that only passes through a link.
+
+**Links into other notebooks.** Every notebook has a name for links: twelve
+letters and digits that it keeps in its notes, given to it the first time it is
+saved, or by the launcher or the app when they make it. A link into another
+notebook is written with that name after an `@`: `[[@k3f9m2q8xw4t]]` leads to
+the notebook, `[[@k3f9m2q8xw4t/Some note]]` to the note of that name in it,
+`[[@k3f9m2q8xw4t/^b12]]` to its note number 12 (which it stays, whatever the
+note is called later). The name is not to be typed: write `[[@` and the
+notebooks of the folder are offered by what they are called; write what one is
+called and a stroke - `[[@Travels/` - and the notes in it that begin with a
+heading are offered. A notebook that has no name for links yet is given one
+when it is chosen - its file is, and the notebook takes it over even while it
+lies open, and is saved with it from then on. Without the `@`, where there is room after the notes of this
+notebook, the other notebooks are offered too, and then the notes of other
+notebooks whose names go with what is written, each with its notebook's name.
+Such a link reads as the name of the notebook or the note it leads to, with a
+small ↗ after it, and draws no thread: what it leads to is not on this die.
+Followed, the launcher or the app opens the other notebook - or goes to its tab
+- at the note, the sheet or the die it points to; a link pressed in the moment
+a notebook opens waits for them to answer. They are also what knows of
+the other notebooks, and what offers their names. A notebook opened in a
+browser by itself still follows such a link: when it is saved it keeps, with
+its notes, what the files of the notebooks it links into were called, and it
+opens the file of that name that lies beside its own, in a tab of its own, at
+the place the link points to. Where it knows of no file - the link was written
+by hand and never saved in the launcher or the app - it says that such links
+lead there in the launcher and in the app.
+
+The other way round: the notes of other notebooks that link to a note stand
+beside the note's own links, under **linked from other notebooks**, with the
+caret in it; a link to the notebook itself counts for its title, the first note
+that begins with a heading. `{{list: is:elsewhere}}` lists all of them, as
+links back; `{{list: is:elsewhere [[Name]]}}` those that link to one note,
+words narrow the list, `limit:` shortens it.
+
+An address can say where to go in a notebook: `notes.html#go=^b12` opens it at
+note 12, `#go=Some note` at the note of that name, `#go=§^b12` shows the sheet
+that note lies on, `#go=§3.2` sheet 2 of die 3, `#go=⬡3` die 3. Nothing is made
+of what is not there. The launcher and the app open notebooks this way, from a
+link or from what their search has found.
 
 Drawings are notes too: throw a lasso around some ink, choose **name**, and it
 can be linked to and transcluded like any note.
@@ -867,6 +908,8 @@ or in the note.
     is:note  is:task  is:todo  is:done  is:sheet  is:drawing  is:card
                        what kind of thing it is (without one: notes - and
                        sheets, see below)
+    is:elsewhere       the notes of other notebooks of the folder that link here
+                       (with [[Name]]: to that note; see *Links into other notebooks*)
     a b                a and b
     a | b              a or b
     -a                 not a
@@ -955,7 +998,9 @@ printed on a page of its own, in the shape of the window. Where the printer is
 A sheet can be given a title. Click the pips in its corner and type it; it is
 written beside the pips, under the sheet in the overview, on the sheet in the
 room in space, and the search panel finds the sheet by it. **Enter**, or a
-press beside the field, keeps what was typed; **Esc** does not.
+press beside the field, keeps what was typed; **Esc** does not. A press into
+the field itself - with the mouse or a finger - puts the caret where it falls,
+and the field stays open; the same holds for the field of the tags.
 
 A sheet carries tags of its own, too. They have the field beneath the title:
 click on it, or press **Tab** - or `#`, with no note being written in, which
@@ -1486,6 +1531,28 @@ no picture of it is ever taken.
   is a notebook like any other, no template itself. A template stays a notebook
   too: open it and change it, and the copies made afterwards begin from what it
   has become. The marks are kept with the launcher's settings, not in the files.
+- **Finding inside the notebooks.** The field at the top finds notebooks by
+  their names. Pressed, **inside the notebooks** beside it makes it find what is
+  in them: sheets by their titles and tags (▢), dice by their names (⬡), and
+  single notes by what they say (¶) - every word that is typed must stand there,
+  in whatever case. What is found is listed notebook by notebook, with the
+  title of the sheet a note lies on; a click opens the notebook there (**Enter**
+  the first that was found), a click on a notebook's name opens it as it was
+  left. A notebook under lock is not searched. Each file is read once for each
+  time it is written, and what was found is found again when the folder changes.
+  A notebook that carries an earlier Kubushka is gone into as well: it is led
+  to the note that was found, or to the first note of the sheet or the die -
+  **update** on its card gives it the launcher's program, which shows the sheet
+  itself, and follows and offers links into other notebooks.
+- **Links between notebooks** (see *Links into other notebooks*) are the
+  launcher's to follow: a notebook of the folder asks it, at its own address,
+  which notebooks lie there, what their notes are called and which of their
+  notes link here, and has it open another one where a link leads. A notebook
+  that lies elsewhere is in no folder and is told of none. Every notebook the
+  launcher makes - new, a duplicate, a copy of a template - has a name for links
+  of its own; one taken in keeps the one it has, unless another notebook of the
+  folder has it already. Where a program that keeps folders alike has left two
+  copies with one name, the one that is no such copy is meant, or else the later.
 - **⋯** on a notebook: open, rename, duplicate, use as a template, a colour for
   its ribbon and its tab, show in the folder, delete - which asks, and then
   moves the file to the trash of the computer, from where it can be taken back.
@@ -1676,6 +1743,15 @@ writes in that folder, and nowhere else. Another is chosen under **⋯**. The
 notebooks stay what they are: single files, to be reached with the files app of
 the phone, to be copied, sent, and synchronised by whatever synchronises that
 folder.
+
+**Inside the notebooks, and between them.** The overview finds what is inside
+the notebooks of the folder, as the launcher's does - **inside the notebooks**
+beside the field at the top -, and a tap on what was found opens the notebook
+there. Links into other notebooks of the folder are followed the same way, and
+a notebook learns from the app which notebooks lie in the folder and which of
+their notes link to it (see *Links into other notebooks*). A notebook that lies
+elsewhere, opened file by file, is in no folder: its links into others say where
+they lead.
 
 **Drives that are kept the same on other devices** - Google Drive, OneDrive,
 Dropbox, Nextcloud and their like - come to a phone in two ways, and the app

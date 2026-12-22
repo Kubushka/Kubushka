@@ -545,6 +545,18 @@ impl App {
         if self.review.is_some() {
             return;
         }
+        // a press into the field that is being typed in puts the caret there: the field stays open
+        if let (Some(text), Some((bb, r0, r1, from_right))) = (self.prompt.as_ref().map(|p| p.text.clone()), self.prompt_at) {
+            if x >= bb[0] && x <= bb[2] && y >= bb[1] && y <= bb[3] {
+                let at = self.caret_in_field(&text, if from_right { r1 - x } else { x - r0 });
+                if let Some(p) = self.prompt.as_mut() {
+                    (p.s, p.e) = (at, at);
+                }
+                self.caret_t = self.now;
+                host::edit(&text, at, at);
+                return;
+            }
+        }
         self.lang_menu = false;
         self.more = false;
         self.levels = false;
@@ -1036,8 +1048,17 @@ impl App {
                 } else if let Some(g) = self.gesture.take() {
                     // two fingers have brought the middle of a sheet so close that the die lying
                     // there - it has come into sight under them - nearly fills the window: in they go
+                    // - into that die, however large the sheet around it still is, and whatever a finger
+                    // that is slower to lift does on its way off the glass
                     if g.mode == 1 && !self.diving && self.child_size() >= INTO {
+                        let d = self.die_in_view();
+                        let f = Self::facing(&self.frame_of(d).m).0;
+                        let c = self.store.ensure_child(d, slot_of(f, 0));
                         self.dive_on();
+                        self.loose = None;
+                        self.snap(c, (0.0, f64::INFINITY));
+                        host::frame();
+                        return;
                     }
                     // closer than the whole sheet, and not turned: that was a magnifying glass, and the view stays as it is
                     // (on the die the view rested on: fingers that have gone out of it, or into
@@ -1926,7 +1947,7 @@ impl App {
     /// this sheet, then the others. The note that is written in is not offered to
     /// itself, and the files of the program only when they are asked for: by a name
     /// that begins with `$`.
-    fn names_like(&self, said: &str, id: u32) -> Vec<(String, String)> {
+    fn names_like(&mut self, said: &str, id: u32) -> Vec<(String, String)> {
         let low = said.trim().to_lowercase();
         // (of a file, what is looked at is its path: `$:/act` finds `$:/src/act.rs`)
         let path = low.strip_prefix('$').map(|p| p.trim_start_matches([':', '/']).to_string());
@@ -1989,7 +2010,11 @@ impl App {
             }
         }
         found.sort_by(|a, b| (a.0, a.1, a.2.to_lowercase()).cmp(&(b.0, b.1, b.2.to_lowercase())));
-        found
+        // (after `@`, the other notebooks of the folder alone: see `books_like`)
+        if said.trim_start().starts_with('@') {
+            return self.books_like(said.trim_start()[1..].trim_start());
+        }
+        let mut out: Vec<(String, String)> = found
             .into_iter()
             .take(8)
             .map(|(_, _, name, to)| match (self.index.shared_by(&name).is_empty(), to) {
@@ -1997,7 +2022,134 @@ impl App {
                 (false, Target::Sketch { g, .. }) => (format!("^s{g}|{name}"), format!("{name} · {}", self.whereabouts(&to))),
                 _ => (name.clone(), name),
             })
-            .collect()
+            .collect();
+        // (and where there is room after the notes of this notebook: the other notebooks whose names go with
+        // what is written, and then the notes of other notebooks whose names do)
+        if !low.is_empty() && out.len() < 8 {
+            let more = self.books_like(said.trim());
+            out.extend(more.into_iter().take(8 - out.len()));
+        }
+        if low.chars().count() >= 2 && out.len() < 8 && !said.contains('/') {
+            let more = self.notes_elsewhere(&low);
+            out.extend(more.into_iter().take(8 - out.len()));
+        }
+        out
+    }
+
+    /// How well a name goes with what is written: it begins with it, a word of it does, or it holds it.
+    fn goes_with(name: &str, low: &str) -> Option<u8> {
+        let n = name.to_lowercase();
+        if low.is_empty() || n.starts_with(low) {
+            Some(0)
+        } else if n.split(|c: char| !c.is_alphanumeric()).any(|w| !w.is_empty() && w.starts_with(low)) {
+            Some(1)
+        } else if n.contains(low) {
+            Some(2)
+        } else {
+            None
+        }
+    }
+
+    /// The notes of the other notebooks of the folder whose names go with what is written. What the notes of a
+    /// notebook are called is asked of the launcher or the app the first time it is needed: they are offered
+    /// once it is known.
+    fn notes_elsewhere(&mut self, low: &str) -> Vec<(String, String)> {
+        if !self.library.here {
+            return Vec::new();
+        }
+        let others: Vec<(String, String)> = self.library.books.iter().filter(|b| !b.id.is_empty() && b.id != self.store.book && b.id != self.library.me).map(|b| (b.id.clone(), b.title.clone())).collect();
+        let mut found: Vec<(u8, usize, String, String)> = Vec::new();
+        for (id, title) in others {
+            match self.library.names.get(&id) {
+                Some(notes) => {
+                    for (n, name) in notes {
+                        if let Some(r) = Self::goes_with(name, low) {
+                            found.push((r, name.chars().count(), format!("@{id}/^b{n}|{name}"), format!("{name} · ⧉ {title}")));
+                        }
+                    }
+                }
+                None => {
+                    if self.library.asked.insert(id.clone()) {
+                        host::library(2, &id);
+                    }
+                }
+            }
+        }
+        found.sort();
+        found.into_iter().take(8).map(|(_, _, w, shown)| (w, shown)).collect()
+    }
+
+    /// The other notebooks of the folder whose names go with `said` - or, once `said` is a notebook's name for links
+    /// and a stroke (`k3f9…/`), the notes of that notebook whose names go with what follows. A notebook is written by
+    /// its name for links and shown by what it is called; one that has no name for links yet is given one when it is
+    /// chosen (`@+` and its file).
+    fn books_like(&mut self, said: &str) -> Vec<(String, String)> {
+        let lib = &self.library;
+        if !lib.here {
+            return Vec::new();
+        }
+        let rank = |name: &str, low: &str| -> Option<u8> { Self::goes_with(name, low) };
+        // (before the stroke stands a notebook: its name for links - or what it is called, as it was typed or chosen)
+        let named = said.split_once('/').and_then(|(book, rest)| {
+            let book = book.trim();
+            if lib.books.iter().any(|b| b.id == book) && mark::valid_book(book) {
+                return Some((book.to_string(), rest.to_string()));
+            }
+            let low = book.to_lowercase();
+            let mut same = lib.books.iter().filter(|b| !b.id.is_empty() && (b.title.to_lowercase() == low || b.file.to_lowercase() == low));
+            match (same.next(), same.next()) {
+                (Some(b), None) => Some((b.id.clone(), rest.to_string())),
+                _ => None,
+            }
+        });
+        if let Some((id, rest)) = named.as_ref().map(|(a, b)| (a.as_str(), b.as_str())) {
+            let Some(notes) = lib.names.get(id) else {
+                if !self.library.asked.contains(id) {
+                    self.library.asked.insert(id.to_string());
+                    host::library(2, id);
+                }
+                return Vec::new();
+            };
+            let title = lib.title_of(id).unwrap_or(id).to_string();
+            let low = rest.trim().to_lowercase();
+            let mut found: Vec<(u8, usize, String, u32)> = notes.iter().filter_map(|(n, name)| rank(name, &low).map(|r| (r, name.chars().count(), name.clone(), *n))).collect();
+            found.sort();
+            return found.into_iter().take(8).map(|(_, _, name, n)| (format!("@{id}/^b{n}|{name}"), format!("{name} · ⧉ {title}"))).collect();
+        }
+        let low = said.trim().to_lowercase();
+        let mut found: Vec<(u8, String, String)> = lib
+            .books
+            .iter()
+            .filter(|b| b.id.is_empty() || (b.id != self.store.book && b.id != lib.me))
+            .filter_map(|b| rank(&b.title, &low).or_else(|| rank(&b.file, &low).map(|r| r + 3)).map(|r| (r, b.title.clone(), if b.id.is_empty() { format!("+{}", b.file) } else { b.id.clone() })))
+            .collect();
+        found.sort_by(|a, b| (a.0, a.1.to_lowercase()).cmp(&(b.0, b.1.to_lowercase())));
+        found.into_iter().take(8).map(|(_, title, id)| (format!("@{id}|{}", title.replace(['|', ']', '['], " ")), format!("⧉ {title}"))).collect()
+    }
+
+    /// A notebook that has just been given a name for links is linked to where it was chosen - if the note is
+    /// still being written in there, and what was typed after the `[[` still stands before the caret.
+    pub fn write_link_to_book(&mut self, note: u32, start: usize, said: &str, id: &str) {
+        let Some(ed) = self.edit.clone().filter(|e| e.id == note) else { return };
+        let Some(text) = self.store.block(ed.die, ed.face, ed.id).map(|b| b.text.clone()) else { return };
+        let at = ed.s.min(text.len());
+        if start > at || !text.is_char_boundary(start) || !text.is_char_boundary(at) || text[start..at] != *said {
+            return;
+        }
+        let title = self.library.books.iter().find(|b| b.id == id).map(|b| b.title.replace(['|', ']', '['], " ")).unwrap_or_default();
+        self.suggest = Some(Suggest { id: note, start, prefix: said.to_string(), items: vec![(format!("@{id}|{title}"), title)], pick: 0 });
+        self.suggest_accept(0);
+    }
+
+    /// What the host has told may change what is offered for the link being written: it is asked anew.
+    pub fn suggest_live_again(&mut self) {
+        if let Some(sg) = &mut self.suggest {
+            sg.prefix.push('\u{0}');
+        }
+        if self.suggest.is_none() && self.suggest_live.is_none() {
+            self.suggest_live = self.link_being_written().map(|c| (c.0, c.1));
+        }
+        self.suggest_update();
     }
 
     /// Something was typed: if that was in a link, names are offered for it from now on.
@@ -2041,6 +2193,14 @@ impl App {
     pub fn suggest_accept(&mut self, i: usize) {
         let Some(sg) = self.suggest.take() else { return };
         let (Some((name, _)), Some(ed)) = (sg.items.get(i), self.edit.clone()) else { return };
+        if let Some(file) = name.strip_prefix("@+") {
+            let file = file.split('|').next().unwrap_or("").to_string();
+            self.library.naming = Some((file.clone(), sg.id, sg.start, sg.prefix.clone()));
+            self.suggest_live = None;
+            host::library(3, &file);
+            host::frame();
+            return;
+        }
         let Some(text) = self.store.block(ed.die, ed.face, ed.id).map(|b| b.text.clone()) else { return };
         let at = ed.s.min(text.len());
         if ed.id != sg.id || sg.start > at || !text.is_char_boundary(sg.start) {
@@ -3715,6 +3875,11 @@ impl App {
                 }
             }
             BtnId::Nib(n) => self.nib = n,
+            BtnId::GoBook(i) => {
+                if let Some(inc) = self.library.incoming.get(i).cloned() {
+                    self.go_book(&inc.book, &format!("^b{}", inc.from));
+                }
+            }
             BtnId::Go(t) => {
                 self.map = false;
                 self.close_prompt();
@@ -3740,8 +3905,22 @@ impl App {
         if !matches!(kind, PromptKind::DieName(_)) {
             self.map = false;
         }
+        self.prompt_at = None;
         self.prompt = Some(Prompt { kind, text: text.to_string(), s: 0, e: text.len(), pick: None });
         host::edit(text, 0, text.len());
+    }
+
+    /// Where in the words of the field a press `dx` from where they begin falls: between the two letters nearest to it.
+    fn caret_in_field(&mut self, text: &str, dx: f64) -> usize {
+        let mut best = (0usize, dx.abs());
+        for (i, ch) in text.char_indices() {
+            let end = i + ch.len_utf8();
+            let d = (self.meas.raw(0, 15.0, &text[..end]) - dx).abs();
+            if d < best.1 {
+                best = (end, d);
+            }
+        }
+        best.0
     }
 
     /// Ask for the tags of a sheet.
@@ -3788,6 +3967,7 @@ impl App {
     }
 
     pub fn close_prompt(&mut self) {
+        self.prompt_at = None;
         if self.prompt.take().is_some() {
             host::blur();
         }
@@ -3967,6 +4147,11 @@ impl App {
             host::open(name);
             return;
         }
+        if let Some((id, to)) = mark::book_link(name) {
+            let (id, to) = (id.to_string(), to.to_string());
+            self.go_book(&id, &to);
+            return;
+        }
         // (a roll of the die, and a step on a board, are links that do something)
         if let Some(filter) = crate::query::rolled_filter(name) {
             self.roll(&filter);
@@ -3999,6 +4184,77 @@ impl App {
             None if mark::marker_tag(name) => self.open_prompt(PromptKind::Find, &format!("#{}", name.trim())),
             None => self.make_note(name, from),
         }
+    }
+
+    /// Follow a link into another notebook: the launcher or the app opens it, where the link leads.
+    /// (Opened in a browser alone there is nobody to open it: that is said.)
+    pub fn go_book(&mut self, id: &str, to: &str) {
+        if id == self.store.book || (self.library.here && id == self.library.me) {
+            // (a link into this very notebook)
+            if to.is_empty() {
+                self.go_deep("");
+            } else {
+                let to = to.to_string();
+                self.follow(&to, None);
+            }
+        } else if !self.library.here {
+            // (nobody has told of a folder - a browser alone: the file that was last known to be that notebook
+            // is opened beside this one, if any is known. Or nobody has told of it *yet*, in a notebook just
+            // opened: the page knows whether it still waits for that answer, and then asks the folder itself.
+            // Where the link leads nowhere, it says so: see `library_says`, "nowhere")
+            let file = self.store.beside.get(id).cloned().unwrap_or_default();
+            self.blur();
+            host::library(4, &format!("{file}\t{to}\t{id}"));
+        } else if !self.library.books.iter().any(|b| b.id == id) {
+            self.toast(self.t().no_such_book);
+        } else {
+            self.blur();
+            host::library(1, &format!("{id}\t{to}"));
+        }
+    }
+
+    /// Go to what an address says after its `#go=`: a note (`^b12`, or a name), a sheet (`§^b12`: the sheet that
+    /// note lies on; `§3.2`: sheet 2 of die 3), a die (`⬡^b12`, `⬡3`: its first sheet that holds something) - or,
+    /// with nothing, the first sheet. What is not there is not made: nothing happens.
+    pub fn go_deep(&mut self, what: &str) {
+        self.sync_index();
+        let what = what.trim();
+        let face_of = |app: &Self, s: &str| -> Option<(usize, usize)> {
+            if s.starts_with('^') {
+                return match app.index.resolve(s)? {
+                    Target::Block { die, face, .. } | Target::Sketch { die, face, .. } => Some((die, face)),
+                    Target::Face { die, face } => Some((die, face)),
+                    Target::Source(_) => None,
+                };
+            }
+            let mut p = s.split('.');
+            let d: usize = p.next()?.trim().parse().ok()?;
+            let f: usize = p.next().map(|f| f.trim().parse().ok()).unwrap_or(Some(usize::MAX))?;
+            (d < app.store.dice.len()).then_some((d, f))
+        };
+        let t = if what.is_empty() {
+            let d = self.store.origin.min(self.store.dice.len().saturating_sub(1));
+            Some(Target::Face { die: d, face: 0 })
+        } else if let Some(s) = what.strip_prefix('§') {
+            face_of(self, s).filter(|f| f.1 < 6).map(|(die, face)| Target::Face { die, face })
+        } else if let Some(s) = what.strip_prefix('⬡') {
+            face_of(self, s).map(|(die, face)| {
+                let face = if s.starts_with('^') && face < 6 { face } else { (0..6).find(|&f| !self.store.dice[die].faces[f].blocks.is_empty()).unwrap_or(0) };
+                Target::Face { die, face }
+            })
+        } else {
+            self.index.resolve(what)
+        };
+        self.close_prompt();
+        self.map = false;
+        self.review = None;
+        if let Some(t) = t {
+            self.blur();
+            if !self.go_to(&t) {
+                self.toast(self.t().not_on_sheet);
+            }
+        }
+        host::frame();
     }
 
     /// One of the notes that bear a name has been chosen.

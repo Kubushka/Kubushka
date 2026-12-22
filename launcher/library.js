@@ -114,7 +114,97 @@ function renew(fresh, old) {
 
 /// What a notebook's file says of it - or null, if the file is not a notebook.
 /// The form of what is kept about the notebooks between two runs.
-const KEPT = 3;
+const KEPT = 4;
+
+// ---- a notebook's name for links
+//
+// Notes of one notebook link into another by its name for links: `[[@k3f9m2q8xw4t/Some note]]`. The notebook
+// keeps that name in its notes (the store's `id`); the launcher gives one to each notebook it makes or copies, and
+// to one that is linked to before it has one. Two notebooks of a folder never share one - but copies made by a
+// program that keeps folders alike may, and then the one that is no such copy is meant, or else the latest.
+
+const SIGNS = 'abcdefghijkmnpqrstuvwxyz23456789';
+const newBookId = () => Array.from({ length: 12 }, () => SIGNS[crypto.randomInt(SIGNS.length)]).join('');
+const validBook = (id) => typeof id === 'string' && /^[a-z0-9]{6,32}$/.test(id);
+
+/// The text of a page's notes, and where it lies.
+function storeOf(html) {
+  const at = html.indexOf(STORE);
+  if (at < 0) return null;
+  const a = at + STORE.length, b = html.indexOf('</script>', a);
+  return b < 0 ? null : { a, b, text: html.slice(a, b) };
+}
+
+/// The page with `id` as the notebook's name for links: nothing else of it is changed. Null for a page whose
+/// notes cannot be read - or are under lock: the name lies inside too, and only the notebook can write there.
+function withBookId(html, id) {
+  const st = storeOf(html);
+  if (!st || !validBook(id)) return null;
+  let s;
+  try { s = JSON.parse(st.text); } catch (_) { return null; }
+  if (!s || typeof s !== 'object' || Array.isArray(s) || s.locked) return null;
+  let text = st.text.trim();
+  if (typeof s.id === 'string' && s.id) {
+    // (the notebook writes its name for links before everything else that could be called so)
+    const was = JSON.stringify('id') + ':' + JSON.stringify(s.id);
+    if (!text.includes(was)) return null;
+    text = text.replace(was, JSON.stringify('id') + ':' + JSON.stringify(id));
+  } else {
+    if (!text.startsWith('{')) return null;
+    text = '{"id":' + JSON.stringify(id) + (text.slice(1).trim().startsWith('}') ? '' : ',') + text.slice(1);
+  }
+  try { if (JSON.parse(text).id !== id) return null; } catch (_) { return null; }
+  return html.slice(0, st.a) + text + html.slice(st.b);
+}
+
+/// What a notebook holds, to be searched and linked to from outside: its sheets (title, tags), its dice (names),
+/// its notes (number, where they lie, text, name) and the links of its notes into other notebooks. Of a notebook
+/// under lock nothing but its name for links. (What lies aside - the hidden sheets - is not counted: it is not shown.)
+function contents(html) {
+  const st = storeOf(html);
+  const out = { book: '', locked: false, sheets: [], dice: [], notes: [], links: [] };
+  if (!st) return out;
+  let s;
+  try { s = JSON.parse(st.text); } catch (_) { return out; }
+  if (!s || typeof s !== 'object') return out;
+  if (validBook(s.id)) out.book = s.id;
+  if (s.locked) { out.locked = true; return out; }
+  // (as the program reads a heading: see `plain_title` in src/mark.rs)
+  const plain = (t) => t.split('**').join('').split('==').join('').split('~~').join('').replace(/[*`]/g, '').trim();
+  const LINK = /\[\[@([a-z0-9]{6,32})(?:\/([^\]|\n]*))?(?:\|[^\]\n]*)?\]\]/g;
+  (Array.isArray(s.dice) ? s.dice : []).forEach((d, die) => {
+    if (!d || typeof d !== 'object') return;
+    if (typeof d.n === 'string' && d.n.trim()) out.dice.push({ die, name: d.n.trim() });
+    (Array.isArray(d.f) ? d.f : []).forEach((f, face) => {
+      if (!f || typeof f !== 'object') return;
+      const notes = Array.isArray(f.b) ? f.b : [];
+      const title = typeof f.n === 'string' ? f.n.trim() : '', tags = typeof f.t === 'string' ? f.t.trim() : '';
+      if (notes.length || title || tags) out.sheets.push({ die, face, title, tags, notes: notes.length, first: notes.length && Array.isArray(notes[0]) ? notes[0][0] | 0 : 0 });
+      for (const n of notes) {
+        if (!Array.isArray(n) || typeof n[5] !== 'string') continue;
+        const text = n[5], id = n[0] | 0;
+        let fence = false, name = '';
+        const lines = text.split('\n');
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (/^[ \t]*(```|~~~)/.test(line)) { fence = !fence; continue; }
+          if (fence) continue;
+          if (i === 0) { const h = /^[ \t]{0,3}#{1,6}[ \t]+(.*)$/.exec(line); if (h) name = plain(h[1]); }
+          // (what stands between two backticks is code, as in the program: no link)
+          if (line.includes('[[@')) for (const m of line.replace(/`[^`]*`/g, '').matchAll(LINK)) out.links.push({ from: id, book: m[1], to: (m[2] || '').trim() });
+        }
+        out.notes.push({ id, die, face, text, name });
+      }
+    });
+  });
+  return out;
+}
+
+/// How a note begins, to be shown in a line: its first line that says something, without the signs of its marks.
+const headOf = (text, most = 60) => {
+  const line = (text.split('\n').find((l) => l.trim() && !/^[ \t]*(```|~~~|---)/.test(l)) || '').replace(/^[ \t]*(#{1,6}|[-*+>]|\d+[.)])[ \t]+/, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/[*_~=`]/g, '').trim();
+  return line.length > most ? line.slice(0, most - 1) + '…' : line;
+};
 
 function inspect(html) {
   const at = html.indexOf(STORE);
@@ -122,12 +212,13 @@ function inspect(html) {
   const a = at + STORE.length, b = html.indexOf('</script>', a);
   // (what is counted is what is shown: of a notebook that keeps how it works out of
   // sight, the sheets and notes that explain it are not its contents)
-  const info = { fresh: true, locked: false, plain: false, sheets: 0, notes: 0, todo: 0, aside: 0, title: '' };
+  const info = { fresh: true, locked: false, plain: false, sheets: 0, notes: 0, todo: 0, aside: 0, title: '', book: '' };
   let s = null;
   try { s = JSON.parse(html.slice(a, b < 0 ? a : b)); } catch (_) { return info; }
   if (!s || typeof s !== 'object') return info;
   info.locked = !!s.locked;
   info.plain = !!s.plain;
+  info.book = validBook(s.id) ? s.id : '';
   const prog = program(html);
   if (prog) Object.assign(info, { version: prog.version, mark: prog.mark });
   const dice = Array.isArray(s.dice) ? s.dice : [];
@@ -373,7 +464,8 @@ class Library {
       const e = this.index[String(model)];
       if (!e || !e.template || !e.info) throw new Error('bad_kind');
       await fsp.copyFile(this.full(String(model)), this.full(file), fs.constants.COPYFILE_EXCL);
-      // (the copy is a notebook like any other: it is no template itself)
+      // (the copy is a notebook like any other: it is no template itself, and has a name for links of its own)
+      await this.renameForLinks(file);
       this.entry(file).color = color | 0;
       this.keep();
       return file;
@@ -386,6 +478,7 @@ class Library {
       if (at < 0 || html.slice(a, b).trim() !== '{}') throw new Error('bad_kind');
       html = html.slice(0, a) + '{"plain":1}' + html.slice(b);
     }
+    html = withBookId(html, newBookId()) || html;
     await fsp.mkdir(this.dir, { recursive: true });
     await fsp.writeFile(this.full(file), html, { flag: 'wx' });
     const e = this.entry(file);
@@ -417,6 +510,7 @@ class Library {
     const to = n + '.html';
     await this.mine(file);
     await fsp.copyFile(this.full(file), this.full(to), fs.constants.COPYFILE_EXCL);
+    await this.renameForLinks(to);
     const e = this.entry(to);
     e.color = (this.index[file] || {}).color || 0;
     this.keep();
@@ -442,11 +536,143 @@ class Library {
       const n = ok ? this.freeName(path.basename(from)) : '';
       if (!n) { refused.push(path.basename(from)); continue; }
       await fsp.copyFile(from, this.full(n + '.html'), fs.constants.COPYFILE_EXCL);
+      // (a notebook that comes from elsewhere keeps its name for links - unless one of the folder has that already)
+      const own = (inspect(await fsp.readFile(this.full(n + '.html'), 'utf8')) || {}).book;
+      if (own && Object.entries(this.index).some(([f, e]) => f !== n + '.html' && e && e.info && e.info.book === own)) await this.renameForLinks(n + '.html');
       this.entry(n + '.html');
       taken.push(n);
     }
     this.keep();
     return { taken, refused };
+  }
+
+  /// A copy gets a name for links of its own (one under lock cannot: see `withBookId`).
+  async renameForLinks(file) {
+    const html = await fsp.readFile(this.full(file), 'utf8');
+    const named = withBookId(html, newBookId());
+    if (named) await writeAtomic(this.full(file), named);
+  }
+
+  // ---- the notebooks among each other: names for links, and what they hold
+
+  /// The notebook of the folder that has this name for links - of copies that share it, the one that is no copy
+  /// made by a program that keeps folders alike, or else the latest.
+  fileOf(id) {
+    if (!validBook(id)) return null;
+    const all = Object.entries(this.index).filter(([, e]) => e && e.info && e.info.book === id);
+    const copy = (f) => /sync-conflict|conflicted copy|\(conflict/i.test(f);
+    all.sort(([f, e], [g, x]) => copy(f) - copy(g) || (x.mtime || 0) - (e.mtime || 0));
+    return all.length ? all[0][0] : null;
+  }
+
+  /// The notebooks of the folder as a notebook is told of them: name for links, what it is called, file.
+  shelf() {
+    return Object.entries(this.index)
+      .filter(([, e]) => e && e.info)
+      .map(([file, e]) => ({ id: e.info.book || '', title: file.replace(/\.html?$/i, ''), file }))
+      .sort((a, b) => a.title.localeCompare(b.title));
+  }
+
+  /// Gives a notebook of the folder a name for links, if it has none, and says what it is (null: it cannot have one).
+  async nameForLinks(file) {
+    await this.mine(file);
+    const html = await fsp.readFile(this.full(file), 'utf8');
+    const has = (inspect(html) || {}).book;
+    if (has) return has;
+    const id = newBookId();
+    const named = withBookId(html, id);
+    if (!named) return null;
+    await writeAtomic(this.full(file), named);
+    return id;
+  }
+
+  /// What a notebook of the folder holds (see `contents`), read once for each state of its file.
+  async inside(file) {
+    if (!this.held) this.held = new Map();
+    let st;
+    try { st = await fsp.stat(this.full(file)); } catch (_) { this.held.delete(file); return null; }
+    const known = this.held.get(file);
+    if (known && known.mtime === st.mtimeMs && known.size === st.size) return known.c;
+    let c;
+    try { c = contents(await fsp.readFile(this.full(file), 'utf8')); } catch (_) { return null; }
+    this.held.set(file, { mtime: st.mtimeMs, size: st.size, c });
+    return c;
+  }
+
+  /// The note that is nearest to a place in a notebook (see `go_deep` in the program), as `^b12` - a notebook that
+  /// carries an earlier Kubushka cannot be shown a sheet or a die from outside, but it can be led to a note: the note
+  /// itself, the first note of the sheet, the first note of the die. Nothing where there is none.
+  async nearOf(file, at) {
+    at = String(at || '').trim();
+    let m = /^[§⬡]?\^b(\d+)/.exec(at);
+    if (m) return '^b' + m[1];
+    if (!at) return '';
+    const c = await this.inside(file);
+    if (!c) return '';
+    const first = (sheets) => { const sh = sheets.find((x) => x.first); return sh ? '^b' + sh.first : ''; };
+    if ((m = /^§(\d+)\.(\d+)$/.exec(at))) return first(c.sheets.filter((x) => x.die === +m[1] && x.face === +m[2]));
+    if ((m = /^⬡(\d+)$/.exec(at))) return first(c.sheets.filter((x) => x.die === +m[1]));
+    if (at[0] === '§' || at[0] === '⬡') return '';
+    const low = at.toLowerCase(), n = c.notes.find((x) => x.name && x.name.toLowerCase() === low);
+    return n ? '^b' + n.id : '';
+  }
+
+  /// What the notes of a notebook are called: [number, name] of each note that begins with a heading.
+  async names(id) {
+    const file = this.fileOf(id);
+    const c = file && (await this.inside(file));
+    return c ? c.notes.filter((n) => n.name).map((n) => [n.id, n.name]) : null;
+  }
+
+  /// The notes of the other notebooks of the folder that link into the notebook of the name `id`.
+  async linksInto(id, self) {
+    if (!validBook(id)) return [];
+    const out = [];
+    for (const [file, e] of Object.entries(this.index)) {
+      if (!e || !e.info || file === self || !e.info.book || e.info.book === id) continue;
+      const c = await this.inside(file);
+      if (!c || !c.links.some((l) => l.book === id)) continue;
+      for (const l of c.links) {
+        if (l.book !== id) continue;
+        const n = c.notes.find((x) => x.id === l.from);
+        out.push({ book: e.info.book, title: file.replace(/\.html?$/i, ''), from: l.from, head: n ? headOf(n.text) : '', to: l.to });
+      }
+    }
+    return out;
+  }
+
+  /// What is found inside the notebooks of the folder: of each, its sheets (by title and tags), its dice (by name)
+  /// and its notes (by what they say) in which all the words that are asked for stand - with where they lie,
+  /// for the notebook to be opened there (see `go_deep` in the program).
+  async search(q, most = 400) {
+    const words = String(q || '').toLocaleLowerCase().split(/\s+/).filter(Boolean).slice(0, 12);
+    if (!words.length) return [];
+    const has = (t) => { const low = t.toLocaleLowerCase(); return words.every((w) => low.includes(w)); };
+    const out = [];
+    let left = most;
+    const files = Object.entries(this.index).filter(([, e]) => e && e.info && !e.info.locked).sort(([, a], [, b]) => (b.mtime || 0) - (a.mtime || 0));
+    for (const [file] of files) {
+      if (left <= 0) break;
+      const c = await this.inside(file);
+      if (!c) continue;
+      const found = [];
+      const sheetName = (die, face) => { const sh = c.sheets.find((x) => x.die === die && x.face === face); return (sh && sh.title) || ''; };
+      for (const sh of c.sheets) if ((sh.title || sh.tags) && has(sh.title + ' ' + sh.tags)) found.push({ kind: 'sheet', go: '§' + sh.die + '.' + sh.face, title: sh.title, tags: sh.tags, text: '' });
+      for (const d of c.dice) if (has(d.name)) found.push({ kind: 'die', go: '⬡' + d.die, title: d.name, tags: '', text: '' });
+      for (const n of c.notes) {
+        if (!has(n.text)) continue;
+        const low = n.text.toLocaleLowerCase(), i = low.indexOf(words[0]);
+        const line = n.text.slice(n.text.lastIndexOf('\n', i) + 1).split('\n')[0];
+        found.push({ kind: 'note', go: '^b' + n.id, title: n.name || headOf(n.text), tags: sheetName(n.die, n.face), text: n.name && headOf(line, 120) !== n.name ? headOf(line, 120) : '' });
+      }
+      if (!found.length) continue;
+      // (what is found by its name comes before what is found in a text)
+      const rank = (x) => (x.kind === 'note' ? (has(x.title) ? 2 : 3) : x.kind === 'sheet' ? 0 : 1);
+      found.sort((a, b) => rank(a) - rank(b));
+      out.push({ file, name: file.replace(/\.html?$/i, ''), found: found.slice(0, Math.min(left, 60)), more: Math.max(0, found.length - 60) });
+      left -= Math.min(found.length, 60);
+    }
+    return out;
   }
 
   setColor(file, color) {
@@ -470,4 +696,4 @@ class Library {
   }
 }
 
-module.exports = { Library, inspect, cleanName, writeAtomic, parts, program, renew, later };
+module.exports = { Library, inspect, cleanName, writeAtomic, parts, program, renew, later, contents, withBookId, validBook, headOf };

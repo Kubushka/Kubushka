@@ -39,6 +39,7 @@ mod sys {
         pub fn h_field(on: u32, x: f64, y: f64, w: f64, font: f64, lh: f64, ink: u32, rtl: u32, face: u32, top: f64, bot: f64, p: *const u8, n: usize);
         pub fn h_blur();
         pub fn h_open(p: *const u8, n: usize);
+        pub fn h_library(kind: u32, p: *const u8, n: usize);
         pub fn h_save();
         pub fn h_copy(p: *const u8, n: usize);
         pub fn h_cursor(i: u32);
@@ -144,6 +145,7 @@ mod sys {
     pub unsafe fn h_field(on: u32, x: f64, y: f64, w: f64, font: f64, lh: f64, ink: u32, rtl: u32, face: u32, top: f64, bot: f64, p: *const u8, n: usize) {}
     pub unsafe fn h_blur() {}
     pub unsafe fn h_open(p: *const u8, n: usize) {}
+    pub unsafe fn h_library(kind: u32, p: *const u8, n: usize) {}
     pub unsafe fn h_save() {}
     pub unsafe fn h_copy(p: *const u8, n: usize) {}
     pub unsafe fn h_cursor(i: u32) {}
@@ -510,6 +512,13 @@ pub fn blur() {
 }
 pub fn open(url: &str) {
     unsafe { sys::h_open(url.as_ptr(), url.len()) }
+}
+/// Ask the launcher or the app about the other notebooks of the folder: 1 open one (`name<TAB>what in it`),
+/// 2 what the notes of one are called (its name for links), 3 give one a name for links (its file).
+/// What they answer comes back through `library`. And 4, where there is no launcher and no app: open the file
+/// that lies beside this notebook's (`file<TAB>what in it<TAB>the notebook's name for links`; no file: none is known).
+pub fn library(kind: u32, what: &str) {
+    unsafe { sys::h_library(kind, what.as_ptr(), what.len()) }
 }
 /// Ask the host to write the whole notebook, program included, to a file.
 pub fn save_file() {

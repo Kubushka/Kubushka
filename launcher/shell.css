@@ -171,6 +171,22 @@ h1 { margin: 0; font: bold 46px/1 var(--serif); letter-spacing: -.01em; }
 .new .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 
 .nothing { grid-column: 1 / -1; padding: 7vh 0 0; text-align: center; }
+/* what is found inside the notebooks: a list, notebook by notebook */
+#grid.inside { display: flex; flex-direction: column; gap: 18px; }
+.found h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font: 600 17px var(--serif); }
+.found h3 .ribbon { position: static; width: 10px; height: 18px; border-radius: 2px; }
+.found .nb { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: start; }
+.found .nb:hover { text-decoration: underline; }
+.hit { display: flex; align-items: baseline; gap: 10px; width: 100%; box-sizing: border-box; min-height: 38px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: 15px var(--serif); text-align: start; cursor: pointer; }
+.hit:hover, .hit:focus-visible { background: rgba(var(--ink), .08); }
+.hit:focus-visible { outline: 2px solid rgb(var(--blue)); outline-offset: 1px; }
+.hit .kind { flex: 0 0 18px; opacity: .6; text-align: center; }
+.hit .what { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hit .what b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit .what i { opacity: .72; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit .where { flex: 0 1 30%; opacity: .55; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
+.found .more { margin: 4px 10px; opacity: .6; font-style: italic; }
+.phone .hit { min-height: 48px; }
 .nothing svg { width: 120px; height: 120px; opacity: .5; }
 .nothing h2 { margin: 12px 0 4px; font: bold 26px var(--serif); }
 .nothing p { margin: 0 auto 20px; max-width: 30em; font: italic 17px/1.4 var(--serif); color: rgba(var(--ink), .64); }

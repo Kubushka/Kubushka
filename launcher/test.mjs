@@ -36,6 +36,12 @@ if (shots) mkdirSync(shots, { recursive: true });
 
 const freePort = () => new Promise((res) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 const sha = (file) => createHash('sha1').update(readFileSync(file)).digest('hex');
+/// A notebook's name for links (the store's `id`), and the page without it.
+const storeText = (html) => { const a = html.indexOf('id="store">'); return a < 0 ? '' : html.slice(a, html.indexOf('</script>', a)); };
+const nameOf = (file) => (/"id":"([a-z0-9]{6,32})"/.exec(storeText(readFileSync(file, 'utf8'))) || [])[1] || '';
+const unnamed = (file) => { const html = readFileSync(file, 'utf8'), st = storeText(html); return html.replace(st, st.replace(/\{"id":"[a-z0-9]{6,32}"\}/, '{}').replace(/"id":"[a-z0-9]{6,32}",?/, '')); };
+/// Two notebooks alike but for their names for links - which they both have, and which differ.
+const twins = (a, b) => unnamed(a) === unnamed(b) && !!nameOf(a) && !!nameOf(b) && nameOf(a) !== nameOf(b);
 
 // ---------------------------------------------------------------- a display nobody sees
 let display = null, xvfb = null;
@@ -335,8 +341,8 @@ try {
   const diary = await book('Diary.html');
   await until(async () => (await probe(diary)).blocks > 20, 15000);
   let tabs = await tabsNow();
-  check('a new notebook is given a name, a kind and a colour: it is a file in the folder - the notebook as it was built, nothing added - and opens in a tab, in the language of the launcher',
-    offered[0] === 'Notebook' && offered[2] && offered[1].join('|') === 'with the first notes|empty' && existsSync(join(dirs.lib, 'Diary.html')) && sha(join(dirs.lib, 'Diary.html')) === sha(join(root, 'kubushka.html')) &&
+  check('a new notebook is given a name, a kind and a colour: it is a file in the folder - the notebook as it was built, with nothing added but its name for links - and opens in a tab, in the language of the launcher',
+    offered[0] === 'Notebook' && offered[2] && offered[1].join('|') === 'with the first notes|empty' && existsSync(join(dirs.lib, 'Diary.html')) && unnamed(join(dirs.lib, 'Diary.html')) === readFileSync(join(root, 'kubushka.html'), 'utf8') && /^[a-z2-9]{12}$/.test(nameOf(join(dirs.lib, 'Diary.html'))) &&
     tabs.length === 1 && tabs[0][0] === 'Diary' && tabs[0][1] && tabs[0][3] && /\?lang=en$/.test(diary.target.url) && /^http:\/\/[0-9a-f]{12}\.kubushka\.localhost\/Diary\.html/.test(diary.target.url) && !(await onStart()),
     JSON.stringify([offered, tabs, diary.target.url]));
   windowShot('window-notebook.png');
@@ -531,7 +537,7 @@ try {
   const renamed = [existsSync(join(dirs.lib, 'Journal.html')), existsSync(join(dirs.lib, 'Diary.html')), (await card('Journal.html'))[3]];
   await menu('Journal.html', 'duplicate');
   await until(() => card('Journal 2.html'));
-  const copied = existsSync(join(dirs.lib, 'Journal 2.html')) && sha(join(dirs.lib, 'Journal 2.html')) === sha(join(dirs.lib, 'Journal.html'));
+  const copied = existsSync(join(dirs.lib, 'Journal 2.html')) && twins(join(dirs.lib, 'Journal 2.html'), join(dirs.lib, 'Journal.html'));
   await menu('Journal 2.html');
   await shell.shot('menu.png');
   await shell.press('.menu .pip.c1');
@@ -542,7 +548,7 @@ try {
   await until(() => shell.ev('!!document.querySelector(".cap input")'));
   await shell.type('JOURNAL');
   await shell.key('Enter');
-  const refused = [await until(toastNow), existsSync(join(dirs.lib, 'Journal 2.html')), sha(join(dirs.lib, 'Journal.html')) === sha(join(dirs.lib, 'Journal 2.html'))];
+  const refused = [await until(toastNow), existsSync(join(dirs.lib, 'Journal 2.html')), twins(join(dirs.lib, 'Journal.html'), join(dirs.lib, 'Journal 2.html'))];
   await menu('Journal 2.html', 'delete');
   const sure = await until(() => shell.ev('(document.querySelector(".confirm p") || {}).textContent'));
   await shell.shot('delete.png');
@@ -619,7 +625,7 @@ try {
   await tabX('Blank one 2');
   await shell.press('#tabs .home');
   await atStart();
-  const twin = [sha(join(dirs.lib, 'Blank one 2.html')) === sha(join(dirs.lib, 'Blank one.html')), await badge('Blank one 2.html'), await badge('Blank one.html')];
+  const twin = [twins(join(dirs.lib, 'Blank one 2.html'), join(dirs.lib, 'Blank one.html')), await badge('Blank one 2.html'), await badge('Blank one.html')];
   await menu('Blank one.html', 'no longer a template');
   await until(async () => !(await badge('Blank one.html')));
   await shell.press('#new');
@@ -851,6 +857,114 @@ try {
     const again2 = !!own && await until(async () => (await tabsNow()).length === 1), still = await loose.ev('window.theSame');
     check('… it goes back among the tabs by its button, comes out again when its tab is pulled down, and goes both ways with Ctrl+Shift+D; opened once more it is not opened twice', once === 1 && back && pulling && pulled && docked && again2 && still === 1, JSON.stringify([once, back, pulling, pulled, docked, again2, still]));
     if (own) own.close();
+  }
+
+  // -- notebooks of the folder link into each other - a link leads into the other one, where it points; what links
+  // into a notebook is known in it; one without a name for links is given one when it is linked to -, and the
+  // overview finds what is inside them: sheets by their titles and tags, dice by their names, single notes
+  {
+    const html = readFileSync(join(root, 'kubushka.html'), 'utf8');
+    const withStore = (st) => html.replace(/(<script type="application\/json" id="store">)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(st) + b);
+    const cam = { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] };
+    writeFileSync(join(dirs.lib, 'Linked A.html'), withStore({ v: 1, stamp: '', rev: 3, lang: 'en', id: 'aaaaaa1111', next: 10, cam,
+      dice: [{ f: [{ b: [[1, 0.08, 0.08, 0.5, 0.03, '# Alpha\nsee [[@bbbbbb2222/^b5|the deep note]] and [[@bbbbbb2222|Linked B]]']] }, {}, {}, {}, {}, {}] }] }));
+    writeFileSync(join(dirs.lib, 'Linked B.html'), withStore({ v: 1, stamp: '', rev: 3, lang: 'en', id: 'bbbbbb2222', next: 10, cam,
+      dice: [{ n: 'Quarry die', f: [{ b: [[4, 0.08, 0.08, 0.5, 0.03, '# Beta\nfront words']] }, { n: 'Granite sheet', t: '#stone', b: [[5, 0.1, 0.1, 0.5, 0.03, '# Deep note\nabout granite and marble']] }, {}, {}, {}, {}] }] }));
+    writeFileSync(join(dirs.lib, 'Unnamed.html'), withStore({ v: 1, stamp: '', rev: 3, lang: 'en', next: 10, cam, dice: [{ f: [{ b: [[1, 0.1, 0.1, 0.5, 0.03, '# Unnamed\nno name for links yet']] }, {}, {}, {}, {}, {}] }] }));
+    // (and a notebook that carries an earlier Kubushka, which cannot be told where to go: KUBUSHKA_EARLIER names a real one,
+    // else it is this one without the word for that)
+    const older = (process.env.KUBUSHKA_EARLIER ? readFileSync(process.env.KUBUSHKA_EARLIER, 'utf8') : html.replace('go: (what) =>', 'gone: (what) =>')).replace(/^(version\s*=\s*")[^"]+(")/m, (_, a, b) => a + '0.0.9' + b);
+    writeFileSync(join(dirs.lib, 'Older stone.html'), older.replace(/(<script type="application\/json" id="store">)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify({ v: 1, stamp: '', rev: 3, lang: 'en', next: 30, cam,
+      dice: [{ f: [{ b: [[20, 0.08, 0.08, 0.5, 0.03, '# Old front\nwords']] }, {}, { n: 'Basalt sheet', b: [[21, 0.1, 0.1, 0.5, 0.03, '# Basalt note\nabout basalt']] }, { b: [[22, 0.1, 0.1, 0.5, 0.03, '# Pumice note\nlight']] }, {}, {}] }] }) + b));
+    await shell.press('#tabs .home');
+    await atStart();
+    await until(async () => (await card('Linked A.html')) && (await card('Linked B.html')) && (await card('Unnamed.html')) && (await card('Older stone.html')));
+    const hitsNow = () => shell.ev('document.querySelectorAll(".hit").length ? [...document.querySelectorAll(".found")].map((f) => [f.querySelector("h3").textContent, [...f.querySelectorAll(".hit")].map((h) => h.dataset.go + " " + h.querySelector(".kind").textContent + " " + h.querySelector(".what b").textContent)]) : null');
+    const seekFor = async (words) => { await shell.ev('(() => { const f = document.querySelector("#find"); f.value = ""; f.dispatchEvent(new Event("input")); document.querySelector("#grid").replaceChildren(); })()'); await shell.press('#find'); await shell.type(words); return until(hitsNow); };
+    await shell.press('#inside');
+    const toggled = await shell.ev('[document.querySelector("#inside").getAttribute("aria-pressed"), document.querySelector("#find").placeholder]');
+    const granite = await seekFor('granite');
+    const quarry = await seekFor('quarry');
+    const nothing = await (async () => { await shell.ev('(() => { const f = document.querySelector("#find"); f.value = ""; f.dispatchEvent(new Event("input")); })()'); await shell.press('#find'); await shell.type('zzqqxx'); return until(() => shell.ev('(document.querySelector("#grid .nothing") || {}).textContent')); })();
+    await seekFor('granite');
+    await shell.shot('inside.png');
+    // (what is found opens its notebook there)
+    await shell.press('.hit[data-go="^b5"]');
+    const b = await book('Linked B.html');
+    await until(() => b.ev('!!(window.kubushka && kubushka.probe)'), 15000);
+    const opened = await until(async () => { const q = await probe(b); return q.front && q.front[1] === 1 && q.front; }, 8000);
+    // (the notebook asks the folder about the others, at its own address)
+    const askB = (path, body) => b.ev(`fetch('.kubushka/${path}${body ? '?' + new URLSearchParams(body) : ''}').then(async (r) => [r.status, r.status === 200 ? await r.json() : null])`);
+    const told = await askB('books');
+    const into = await askB('in');
+    // (what is found in a notebook that carries an earlier Kubushka is gone to as well: the first note of the sheet
+    // that was found, the note that was found - in a notebook that is opened for it, and in one that lies open)
+    await shell.press('#tabs .home');
+    await atStart();
+    const basalt = await seekFor('basalt');
+    await shell.press('.hit[data-go="§0.2"]');
+    const old = await book('Older stone.html');
+    await until(() => old.ev('!!(window.kubushka && kubushka.probe)'), 15000);
+    const oldSheet = await until(async () => { const q = await probe(old); return q.front && q.front[1] === 2 && !(await old.ev('!!kubushka.go')); }, 12000);
+    await shell.press('#tabs .home');
+    await atStart();
+    await seekFor('pumice');
+    await shell.press('.hit[data-go="^b22"]');
+    const oldNote = await until(async () => { const q = await probe(old); return q.front && q.front[1] === 3 && (await tabsNow()).find((x) => x[0] === 'Older stone')?.[1]; }, 12000);
+    const oldCard = ((await card('Older stone.html')) || []).join(' ');
+    // (given a name for links, it keeps it - though its own program knows of none and saves without it)
+    const stoneName = ((await askB('name', { file: 'Older stone.html' }))[1] || {}).id || '';
+    await sleep(800);
+    await old.click(900, 600);
+    await sleep(250);
+    await old.type('kept by the old program');
+    await old.key('Escape');
+    let stoneKept = false;
+    for (let i = 0; i < 10 && !stoneKept; i++) {
+      await old.ev('kubushka.save()');
+      await sleep(900);
+      stoneKept = !!stoneName && readFileSync(join(dirs.lib, 'Older stone.html'), 'utf8').includes('kept by the old program') && nameOf(join(dirs.lib, 'Older stone.html')) === stoneName && !(await old.ev('!!kubushka.ex.touched()'));
+    }
+    old.close();
+    await tabX('Older stone');
+    // (a link from another notebook: it is followed there, into the note it points to)
+    await shell.press('#tabs .home');
+    await atStart();
+    // (the chip pressed again: what was found is taken away at once, and the notebooks are laid out as before)
+    await seekFor('granite');
+    await shell.press('#inside');
+    const backOut = !!(await until(() => shell.ev('!document.querySelector(".hit") && !document.querySelector("#grid.inside") && document.querySelector("#inside").getAttribute("aria-pressed") === "false"'), 3000));
+    await shell.ev('(() => { const f = document.querySelector("#find"); f.value = ""; f.dispatchEvent(new Event("input")); return 1; })()');
+    await until(() => shell.ev('!!document.querySelector(\'.book[data-file="Linked A.html"]\')'));
+    await shell.ev('document.querySelector(\'.book[data-file="Linked A.html"]\').click()');
+    const a = await book('Linked A.html');
+    await until(() => a.ev('!!(window.kubushka && kubushka.probe)'), 15000);
+    const askA = (path, body) => a.ev(`fetch('.kubushka/${path}${body ? '?' + new URLSearchParams(body) : ''}').then(async (r) => [r.status, r.status === 200 ? await r.json() : null])`);
+    const names = await askA('names', { id: 'bbbbbb2222' });
+    // (B is shown at its first sheet again, so that following the link has somewhere to go)
+    await b.ev('kubushka.go("§0.0")');
+    await until(async () => (await probe(b)).front[1] === 0);
+    await until(() => a.ev('(() => { kubushka.mirror(); return [...document.querySelectorAll("#mirror a")].some((x) => x.textContent.trim().startsWith("the deep note")); })()'), 8000);
+    await a.ev('(() => { kubushka.mirror(); [...document.querySelectorAll("#mirror a")].find((x) => x.textContent.trim().startsWith("the deep note")).click(); })()');
+    const followed = await until(async () => { const t = await tabsNow(); const q = await probe(b); return t.find((x) => x[0] === 'Linked B')?.[1] && q.front[1] === 1 && [t.map((x) => x[0] + (x[1] ? '*' : '')).join(), q.front]; }, 8000);
+    // (a notebook without a name for links is given one when a link to it is written)
+    const named = await askA('name', { file: 'Unnamed.html' });
+    const nowNamed = nameOf(join(dirs.lib, 'Unnamed.html'));
+    const refusedName = await askA('name', { file: '../x.html' });
+    const noSuch = await askA('go', { id: 'zzzzzz9999', to: '' });
+    a.close();
+    b.close();
+    await tabX('Linked A');
+    await tabX('Linked B');
+    await shell.press('#tabs .home');
+    await atStart();
+    check('notebooks of the folder link into each other: a link is followed into the other notebook, to the note it points to; a notebook learns from the folder which notebooks there are, what their notes are called and what links into it, and one without a name for links is given one; the overview finds inside them sheets by title and tags, dice by name, and single notes, notebook by notebook - and opens a notebook where something was found, one that carries an earlier Kubushka too, which also keeps the name for links it is given',
+      toggled[0] === 'true' && toggled[1] === 'find inside the notebooks' && JSON.stringify(granite) === JSON.stringify([['Linked B', ['§0.1 ▢ Granite sheet', '^b5 ¶ Deep note']]]) && JSON.stringify(quarry) === JSON.stringify([['Linked B', ['⬡0 ⬡ Quarry die']]]) && /zzqqxx/.test(nothing || '')
+      && JSON.stringify(basalt) === JSON.stringify([['Older stone', ['§0.2 ▢ Basalt sheet', '^b21 ¶ Basalt note']]]) && !!oldSheet && !!oldNote && stoneKept && backOut
+      && !!opened && told[0] === 200 && told[1].me === 'bbbbbb2222' && told[1].books.some((x) => x.id === 'aaaaaa1111' && x.title === 'Linked A') && told[1].books.some((x) => x.file === 'Unnamed.html' && x.id === '')
+      && into[0] === 200 && JSON.stringify(into[1].in.map((x) => [x.book, x.title, x.from, x.to])) === JSON.stringify([['aaaaaa1111', 'Linked A', 1, '^b5'], ['aaaaaa1111', 'Linked A', 1, '']])
+      && JSON.stringify(names) === JSON.stringify([200, { names: [[4, 'Beta'], [5, 'Deep note']] }]) && !!followed && named[0] === 200 && named[1].id === nowNamed && /^[a-z2-9]{12}$/.test(nowNamed) && refusedName[0] === 404 && noSuch[0] === 404,
+      JSON.stringify({ toggled, granite, quarry, nothing, basalt, oldSheet, oldNote, oldCard, stoneName, stoneKept, backOut, opened, told, into, names, followed, named, nowNamed, refusedName, noSuch }));
   }
 
   // -- quitting asks for every notebook that is not saved

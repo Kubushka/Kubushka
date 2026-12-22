@@ -495,6 +495,22 @@ pub struct MediaBox {
     pub h: f64,
 }
 
+/// Can these letters be a notebook's name for links? Six to thirty-two of `a`-`z` and `0`-`9`.
+pub fn valid_book(id: &str) -> bool {
+    (6..=32).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+}
+
+/// A link into another notebook - `@name`, `@name/Note` or `@name/^b12` - as the name
+/// of that notebook, and what in it is meant (nothing: the notebook itself).
+pub fn book_link(name: &str) -> Option<(&str, &str)> {
+    let rest = name.trim().strip_prefix('@')?;
+    let (id, to) = match rest.find('/') {
+        Some(i) => (&rest[..i], rest[i + 1..].trim()),
+        None => (rest, ""),
+    };
+    valid_book(id).then_some((id, to))
+}
+
 /// What the layout engine needs from the rest of the world.
 pub trait Ctx {
     /// The handle and size of the media at an address.
@@ -840,9 +856,16 @@ pub fn inline(
                                 toks.push(tok(open + 2 + p + 1, j, style | LINK, li));
                             }
                             _ => {
-                                toks.push(marker(i, open + 2, style));
-                                let mut tk = tok(open + 2, j, style | LINK, li);
-                                if name.starts_with('^') {
+                                // (into another notebook: what is meant in it is shown - or, of the notebook
+                                // itself, what it is called; the name it goes by for links is not)
+                                let skip = match book_link(name) {
+                                    Some((id, to)) if !to.is_empty() => inner.find('/').map(|k| k + 1).filter(|_| inner.trim_start().starts_with('@') && id.len() < inner.len()),
+                                    _ => None,
+                                };
+                                let from = open + 2 + skip.unwrap_or(0);
+                                toks.push(marker(i, from, style));
+                                let mut tk = tok(from, j, style | LINK, li);
+                                if name.starts_with('^') || book_link(name).is_some_and(|(_, to)| to.is_empty() || to.starts_with('^')) {
                                     tk.kind = TK::Ref;
                                 }
                                 toks.push(tk);
@@ -3836,6 +3859,13 @@ impl<'a> Flow<'a> {
             } else {
                 None
             };
+            // (a link that leads into another notebook says so: with an arrow that points out of this one)
+            if !edit && tk.link != 0 && self.out.links.get(tk.link as usize - 1).is_some_and(|l| l.kind == LinkKind::Wiki && book_link(&l.name).is_some()) {
+                let last = self.out.links.iter().take(tk.link as usize).last().map(|l| l.e as usize).unwrap_or(0);
+                if tk.e + 2 >= last {
+                    label = Some(format!("{}\u{2009}↗", label.as_deref().unwrap_or(&t[tk.s..tk.e])));
+                }
+            }
             // a day is written the same in every notebook, and shown the way the language spoken writes it
             if !edit && !tk.hidden && style & MONO == 0 && (tk.kind == TK::Day || tk.link != 0 || label.is_some()) {
                 if let Some(shown) = show_dates(label.as_deref().unwrap_or(&t[tk.s..tk.e])) {

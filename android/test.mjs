@@ -28,6 +28,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const apk = join(here, 'out/kubushka-debug.apk');
 for (const f of [apk, join(root, 'kubushka.html')]) if (!existsSync(f)) { console.error(`${f} is missing: run ./build.sh and ./android/build.sh first`); process.exit(2); }
 const built = readFileSync(join(root, 'kubushka.html'), 'utf8');
+// (a notebook the app makes is the notebook as it was built - and its name for links, which the app gives it)
+const storeText = (html) => { const a = html.indexOf('id="store">'); return a < 0 ? '' : html.slice(a, html.indexOf('</script>', a)); };
+const nameOf = (html) => (/"id":"([a-z0-9]{6,32})"/.exec(storeText(html)) || [])[1] || '';
+const unnamed = (html) => { const st = storeText(html); return html.replace(st, st.replace(/\{"id":"[a-z0-9]{6,32}"\}/, '{}').replace(/"id":"[a-z0-9]{6,32}",?/, '')); };
+const asBuiltAndNamed = (html) => unnamed(html) === built && nameOf(html).length === 12;
 const shots = process.env.SHOTS ? resolve(process.env.SHOTS) : null;
 if (shots) mkdirSync(shots, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'kubushka-android-'));
@@ -92,7 +97,13 @@ const finger = async (word, ms = 8000) => {
 };
 const backKey = async () => { sh('input keyevent 4'); await sleep(900); };
 /// Out of whatever of the system lies over the app.
-const backToApp = async () => { for (let i = 0; i < 5 && front() !== PKG; i++) await backKey(); return front() === PKG; };
+const backToApp = async () => {
+  // (what is in front is asked once the phone has come to rest: asked in the middle of a window going, it names the
+  // window that goes - and the way back, taken once more for that, leaves the app)
+  for (let i = 0; i < 5 && front() !== PKG; i++) { await backKey(); await sleep(500); }
+  if (front() !== PKG) { sh(`am start -W -n ${PKG}/.Main`); await sleep(1000); }
+  return front() === PKG;
+};
 
 // ---------------------------------------------------------------- the DevTools protocol, as much of it as is needed
 const PORT = 9300 + Math.floor(Math.random() * 600);
@@ -173,6 +184,16 @@ async function attach(target) {
       // (what a tap does, it does a moment after the finger is lifted)
       await sleep(380);
     },
+    /// Fingers on the glass, as they are now (none: all are lifted; fewer than before: the others are).
+    async fingers(pts) {
+      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 6, radiusY: 6, force: 0.5 })) });
+    },
+    async fingersDown(pts) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 6, radiusY: 6, force: 0.5 })) });
+    },
+    async fingersUp() {
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    },
     /// A finger that slides from one place to another.
     async slide(x0, y0, x1, y1) {
       await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 0, radiusX: 6, radiusY: 6, force: 0.5 }] });
@@ -182,10 +203,11 @@ async function attach(target) {
     },
     /// A finger on the middle of the first thing a selector finds (or of the one that says `words`).
     async press(selector, words) {
-      const where = () => page.ev(`(() => { const all = [...document.querySelectorAll(${JSON.stringify(selector)})]; const e = ${words === undefined ? 'all[0]' : `all.find((x) => x.textContent.trim() === ${JSON.stringify(words)})`}; if (!e) return null; e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width, r.height]; })()`);
-      // (a finger waits until what it is after stands still: the keyboard coming up moves a form)
+      const where = () => page.ev(`(() => { const all = [...document.querySelectorAll(${JSON.stringify(selector)})]; const e = ${words === undefined ? 'all[0]' : `all.find((x) => x.textContent.trim() === ${JSON.stringify(words)})`}; if (!e) return null; e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width, r.height, innerHeight, visualViewport ? visualViewport.height : 0, visualViewport ? visualViewport.offsetTop : 0]; })()`);
+      // (a finger waits until what it is after stands still, and the window with it: the keyboard coming up moves a form -
+      // a moment after it was asked for, so that standing still once is not enough)
       let at = await where();
-      for (let i = 0; at && i < 12; i++) { await sleep(110); const now = await where(); if (!now || (Math.abs(now[0] - at[0]) < 1 && Math.abs(now[1] - at[1]) < 1)) { at = now; break; } at = now; }
+      for (let i = 0, still = 0; at && i < 30 && still < 3; i++) { await sleep(110); const now = await where(); still = now && now.every((v, k) => Math.abs(v - at[k]) < 1) ? still + 1 : 0; at = now; }
       if (!at) throw new Error(`nothing to press: ${selector} ${words || ''}`);
       await page.tap(at[0], at[1]);
       return at;
@@ -318,8 +340,8 @@ try {
   await ready(diary);
   let tabs = await tabsNow();
   const where = await diary.ev('JSON.stringify([location.href, isSecureContext, !!(window.crypto && crypto.subtle), !!window.__kubushkaHost, innerWidth])').then(JSON.parse);
-  const asBuilt = createHash('sha1').update(pull(`${DIR}/Diary.html`)).digest('hex') === createHash('sha1').update(built).digest('hex');
-  check('a new notebook is given a name, a kind and a colour by touch: it is a file in the folder - the notebook as it was built, nothing added - and opens in a tab, at an address of its own that counts as safe, in the language of the app',
+  const asBuilt = asBuiltAndNamed(pull(`${DIR}/Diary.html`).toString('utf8'));
+  check('a new notebook is given a name, a kind and a colour by touch: it is a file in the folder - the notebook as it was built, nothing added but its name for links - and opens in a tab, at an address of its own that counts as safe, in the language of the app',
     files().join() === 'Diary.html' && asBuilt && tabs.length === 1 && tabs[0][0] === 'Diary' && tabs[0][1] && /^http:\/\/[0-9a-f]{12}\.kubushka\.localhost\/Diary\.html\?lang=en$/.test(where[0]) && where[1] && where[2] && where[3] && where[4] > 300,
     JSON.stringify([files(), asBuilt, tabs, where]));
   screen('notebook.png');
@@ -335,8 +357,8 @@ try {
   const info = inspect(saved);
   const pending = own('ls files/pending-* 2>/dev/null');
   check('what is written in a notebook is saved into its file, in place, by the notebook\'s own button - the tab says while it is not - and nothing is laid into the downloads instead',
-    dirty && clean && before === built && saved.includes(' written on a phone') && !!info && info.notes > 0 && saved.trimEnd().endsWith('</html>') && program(saved).mark === program(built).mark && files().join() === 'Diary.html' && files(DOWN).every((f) => !/Diary/.test(f)) && pending === '',
-    JSON.stringify([dirty, clean, before === built, saved.includes(' written on a phone'), info, files(), files(DOWN), pending]));
+    dirty && clean && asBuiltAndNamed(before) && saved.includes(' written on a phone') && !!info && info.notes > 0 && saved.trimEnd().endsWith('</html>') && program(saved).mark === program(built).mark && files().join() === 'Diary.html' && files(DOWN).every((f) => !/Diary/.test(f)) && pending === '',
+    JSON.stringify([dirty, clean, asBuiltAndNamed(before), saved.includes(' written on a phone'), info, files(), files(DOWN), pending]));
   await writeIn(diary, ' - twice');
   await diary.ev('kubushka.save(), 0');
   await until(async () => !(await touched(diary)));
@@ -572,11 +594,13 @@ try {
   await shell.press('.new .foot .chip.on');
   const fromTpl = await book('Journal 2.html');
   await ready(fromTpl);
-  const same = onDevice('Journal 2.html') === onDevice('Journal.html');
+  // (alike but for their names for links - which they both have, and which differ)
+  const [tplA, tplB] = [onDevice('Journal.html'), onDevice('Journal 2.html')];
+  const same = unnamed(tplA) === unnamed(tplB) && !!nameOf(tplA) && !!nameOf(tplB) && nameOf(tplA) !== nameOf(tplB);
   await home();
   const marks = [(await card('Journal.html'))[3], (await card('Journal 2.html'))[3]];
   await menu('Journal.html', WORDS.en.no_template);
-  check('an empty notebook keeps how it works out of sight; a notebook marked as a template can be copied into a new one, named after it: a file of its own with the same notes, and no template itself',
+  check('an empty notebook keeps how it works out of sight; a notebook marked as a template can be copied into a new one, named after it: a file of its own with the same notes and a name for links of its own, and no template itself',
     !!plainInfo && plainInfo.plain && plainInfo.fresh && named === 'Journal 2' && same && /template/.test(marks[0]) && marks[1] === '', JSON.stringify([plainInfo, named, same, marks]));
   for (const name of ['Plain', 'Journal 2']) { await tabX(name); await until(async () => !(await tabsNow()).some((t) => t[0] === name)); }
 
@@ -883,17 +907,174 @@ try {
   check('what somebody else writes into the file of a notebook that lies open is taken in at once - the app is told by the folder, and tells the notebook -, which stays saved; beside something unsaved it is taken in as well, and saving writes both',
     lvTold && lvThen[0] && !lvThen[1] && lvThen[2] === 1 && /\+1 ~0 −0 ⚠0/.test(lvThen[3]) && lvBoth && lvSaved, JSON.stringify([lvTold, lvThen, lvBoth, lvSaved]));
 
+  // ---------------------------------------------------------------- two fingers go into the die in the middle of a sheet
+  {
+    const cam = { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] };
+    push(built.replace(/(<script type="application\/json" id="store">)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify({ v: 1, stamp: '', rev: 3, lang: 'en', next: 10, cam,
+      dice: [{ f: [{ b: [[1, 0.08, 0.08, 0.5, 0.03, '# Outer\nthe sheet around the die'], [2, 0.5, 0.5, 0.2, 0.02, 'mid']] }, {}, {}, {}, {}, {}] }] }) + b), `${DIR}/Pinch.html`);
+    await shell.ev('launcher.ask("books").then(() => 1)');
+    await until(() => card('Pinch.html'), 15000);
+    await shell.press('.book[data-file="Pinch.html"] .cover');
+    const pg = await book('Pinch.html');
+    await ready(pg);
+    await until(async () => !(await probe(pg)).flying, 5000);
+    const [w, h] = await pg.ev('JSON.stringify([innerWidth, innerHeight])').then(JSON.parse);
+    // (the middle of the sheet - the second note begins there - is slid into the window, a little beside its middle)
+    const middle = async () => JSON.parse(await pg.ev('JSON.stringify((window.kubushka || window.alea).locate("^b2"))'));
+    for (let i = 0; i < 8; i++) {
+      const m = await middle();
+      const [dx, dy] = [w / 2 - 20 - m[0], h * 0.4 - m[1]];
+      if (Math.abs(dx) < 40 && Math.abs(dy) < 60) break;
+      const step = (v) => Math.max(-w * 0.45, Math.min(w * 0.45, v));
+      await pg.slide(w / 2, h / 2, w / 2 + step(dx), h / 2 + step(dy));
+      await until(async () => !(await probe(pg)).flying, 3000);
+    }
+    const at = await middle();
+    const rest = await probe(pg);
+    // (two fingers spread beside the middle of the sheet, in one go, and lift one after the other)
+    const [cx, cy] = [w / 2 + 25, h * 0.4 + 70];
+    await pg.fingersDown([[cx - 30, cy]]);
+    await sleep(60);
+    await pg.fingersDown([[cx - 30, cy], [cx + 30, cy]]);
+    for (let i = 1; i <= 16; i++) { const d = 30 + 85 * i / 16; await pg.fingers([[cx - d, cy], [cx + d, cy]]); await sleep(16); }
+    await sleep(350);
+    const under = await probe(pg);
+    await pg.fingers([[cx - 115, cy]]);
+    await sleep(50);
+    await pg.fingers([[cx - 112, cy + 2]]);
+    await sleep(40);
+    await pg.fingersUp();
+    await sleep(300);
+    const inside = await until(async () => { const q = await probe(pg); return !q.flying && !q.diving && q.here !== 0 ? q : null; }, 8000);
+    const unsavedBy = await touched(pg);
+    pg.close();
+    await tabX('Pinch');
+    await sleep(600);
+    if (await barNow().catch(() => null)) await shell.press('#bar .chip', 'close anyway').catch(() => {});
+    await home();
+    check('two fingers that spread on a sheet - beside the middle of the window, lifted one after the other - go into the die in the middle of that sheet once it has come into sight under them, and its sheet is shown as it is read',
+      rest.here === 0 && at[0] > 0 && at[0] < w && at[1] > 0 && at[1] < h && under.here === 0 && under.dive === 1 && under.k > rest.k * 3 && !!inside && inside.here === inside.base && Math.abs(inside.k / rest.k - 1) < 0.02,
+      JSON.stringify([[w, h], at, rest.k, [under.k, under.dive, under.here], inside && [inside.k, inside.here, inside.base], unsavedBy]));
+  }
+
+  // ---------------------------------------------------------------- notebooks that link into each other, and what is found inside them
+  {
+    const withStore = (st) => built.replace(/(<script type="application\/json" id="store">)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(st) + b);
+    const cam = { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] };
+    push(withStore({ v: 1, stamp: '', rev: 3, lang: 'en', id: 'aaaaaa1111', next: 10, cam,
+      dice: [{ f: [{ b: [[1, 0.08, 0.08, 0.6, 0.05, '# Alpha\nsee [[@bbbbbb2222/^b5|the deep note]] and [[@bbbbbb2222|Linked B]]']] }, {}, {}, {}, {}, {}] }] }), `${DIR}/Linked A.html`);
+    push(withStore({ v: 1, stamp: '', rev: 3, lang: 'en', id: 'bbbbbb2222', next: 10, cam,
+      dice: [{ n: 'Quarry die', f: [{ b: [[4, 0.08, 0.08, 0.5, 0.03, '# Beta\nfront words']] }, { n: 'Granite sheet', t: '#stone', b: [[5, 0.1, 0.1, 0.5, 0.03, '# Deep note\nabout granite and marble']] }, {}, {}, {}, {}] }] }), `${DIR}/Linked B.html`);
+    push(withStore({ v: 1, stamp: '', rev: 3, lang: 'en', next: 10, cam, dice: [{ f: [{ b: [[1, 0.1, 0.1, 0.5, 0.03, '# Unnamed\nno name for links yet']] }, {}, {}, {}, {}, {}] }] }), `${DIR}/Unnamed.html`);
+    // (and a notebook that carries an earlier Kubushka, which cannot be told where to go: KUBUSHKA_EARLIER names a real one,
+    // else it is this one without the word for that)
+    const older = (process.env.KUBUSHKA_EARLIER ? readFileSync(process.env.KUBUSHKA_EARLIER, 'utf8') : built.replace('go: (what) =>', 'gone: (what) =>')).replace(/^(version\s*=\s*")[^"]+(")/m, (_, a, b) => a + '0.0.9' + b);
+    push(older.replace(/(<script type="application\/json" id="store">)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify({ v: 1, stamp: '', rev: 3, lang: 'en', next: 30, cam,
+      dice: [{ f: [{ b: [[20, 0.08, 0.08, 0.5, 0.03, '# Old front\nwords']] }, {}, { n: 'Basalt sheet', b: [[21, 0.1, 0.1, 0.5, 0.03, '# Basalt note\nabout basalt']] }, { b: [[22, 0.1, 0.1, 0.5, 0.03, '# Pumice note\nlight']] }, {}, {}] }] }) + b), `${DIR}/Older stone.html`);
+    await shell.ev('launcher.ask("books").then(() => 1)');
+    await until(async () => (await card('Linked A.html')) && (await card('Linked B.html')) && (await card('Unnamed.html')) && (await card('Older stone.html')), 15000);
+    const hitsNow = () => shell.ev('document.querySelectorAll(".hit").length ? JSON.stringify([...document.querySelectorAll(".found")].map((f) => [f.querySelector("h3").textContent, [...f.querySelectorAll(".hit")].map((h) => h.dataset.go + " " + h.querySelector(".kind").textContent + " " + h.querySelector(".what b").textContent)])) : ""').then((v) => (v ? JSON.parse(v) : null));
+    const clear = () => shell.ev('(() => { const f = document.querySelector("#find"); f.value = ""; f.dispatchEvent(new Event("input")); document.querySelector("#grid").replaceChildren(); return 1; })()');
+    const seekFor = async (words) => { await clear(); await shell.press('#find'); await shell.type(words); return until(hitsNow); };
+    await shell.press('#inside');
+    // (the overview has just taken four notebooks in, and is busy with their pictures: what the finger did shows a moment later)
+    const chipNow = () => shell.ev('JSON.stringify([document.querySelector("#inside").getAttribute("aria-pressed"), document.querySelector("#find").placeholder, Math.round(document.querySelector("#inside").getBoundingClientRect().height)])').then(JSON.parse);
+    const toggled = (await until(async () => { const c = await chipNow(); return c[0] === 'true' && c; }, 5000)) || await chipNow();
+    const granite = await seekFor('granite');
+    const quarry = await seekFor('quarry');
+    await seekFor('granite');
+    screen('inside.png');
+    await shell.press('.hit[data-go="^b5"]');
+    const b = await book('Linked B.html');
+    await ready(b);
+    const opened = await until(async () => { const q = await probe(b); return q.front && q.front[1] === 1 && q.front; }, 10000);
+    const ask = (pg, path, said) => pg.ev(`fetch('.kubushka/${path}${said ? '?' + new URLSearchParams(said) : ''}').then(async (r) => JSON.stringify([r.status, r.status === 200 ? await r.json() : null]))`).then(JSON.parse);
+    const told = await ask(b, 'books');
+    const into = await ask(b, 'in');
+    await home();
+    // (what is found in a notebook that carries an earlier Kubushka is gone to as well)
+    const basalt = await seekFor('basalt');
+    await shell.press('.hit[data-go="§0.2"]');
+    const old = await book('Older stone.html');
+    await ready(old);
+    const oldSheet = await until(async () => { const q = await probe(old); return q.front && q.front[1] === 2 && !(await old.ev('!!kubushka.go')); }, 12000);
+    await home();
+    await seekFor('pumice');
+    await shell.press('.hit[data-go="^b22"]');
+    const oldNote = await until(async () => { const q = await probe(old); return q.front && q.front[1] === 3; }, 12000);
+    if (!oldNote) { screen('old-note.png'); console.log('  (the note of the older notebook was not gone to: ' + JSON.stringify([(await probe(old)).front, await shell.ev('JSON.stringify([...document.querySelectorAll(".hit")].map((h) => h.dataset.go))')]) + ')'); }
+    // (given a name for links, it keeps it - though its own program knows of none and saves without it)
+    const stoneName = ((await ask(old, 'name', { file: 'Older stone.html' }))[1] || {}).id || '';
+    await sleep(800);
+    await writeIn(old, ' kept by the old program');
+    let stoneKept = false;
+    for (let i = 0; i < 10 && !stoneKept; i++) {
+      await old.ev('kubushka.save(), 0');
+      await sleep(1200);
+      const now = onDevice('Older stone.html');
+      stoneKept = !!stoneName && now.includes('kept by the old program') && nameOf(now) === stoneName && !(await touched(old));
+    }
+    old.close();
+    await tabX('Older stone');
+    await home();
+    // (the chip pressed again: what was found is taken away at once, and the notebooks are laid out as before)
+    await seekFor('granite');
+    await shell.press('#inside');
+    const backOut = !!(await until(() => shell.ev('!document.querySelector(".hit") && !document.querySelector("#grid.inside") && document.querySelector("#inside").getAttribute("aria-pressed") === "false"'), 3000));
+    await shell.ev('(() => { const f = document.querySelector("#find"); f.value = ""; f.dispatchEvent(new Event("input")); return 1; })()');
+    await until(() => shell.ev(`!!document.querySelector('.book[data-file="Linked A.html"] .cover')`), 10000);
+    await sleep(300);
+    await shell.press('.book[data-file="Linked A.html"] .cover');
+    const a = await book('Linked A.html');
+    await ready(a);
+    const names = await ask(a, 'names', { id: 'bbbbbb2222' });
+    await b.ev('kubushka.go("§0.0")');
+    await until(async () => (await probe(b)).front[1] === 0);
+    await until(() => a.ev('(() => { kubushka.mirror(); return [...document.querySelectorAll("#mirror a")].some((x) => x.textContent.trim().startsWith("the deep note")); })()'), 10000);
+    await a.ev('(() => { kubushka.mirror(); [...document.querySelectorAll("#mirror a")].find((x) => x.textContent.trim().startsWith("the deep note")).click(); return 1; })()');
+    const followed = await until(async () => { const t = await tabsNow(); const q = await probe(b); return t.find((x) => x[0] === 'Linked B')?.[1] && q.front[1] === 1 && [t.map((x) => x[0] + (x[1] ? '*' : '')).join(), q.front]; }, 10000);
+    const named = await ask(a, 'name', { file: 'Unnamed.html' });
+    const nowNamed = (/"id":"([a-z0-9]{6,32})"/.exec(onDevice('Unnamed.html')) || [])[1] || '';
+    const noSuch = await ask(a, 'go', { id: 'zzzzzz9999', to: '' });
+    const made = /"id":"[a-z2-9]{12}"/.test(onDevice('Journal.html'));
+    a.close();
+    b.close();
+    // (both were looked at from elsewhere since they were opened: the app asks before it closes them)
+    for (const n of ['Linked A', 'Linked B']) {
+      await tabX(n);
+      await until(async () => (await barNow()) || !(await tabsNow()).some((x) => x[0] === n), 6000);
+      if (await barNow().catch(() => null)) await shell.press('#bar .chip', 'close anyway').catch(() => {});
+      await until(async () => !(await barNow()) && !(await tabsNow()).some((x) => x[0] === n), 6000);
+    }
+    await home();
+    check('notebooks of the folder link into each other on a phone too: a link is followed into the other notebook, to the note it points to; a notebook learns from the folder which notebooks there are, what their notes are called and what links into it, and one without a name for links is given one - as a notebook made here has one; the overview finds inside them sheets, dice and single notes, and opens a notebook where something was found - all of it by touch',
+      toggled[0] === 'true' && toggled[1] === 'find inside the notebooks' && toggled[2] >= 30 && JSON.stringify(granite) === JSON.stringify([['Linked B', ['§0.1 ▢ Granite sheet', '^b5 ¶ Deep note']]]) && JSON.stringify(quarry) === JSON.stringify([['Linked B', ['⬡0 ⬡ Quarry die']]])
+      && JSON.stringify(basalt) === JSON.stringify([['Older stone', ['§0.2 ▢ Basalt sheet', '^b21 ¶ Basalt note']]]) && !!oldSheet && !!oldNote && stoneKept && backOut
+      && !!opened && told[0] === 200 && told[1].me === 'bbbbbb2222' && told[1].books.some((x) => x.id === 'aaaaaa1111' && x.title === 'Linked A') && told[1].books.some((x) => x.file === 'Unnamed.html' && x.id === '')
+      && into[0] === 200 && JSON.stringify(into[1].in.map((x) => [x.book, x.title, x.from, x.to])) === JSON.stringify([['aaaaaa1111', 'Linked A', 1, '^b5'], ['aaaaaa1111', 'Linked A', 1, '']])
+      && JSON.stringify(names) === JSON.stringify([200, { names: [[4, 'Beta'], [5, 'Deep note']] }]) && !!followed && named[0] === 200 && named[1].id === nowNamed && /^[a-z2-9]{12}$/.test(nowNamed) && noSuch[0] === 404 && made,
+      JSON.stringify({ toggled, granite, quarry, basalt, oldSheet, oldNote, stoneName, stoneKept, backOut, opened, told, into, names, followed, named, nowNamed, noSuch, made }));
+  }
+
   // ---------------------------------------------------------------- saving by itself
   // (set in the app: a notebook is then saved a moment after the writing stops, and when the app is left)
   {
+    const setSaid = [];
+    // (what happens on the overview meanwhile is written down, to be said if the setting is not taken)
+    await shell.ev(`(() => { if (window.__log) return 1; window.__log = []; const p = document.querySelector('#panel'), t0 = performance.now(), say = (w) => window.__log.push(Math.round(performance.now() - t0) + ' ' + w);
+      new MutationObserver(() => say('panel hidden=' + p.hidden)).observe(p, { attributes: true, attributeFilter: ['hidden'] });
+      new MutationObserver(() => say('start=' + document.querySelector('#start').className)).observe(document.querySelector('#start'), { attributes: true, attributeFilter: ['class'] });
+      for (const k of ['click', 'keydown']) document.addEventListener(k, (e) => say(k + ' ' + (e.target.id || e.target.className || e.target.tagName) + (e.key ? ' ' + e.key : '')), true);
+      return 1; })()`);
     const setting = async (on) => {
       if (await shell.ev('document.querySelector("#panel").hidden')) await shell.press('#more');
-      await until(() => shell.ev('!document.querySelector("#panel").hidden'));
+      if (!(await until(() => shell.ev('!document.querySelector("#panel").hidden'), 5000))) setSaid.push('the settings did not open');
       const was = await shell.ev('JSON.stringify([...document.querySelectorAll("#panel [data-auto]")].map((c) => [c.textContent, c.getAttribute("aria-pressed")]))').then(JSON.parse);
       await shell.ev(`document.querySelector('#panel [data-auto="${on}"]').scrollIntoView({ block: 'center' })`);
       await sleep(300);
-      await shell.press(`#panel [data-auto="${on}"]`);
-      await until(() => shell.ev(`document.querySelector('#panel [data-auto="${on}"]').getAttribute('aria-pressed') === 'true'`), 6000);
+      const at = await shell.press(`#panel [data-auto="${on}"]`);
+      const took = await until(() => shell.ev(`document.querySelector('#panel [data-auto="${on}"]').getAttribute('aria-pressed') === 'true'`), 6000);
+      if (!took) { screen(`setting-${on}.png`); setSaid.push(await shell.ev('JSON.stringify(window.__log)')); setSaid.push([on, at, await shell.ev(`(() => { const e = document.elementFromPoint(${at[0]}, ${at[1]}), p = document.querySelector('#panel'); return JSON.stringify([e && (e.id || e.className || e.tagName), p.hidden, p.getBoundingClientRect().top, p.getBoundingClientRect().height, scrollY, innerHeight]); })()`)]); }
       if (on) screen('saving-by-itself.png');
       await shell.press('#more');
       await until(() => shell.ev('document.querySelector("#panel").hidden'));
@@ -919,7 +1100,7 @@ try {
     const auOff = !!(await until(() => swInto.ev('window.__kubushkaAuto === 0'), 6000));
     check('set to, the app has a notebook save itself a moment after the writing stops, and when the app is left - it is off until then, and can be turned off again',
       auOffered.length === 2 && auOffered[0][1] === 'true' && auOffered[1][1] === 'false' && auTold && auSaved && auClean && auLeft && auBack && auOff,
-      JSON.stringify([auOffered, auTold, auSaved, auClean, auLeft, auBack, auOff]));
+      JSON.stringify([auOffered, auTold, auSaved, auClean, auLeft, auBack, auOff, setSaid]));
   }
 
   // ---------------------------------------------------------------- notebooks that lie elsewhere, kept where they lie
@@ -992,7 +1173,8 @@ try {
   const farNew = await pageAt('.kubushka.localhost/Far%20away.html');
   const madePlace = !!farNew && /^http:\/\/x[0-9a-f]{11}\./.test(farNew.target.url);
   const madeAt = [`${DIR}/deeper`, DIR, DOWN, '/sdcard/Documents'].find((d) => files(d).includes('Far away.html')) || '';
-  const madeWhole = !!madeAt && madeAt !== DIR && pull(`${madeAt}/Far away.html`).toString('utf8') === built;
+  // (as built: with nothing in it - named for links or not, which a notebook outside the folder need not be)
+  const madeWhole = !!madeAt && madeAt !== DIR && unnamed(pull(`${madeAt}/Far away.html`).toString('utf8')) === built;
   if (farNew) {
     await ready(farNew);
     await writeIn(farNew, ' made far away');

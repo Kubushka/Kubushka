@@ -1752,7 +1752,8 @@ impl App {
                         let (mut missing, mut several) = (false, false);
                         if it.link != 0 && it.style & LINK != 0 {
                             if let Some(l) = lay.links.get(it.link as usize - 1) {
-                                missing = l.kind != LinkKind::Url && !mark::marker_tag(&l.name) && self.index.resolve(&l.name).is_none();
+                                missing = l.kind != LinkKind::Url && !mark::marker_tag(&l.name) && self.index.resolve(&l.name).is_none()
+                                    && mark::book_link(&l.name).is_none_or(|(id, _)| self.library.here && !self.library.books.iter().any(|b| b.id == id));
                                 several = !self.index.shared_by(&l.name).is_empty();
                             }
                         }
@@ -4222,9 +4223,14 @@ impl App {
             let back = self.index.backlinks(&t);
             // (and where it is spoken of without a link: one click makes the link)
             let said = self.mentions();
-            if !back.is_empty() || !said.is_empty() {
+            // (and the notes of other notebooks that link here)
+            let outside = match t {
+                Target::Block { id, .. } => self.incoming_to(id),
+                _ => Vec::new(),
+            };
+            if !back.is_empty() || !said.is_empty() || !outside.is_empty() {
                 let (px, pad) = (12.5, 9.0);
-                let mut chips: Vec<(String, Option<Target>, Option<u32>)> = Vec::new();
+                let mut chips: Vec<(String, Option<BtnId>, Option<u32>)> = Vec::new();
                 if !back.is_empty() {
                     chips.push((u.linked_from.to_string(), None, None));
                 }
@@ -4235,7 +4241,20 @@ impl App {
                         continue;
                     }
                     seen.push(origin);
-                    chips.push((label, Some(origin), None));
+                    chips.push((label, Some(BtnId::Go(origin)), None));
+                }
+                if !outside.is_empty() {
+                    chips.push((u.in_other_books.to_string(), None, None));
+                }
+                let mut met: Vec<(String, u32)> = Vec::new();
+                for i in outside.into_iter().take(12) {
+                    let inc = &self.library.incoming[i];
+                    if met.iter().any(|m| m.0 == inc.book && m.1 == inc.from) {
+                        continue;
+                    }
+                    met.push((inc.book.clone(), inc.from));
+                    let (a, b) = (first_shown(&inc.title, 22), first_shown(&inc.head, 30));
+                    chips.push((format!("⧉ {a} · {b}"), Some(BtnId::GoBook(i)), None));
                 }
                 if !said.is_empty() {
                     chips.push((u.mentioned_in.to_string(), None, None));
@@ -4243,7 +4262,7 @@ impl App {
                 for o in said {
                     if let Target::Block { die, face, id, .. } = o {
                         let label = self.store.block(die, face, id).map(|b| first_shown(&b.text, 30)).unwrap_or_default();
-                        chips.push((label, Some(o), Some(id)));
+                        chips.push((label, Some(BtnId::Go(o)), Some(id)));
                     }
                 }
                 let step = px * 2.2 + 4.0;
@@ -4287,7 +4306,7 @@ impl App {
                 for (label, origin, say) in chips {
                     let cw = match origin {
                         None => self.chip(x, y, &label, true, None, ITAL, px, pad),
-                        Some(o) => self.chip(x, y, &label, false, Some(BtnId::Go(o)), 0, px, pad),
+                        Some(o) => self.chip(x, y, &label, false, Some(o), 0, px, pad),
                     };
                     if let Some(id) = say {
                         self.chip(x + cw + 4.0, y, "[[ ]]", false, Some(BtnId::Mention(id)), MONO, px * 0.9, 6.0);
@@ -4352,6 +4371,7 @@ impl App {
             host::text(label, if side { x + bw - 12.0 - lw } else { x + 12.0 }, y + 25.0, ink(0.5));
             let (r0, r1) = if side { (x + 12.0, x + bw - 22.0 - lw) } else { (x + 22.0 + lw, x + bw - 12.0) };
             let from_right = mark::reads_rtl(&p.text).unwrap_or(side);
+            self.prompt_at = Some(([x, y, x + bw, y + 40.0], r0, r1, from_right));
             let tw = self.meas.raw(0, px, &p.text);
             host::font(if from_right { RTL } else { 0 }, px);
             host::text(&p.text, if from_right { r1 - tw } else { r0 }, y + 25.5, ink(0.95));

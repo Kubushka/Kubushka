@@ -33,9 +33,16 @@ const rich = withStore(built, full).replace('\n<script type="application/json" i
   .replace(/\n(<script[^>]*id="wasm")/, (_, a) => '\n' + kept + a);
 const sealed = withStore(built, '{"locked":1}').replace(/(<script type="application\/json" id="store">[\s\S]*?<\/script>)/, (_, a) => a + '\n<script type="application/octet-stream" id="vault">c2VhbGVk</script>');
 const earlier = built.replace(/^(version\s*=\s*")[^"]+(")/m, (_, a, b) => a + '0.0.9' + b);
+// (notebooks that link into each other: names for links, sheets with titles and tags, named dice, headings, links in code that are none)
+const linking = JSON.stringify({ v: 1, rev: 2, id: 'k3f9m2q8xw4t', dice: [
+  { n: ' Quarry die ', f: [{ n: 'Granite  sheet', t: '#stone #a', b: [note(5, '# Deep **note** ==x== `c`\nsee [[@bbbbbb2222/^b5|the deep note]] and [[@bbbbbb2222]] and [[@cccccc3333/ Some name |x]]'), note(6, '```\n[[@dddddd4444]]\n```\n[[@eeeeee5555/x]] and `[[@gggggg7777]]` as code')] }, { n: 'only a title' }, { t: '#only' }, {}, {}, {}] },
+  { f: [{ b: [note(7, '  ## Second\n- [[@bad]] [[@ffffff6666/^b2.3]]'), note(8, '#nospace\n')] }] },
+] });
 const files = {
   'built.html': built, 'rich.html': rich, 'sealed.html': sealed, 'plain.html': withStore(built, '{"plain":1}'), 'broken-store.html': withStore(built, '{"dice": [1, 2'),
   'list-store.html': withStore(built, '[1, 2]'), 'word-store.html': withStore(built, '"x"'), 'earlier.html': withStore(earlier, full), 'earlier-rich.html': rich.replace(/^(version\s*=\s*")[^"]+(")/m, (_, a, b) => a + '0.0.9' + b),
+  'linking.html': withStore(built, linking), 'linking-spaced.html': withStore(built, ' {"rev":1, "id":"abcdef1234", "dice":[]} '), 'linking-other-id.html': withStore(built, '{"id":"Not Valid","dice":[]}'),
+  'linking-sealed.html': withStore(built, '{"locked":1,"id":"abcdef1234"}'),
   'no-notebook.html': '<!DOCTYPE html><title>x</title><p>some page', 'half.html': built.slice(0, built.indexOf('id="wasm"') - 40), 'empty.html': '',
 };
 const paths = {};
@@ -77,6 +84,12 @@ for (const name of names) asks.push(['name', JSON.stringify(name)]);
 for (const [a, b] of pairs) asks.push(['later', a, b]);
 for (const [, f] of feet) asks.push(['foot', ...f, 3]);
 for (const [, f] of above) asks.push(['keys', ...f, 3]);
+const holding = Object.keys(files);
+for (const name of holding) asks.push(['contents', paths[name]]);
+const naming = [['built.html', 'qqqqqq1111'], ['plain.html', 'qqqqqq1111'], ['linking.html', 'zzzzzz9999'], ['linking-spaced.html', 'zzzzzz9999'], ['linking-other-id.html', 'zzzzzz9999'], ['sealed.html', 'zzzzzz9999'], ['linking-sealed.html', 'zzzzzz9999'], ['list-store.html', 'zzzzzz9999'], ['broken-store.html', 'zzzzzz9999'], ['built.html', 'No Good'], ['no-notebook.html', 'zzzzzz9999']];
+naming.forEach(([name, id], i) => asks.push(['named', paths[name], id, join(tmp, 'named-' + i)]));
+const heads = ['# A **heading** with [[a link]] and [[x|shown]]', '\n\n   \n```\ncode\n```', '---\n- [ ] a task that is long enough to be cut off somewhere along the way, as it is', '  3) numbered', '> quoted *words*', 'plain', ''];
+for (const h of heads) asks.push(['head', JSON.stringify(h), 40]);
 const run = spawnSync('java', ['-cp', out, 'io.github.kubushka.kubushka.CoreCheck'], { input: asks.map((a) => a.join('\t')).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 28 });
 if (run.status !== 0) { console.error(run.stderr); process.exit(2); }
 const said = run.stdout.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l));
@@ -100,6 +113,29 @@ for (const name of names) { const theirs = said[at++], mine = lib.cleanName(name
 for (const [a, b] of pairs) { const theirs = said[at++], mine = lib.later(a, b); check(`is ${JSON.stringify(a)} later than ${JSON.stringify(b)}: answered alike`, mine === theirs, JSON.stringify([mine, theirs])); }
 for (const [what, , want] of feet) { const theirs = said[at++]; check(`at the foot of the window, on an earlier Android: ${what}`, JSON.stringify(theirs) === JSON.stringify(want), JSON.stringify([theirs, want])); }
 for (const [what, , want] of above) { const theirs = said[at++]; check(`at the foot of the window: ${what}`, theirs === want, JSON.stringify([theirs, want])); }
+
+for (const name of holding) {
+  const theirs = said[at++], mine = lib.contents(files[name]);
+  check(`what ${name} holds, to be searched and linked to, is read alike`, JSON.stringify(mine) === JSON.stringify(theirs), JSON.stringify([mine, theirs]).slice(0, 1500));
+}
+naming.forEach(([name, id], i) => {
+  const theirs = said[at++], mine = lib.withBookId(files[name], id);
+  const made = theirs === true ? readFileSync(join(tmp, 'named-' + i), 'utf8') : null;
+  check(`${name} given the name for links ${id}: the same page, or refused alike`, mine === made && (mine === null) === (theirs === null), JSON.stringify([mine === null, theirs, mine && made && mine.length - made.length]));
+});
+for (const h of heads) { const theirs = said[at++]; check(`how ${JSON.stringify(h.slice(0, 20))} begins is said alike`, theirs === lib.headOf(h, 40), JSON.stringify([theirs, lib.headOf(h, 40)])); }
+{
+  const c = lib.contents(files['linking.html']);
+  check('what a notebook holds: its name for links, its sheets by title and tags, its named dice, its notes by their headings - and its links into other notebooks, not those in code',
+    c.book === 'k3f9m2q8xw4t' && JSON.stringify(c.sheets.map((x) => [x.die, x.face, x.title, x.tags])) === JSON.stringify([[0, 0, 'Granite  sheet', '#stone #a'], [0, 1, 'only a title', ''], [0, 2, '', '#only'], [1, 0, '', '']]) &&
+    JSON.stringify(c.dice) === JSON.stringify([{ die: 0, name: 'Quarry die' }]) && JSON.stringify(c.notes.map((n) => n.name)) === JSON.stringify(['Deep note x c', '', 'Second', '']) &&
+    JSON.stringify(c.links.map((l) => [l.from, l.book, l.to])) === JSON.stringify([[5, 'bbbbbb2222', '^b5'], [5, 'bbbbbb2222', ''], [5, 'cccccc3333', 'Some name'], [6, 'eeeeee5555', 'x'], [7, 'ffffff6666', '^b2.3']]),
+    JSON.stringify(c));
+  const named = lib.withBookId(files['built.html'], 'qqqqqq1111'), renamed = lib.withBookId(files['linking.html'], 'zzzzzz9999');
+  check('a notebook is given a name for links in its notes and nowhere else - a new one, or in place of the one it has -, and one under lock is not',
+    named.replace('{"id":"qqqqqq1111"}', '{}') === files['built.html'] && renamed.replace('"id":"zzzzzz9999"', '"id":"k3f9m2q8xw4t"') === files['linking.html'] && lib.withBookId(files['sealed.html'], 'zzzzzz9999') === null && lib.withBookId(files['built.html'], 'No Good') === null,
+    String(named && named.length));
+}
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `\n${failed} of ${n} failed` : `\nall well: ${n} checks`);

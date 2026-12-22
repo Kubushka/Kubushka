@@ -338,6 +338,14 @@ pub struct Store {
     pub unthreaded: bool,
     /// Told apart from every other notebook that was ever held here.
     pub born: u32,
+    /// The notebook's name for links from other notebooks (`[[@name]]`): given once, and kept
+    /// whatever the file is called and wherever it lies. Empty until it is given - by the
+    /// launcher or the app, or at the first saving.
+    pub book: String,
+    /// Where the notebooks lie that this one links into: their names for links, and what their files were
+    /// called when the launcher or the app last told of them. So a link into another notebook can be
+    /// followed where nobody tells of a folder - in a browser alone: the file beside this one is opened.
+    pub beside: BTreeMap<String, String>,
     /// The die the levels are counted from, and its level: the die a notebook began with
     /// is level 0. The dice in the middle of its sheets are level 1, those in theirs
     /// level 2 - and the die it lies in is level -1. (A die that is moved to another
@@ -370,6 +378,8 @@ impl Store {
             plain: false,
             unthreaded: false,
             born: fresh(),
+            book: String::new(),
+            beside: BTreeMap::new(),
             origin: 0,
             origin_level: 0,
             seen: Vec::new(),
@@ -672,6 +682,15 @@ impl Store {
     /// deleted, and whatever differs is kept twice.
     /// Says how many notes were added, changed, taken away, and kept twice.
     pub fn merge(&mut self, base: Option<&Store>, theirs: &Store) -> [usize; 4] {
+        // (the name for links the file has is the name it keeps: links into it are written with that one. Given
+        // to the file meanwhile - by the launcher, for a link - it is this notebook's from now on, whatever
+        // it took itself to be called)
+        if !theirs.book.is_empty() {
+            self.book = theirs.book.clone();
+        }
+        for (id, file) in &theirs.beside {
+            self.beside.entry(id.clone()).or_insert_with(|| file.clone());
+        }
         type Place = (usize, Vec<u8>);
         fn notes(s: &Store) -> BTreeMap<u32, (Place, usize, Block)> {
             let mut m = BTreeMap::new();
@@ -1403,6 +1422,22 @@ impl Store {
         json::esc(stamp, &mut o);
         o.push_str(",\"rev\":");
         json::num(self.rev as f64, &mut o);
+        if !self.book.is_empty() {
+            o.push_str(",\"id\":");
+            json::esc(&self.book, &mut o);
+        }
+        if !self.beside.is_empty() {
+            o.push_str(",\"beside\":{");
+            for (i, (id, file)) in self.beside.iter().enumerate() {
+                if i > 0 {
+                    o.push(',');
+                }
+                json::esc(id, &mut o);
+                o.push(':');
+                json::esc(file, &mut o);
+            }
+            o.push('}');
+        }
         if !self.lang.is_empty() {
             o.push_str(",\"lang\":");
             json::esc(&self.lang, &mut o);
@@ -1610,6 +1645,8 @@ impl Store {
         }
         s.sketches = Store::sketches_from(j.get("sk"));
         s.rev = j.get("rev").int();
+        s.book = book_of(j);
+        s.beside = beside_of(j);
         s.lang = j.get("lang").str().to_string();
         for c in j.get("cards").arr() {
             if !c.at(0).str().is_empty() {
@@ -1922,6 +1959,35 @@ pub struct LinkRec {
 /// How many of the notes that bear one name a link is written down for.
 const FAN: usize = 8;
 
+/// A name a notebook's file can have, to be opened beside this one: a page, and nothing that leads elsewhere.
+pub fn file_beside(name: &str) -> bool {
+    let low = name.to_lowercase();
+    (low.ends_with(".html") || low.ends_with(".htm")) && !name.starts_with('.') && name.chars().count() <= 200 && !name.chars().any(|c| matches!(c, '/' | '\\' | ':' | '?' | '#' | '%' | '<' | '>' | '"') || c.is_control())
+}
+
+/// Where the notebooks lie that a file's notebook links into, as the file says it.
+pub fn beside_of(j: &crate::json::J) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    if let crate::json::J::Obj(pairs) = j.get("beside") {
+        for (id, file) in pairs.iter().take(500) {
+            if crate::mark::valid_book(id) && file_beside(file.str()) {
+                out.insert(id.clone(), file.str().to_string());
+            }
+        }
+    }
+    out
+}
+
+/// The notebook's name for links, as a file says it - or nothing, where it says none that can be one.
+pub fn book_of(j: &crate::json::J) -> String {
+    let id = j.get("id").str();
+    if crate::mark::valid_book(id) {
+        id.to_string()
+    } else {
+        String::new()
+    }
+}
+
 #[derive(Default)]
 pub struct Index {
     pub epoch: u32,
@@ -1967,7 +2033,8 @@ impl Index {
                         ix.bears(title, Target::Block { die: di, face: fi, id: b.id, off: *off }, *off == 0);
                     }
                     for l in &sc.links {
-                        if l.kind != LinkKind::Url {
+                        // (a link into another notebook leads nowhere in this one: it has no thread here)
+                        if l.kind != LinkKind::Url && mark::book_link(&l.name).is_none() {
                             raw.push((di, fi, Origin::Block { id: b.id, s: l.s, e: l.e }, l.name.clone(), l.kind == LinkKind::Embed));
                         }
                     }
