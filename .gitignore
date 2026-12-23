@@ -7,6 +7,9 @@
 # the notebooks ./build.sh makes (kubushka.html, kitchen.html, nations.html, ...)
 /*.html
 
+# the notebooks of the research programme: a release carries them, packed (see research/en/README.md)
+/research/*/*.html
+
 # trials of one's own: cargo finds a program in examples/<name>/main.rs by itself
 /examples/
 
