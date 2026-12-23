@@ -236,11 +236,12 @@ pub extern "C" fn sharing(on: u32, now: f64) {
     host::frame();
 }
 
-/// Is the paper dark and the ink light (1), or the other way round?
+/// Is the paper dark and the ink light (1), or the other way round? The ink that no style names
+/// changes with it: the page asks its style sheets anew, and so every style is asked for anew.
 #[no_mangle]
 pub extern "C" fn night(on: u32, now: f64) {
     view::set_night(on != 0);
-    with(now, |_| ());
+    with(now, |app| renew_styles(app, true));
     host::frame();
 }
 
@@ -255,19 +256,22 @@ pub extern "C" fn cover(px: f64, now: f64) {
 /// words are measured anew, notes laid out anew, and (`all`) every style asked for anew.
 #[no_mangle]
 pub extern "C" fn styles_changed(all: u32, now: f64) {
-    with(now, |app| {
-        app.css_gen = app.css_gen.wrapping_add(1);
-        app.faces.clear();
-        app.meas.clear();
-        app.clear_layouts();
-        if all != 0 {
-            app.styles.clear();
-            app.tag_styles.clear();
-            app.note_keys.clear();
-            app.dom_cache.clear();
-        }
-    });
+    with(now, |app| renew_styles(app, all != 0));
     host::frame();
+}
+
+/// (`all`: the page has forgotten every style it was asked for, and with them their numbers)
+fn renew_styles(app: &mut App, all: bool) {
+    app.css_gen = app.css_gen.wrapping_add(1);
+    app.faces.clear();
+    app.meas.clear();
+    app.clear_layouts();
+    if all {
+        app.styles.clear();
+        app.tag_styles.clear();
+        app.note_keys.clear();
+        app.dom_cache.clear();
+    }
 }
 
 /// A style says something else than it did: what was painted with it is painted anew.

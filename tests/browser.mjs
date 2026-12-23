@@ -1903,6 +1903,20 @@ try {
     check('… and a number is read as it is written, whoever reads it', told.includes('1,236.75') && !told.includes('1.236,75') && await p.eval('kubushka.numbers()') === '1,234,567.5\n1,234', told.slice(0, 300));
     const day = await light();
     const pr0 = await p.probe();
+    // what the notebook's styles make of its notes: how much of the picture has the ground of each, and the inks
+    const grounds = () => p.eval(`(() => {
+      for (let i = 0; i < 3; i++) kubushka.ex.frame(performance.now() + 1);
+      const c = document.getElementById('paper'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let white = 0, red = 0;
+      for (let i = 0; i < d.length; i += 4) { if (d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255) white++; else if (d[i] === 243 && d[i + 1] === 223 && d[i + 2] === 189) red++; }
+      return [white, red, kubushka.inks().map((i) => i.toString(16)).sort().join(' ')];
+    })()`);
+    const alike = (x, y) => x[0] > 500 && x[1] > 500 && Math.abs(x[0] - y[0]) <= x[0] * 0.02 && Math.abs(x[1] - y[1]) <= x[1] * 0.02 && x[2] === y[2];
+    const opened = [await grounds()], turnedTo = [];
+    await p.eval('kubushka.paper(true)');
+    turnedTo[1] = await grounds();
+    await p.eval('kubushka.paper(false)');
+    turnedTo[0] = await grounds();
     await p.close();
 
     p = await launch(book('en'), { scheme: 'dark' });
@@ -1910,6 +1924,8 @@ try {
     const dark = await light();
     const inks = JSON.parse(await p.eval('JSON.stringify(kubushka.inks())'));
     check('where the device is set to dark, the paper is dark and the ink light', !pr0.night && pr.night && day > 200 && dark < 70 && p.logs.length === 0, `${day} ${dark} ${p.logs.join(' | ')}`);
+    opened[1] = await grounds();
+    check('a notebook whose paper is turned while it lies open keeps its styles: it looks as if it had been opened on that paper', alike(opened[0], turnedTo[0]) && alike(opened[1], turnedTo[1]), JSON.stringify([opened, turnedTo]));
     check('… but a note whose style gives it a light ground keeps dark ink', inks.includes(0x18203eff) && inks.includes(0x7a2318ff) && !inks.includes(0xf1e6cdff), inks.map((c) => c.toString(16)).join(' '));
     // the button turns the paper, and the browser remembers that as long as it is not what the device says
     await p.click(...pr.more_btn);
