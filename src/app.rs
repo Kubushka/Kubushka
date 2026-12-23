@@ -483,6 +483,9 @@ pub enum Drag {
     /// and presses nothing.
     Map { id: i32, y: f64, t: f64, v: f64, on: Option<BtnId>, moved: bool },
     Thread { i: usize, x: f64, y: f64 },
+    /// A die or a sheet is carried elsewhere, in the tree or in the room: what, by which pointer,
+    /// from where, and the button it was taken hold of by (pressed, if it is not carried anywhere).
+    Carry { of: crate::tree::Item, id: i32, x: f64, y: f64, by: BtnId, moved: bool },
     /// A card of a board is carried to another column: the note the board stands in,
     /// the line it is written in, what the card is of, and the column it comes from.
     Card { die: usize, face: usize, id: u32, at: u32, name: String, from: String },
@@ -687,8 +690,19 @@ pub enum BtnId {
     SpaceOpen,
     SpaceGo(usize, bool),
     SpaceDie(usize),
-    /// The circle over a die of the room: it asks for the name of that die.
-    SpaceName(usize),
+    /// The overview as a tree of names, or as pictures; a die of it folded or not; the picture of a sheet in it.
+    Tree,
+    TreeFold(usize),
+    TreePicture(usize, usize),
+    /// A row of the tree - gone to -, and the handle it is carried by.
+    TreeGo(crate::tree::Item),
+    Grip(crate::tree::Item),
+    /// The menu of a die or a sheet (in the room: the circle over a die), and what is chosen in it.
+    Menu(crate::tree::Item),
+    MenuDo(crate::tree::Act),
+    MenuPaper,
+    /// From a sheet right into the overview in space.
+    Room,
     /// The other field of the two a sheet has: its title (true), or its tags.
     SheetField(bool),
     /// One of the notes of other notebooks that link here (by its place among them).
@@ -719,6 +733,8 @@ pub enum PromptKind {
     SheetName(usize, usize),
     /// The name of a die, asked for in the room of the overview.
     DieName(usize),
+    /// The name of a die that is to come to be, and where.
+    NewDie(Lay),
     /// The name of whoever writes here.
     Me,
 }
@@ -1008,6 +1024,9 @@ pub struct App {
     pub stood: HashMap<usize, usize>,
     /// The list of levels is open.
     pub levels: bool,
+    /// The overview as a tree; and the menu of a die or a sheet, while it is open (see `tree.rs`).
+    pub tree: crate::tree::Tree,
+    pub menu: Option<crate::tree::Menu>,
     /// The link whose thread the pointer is on.
     pub hot: Option<usize>,
     /// The pen beside a note that the pointer is on: die, side, note.
@@ -1235,6 +1254,8 @@ impl App {
             stepping: None,
             stood: HashMap::new(),
             levels: false,
+            tree: Default::default(),
+            menu: None,
             hot: None,
             pen_hot: None,
             clicks: (0, 0.0, 0.0, 0.0, 0),
@@ -4135,6 +4156,8 @@ impl App {
             o.push_str(&format!(",\"level\":{}", self.store.level(d)));
             let rows: Vec<String> = self.ui.iter().filter_map(|b| if let BtnId::LevelGo(die, _) = b.id { Some(format!("[{},{},{},{}]", self.store.level(die), die, b.x + b.w / 2.0, b.y + b.h / 2.0)) } else { None }).collect();
             o.push_str(&format!(",\"levels\":[{}]", rows.join(",")));
+            o.push(',');
+            o.push_str(&self.tree_probe());
         }
         if let Some(b) = self.ui.iter().find(|b| matches!(b.id, BtnId::Mention(_))) {
             o.push_str(&format!(",\"mention_btn\":[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0));
@@ -4184,6 +4207,7 @@ impl App {
                 PromptKind::SheetTags(..) => "tags",
                 PromptKind::SheetName(..) => "title",
                 PromptKind::DieName(_) => "die",
+                PromptKind::NewDie(_) => "new die",
                 PromptKind::Me => "me",
             };
             o.push_str(&format!(",\"asks\":\"{asks}\""));

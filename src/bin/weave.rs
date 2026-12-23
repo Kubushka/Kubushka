@@ -28,6 +28,7 @@ const SOURCES: &[&str] = &[
     "src/view.rs",
     "src/act.rs",
     "src/space.rs",
+    "src/tree.rs",
     "src/mark.rs",
     "src/model.rs",
     "src/query.rs",

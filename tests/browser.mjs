@@ -2224,6 +2224,8 @@ try {
     await room();
     const circle = await button('name of this die');
     await hit(...circle.slice(0, 2));
+    const rename = async () => { await p.tick(2); const m = (await p.probe()).menu.find((r) => r[0] === 'rename'); if (m) await hit(m[1], m[2]); };
+    await rename();
     const asked = await p.probe();
     await p.type('First name');
     await hit(phone ? 30 : 60, phone ? 640 : 640);
@@ -2231,6 +2233,7 @@ try {
     const first = await kept();
     const again = await button('name of this die: First name');
     await hit(...again.slice(0, 2));
+    await rename();
     const holds = (await p.probe()).prompt;
     await p.type('Not this');
     await p.key('Escape');
@@ -2251,7 +2254,7 @@ try {
     await p.key('z', CTRL);
     await p.tick(2);
     const undone = await kept();
-    check(`${phone ? 'by touch, too: ' : ''}the circle over a die in the room asks for its name, the pips of a sheet for its title - a press into the field being typed in keeps it open, with the caret where it falls -: both are kept, found, and taken back by undo`,
+    check(`${phone ? 'by touch, too: ' : ''}the menu of the circle over a die in the room asks for its name, the pips of a sheet for its title - a press into the field being typed in keeps it open, with the caret where it falls -: both are kept, found, and taken back by undo`,
       atEnd.asks === 'title' && atEnd.prompt === 'SongsX' && atStart.asks === 'title' && atStart.prompt === 'YSongs'
       && tags.asks === 'tags' && tags.title === 'Songs' && asked.asks === 'die' && asked.prompt === '' && !!asked.space && Math.min(circle[2], circle[3]) >= (phone ? 32 : 18)
       && !named.prompt && !named.asks && !!named.space && JSON.stringify(first) === '[["First name",""],"Songs","night"]' && holds === 'First name' && JSON.stringify(second) === JSON.stringify(first) && !!over
@@ -2417,6 +2420,163 @@ try {
     check('on a phone the die beneath and the die above are under the three dots: a tap goes down the column and up again',
       !!rows.beneath_btn && !rows.above_btn && JSON.stringify(down.column) === '[1,2]' && !!rows2.above_btn && JSON.stringify(back.column) === '[0,2]' && p.logs.length === 0,
       JSON.stringify([rows.beneath_btn, rows.above_btn, down, rows2.above_btn, back]) + p.logs.join(' | '));
+    await p.close();
+  }
+
+  // the overview as a tree, the menu of a die, and dice and sheets carried elsewhere - with a mouse, and by touch
+  for (const phone of [false, true]) {
+    const settle = async () => { for (let i = 0; i < 80; i++) { await sleep(40); await p.tick(); const s = await p.probe(); if (!s.flying && !(s.space && s.space.busy)) break; } await p.tick(3); return p.probe(); };
+    const store = { v: 1, stamp: '', rev: 5, lang: 'en', next: 100, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [
+      { f: [{ b: [[1, 0.1, 0.15, 0.4, 0.03, '# House\n[[Roof]]']] }, { n: 'Garden', b: [[2, 0.1, 0.15, 0.4, 0.03, 'beds']] }, {}, {}, {}, {}] },
+      { p: [0, 0], f: [{ b: [[3, 0.1, 0.15, 0.4, 0.03, '# Cellar\nline']] }, {}, {}, {}, {}, {}] },
+      { p: [0, 1], f: [{ b: [[4, 0.1, 0.15, 0.4, 0.03, '# Roof\nline']] }, { b: [[5, 0.1, 0.15, 0.4, 0.03, '# Tiles\nline']] }, {}, {}, {}, {}] }] };
+    pages.set('/tree.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(store) + b)));
+    p = await launch(origin + '/tree.html?lang=en', phone ? { width: 412, height: 915, phone: true } : { width: 1280, height: 800 });
+    await settle();
+    const hit = async (x, y) => { if (phone) await p.tap(x, y); else await p.click(x, y); await p.tick(3); };
+    const button = (said) => p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === ${JSON.stringify(said)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height]; })()`);
+    const press = async (said) => { const b = await button(said); if (!b) throw new Error('no button ' + said); await hit(b[0], b[1]); return b; };
+    const pick = async (said) => { const r = (await p.probe()).menu.find((m) => m[0].startsWith(said)); if (!r) throw new Error(`no ${said} in ${JSON.stringify((await p.probe()).menu)}`); await hit(r[1], r[2]); return settle(); };
+    const carry = async (from, to) => {
+      const way = Array.from({ length: 9 }, (_, i) => [from[0] + (to[0] - from[0]) * i / 8, from[1] + (to[1] - from[1]) * i / 8]);
+      if (!phone) await p.drag(way);
+      else await p.swipe(way);
+      return settle();
+    };
+    // (the notebook as it would be saved: every die by what is on it - and the die or the sheet it lies in or beneath)
+    const lies = async () => { const d = JSON.parse(notesIn(await p.eval('kubushka.serialize().html'))).dice; const name = (x) => x.n || ((x.f || []).flatMap((f) => (f && f.b) || [])[0] || [])[5]?.split('\n')[0].replace('# ', '') || '-'; return d.map((x) => `${name(x)}${x.a !== undefined ? ' <' + name(d[x.a]) : x.p && name(d[x.p[0]]) !== '-' ? ` ${name(d[x.p[0]])}/${x.p[1] + 1}` : ''}`).filter((l) => !l.startsWith('-')).sort(); };
+    const rows = async () => (await p.probe()).tree;
+    const row = async (d, f = -1) => (await rows()).find((r) => r[0] === d && r[1] === f);
+    const shot = async (name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${name}${phone ? '-phone' : ''}.png`), Buffer.from((await p.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+
+    // the frame beside the pips: the sheets of this die, by what they are called, and the two overviews
+    await hit(...(await p.probe()).level_btn);
+    const six = [];
+    for (const said of ['1  ·  House', '2  ·  Garden', 'sheet 3', 'sheet 4', 'sheet 5', 'sheet 6', '2D', '3D']) six.push(!!(await button(said)));
+    await shot('sheets');
+    await press('2  ·  Garden');
+    const garden = (await settle()).front;
+    await hit(...(await p.probe()).level_btn);
+    await press('2D');
+    const flat = await settle();
+    await shot('flat');
+    await press('as a tree');
+    await settle();
+    await shot('tree');
+    const listed = (await rows()).map((r) => r.slice(0, 2).join());
+    // folded, and a sheet with its picture
+    await press('▾ Cellar');
+    const folded = (await rows()).length;
+    await press('▸ Cellar');
+    await press('▢ sheet 2 · Garden');
+    const tall = [await row(0, 1), await row(2)];
+    await shot('tree-picture');
+    await press('▢ sheet 2 · Garden');
+    check(`${phone ? 'by touch: ' : ''}the frame beside the pips lists the six sheets of the die by name, and leads to the overview lying flat and in space; the overview can be a tree - each die, its sheets, and what lies under them -, folded, and with the picture of a sheet`,
+      six.every(Boolean) && JSON.stringify(garden) === '[0,1]' && flat.map === true && JSON.stringify(listed) === '["0,-1","0,0","1,-1","1,0","0,1","2,-1","2,0","2,1"]' && folded === 7 && tall[1][2] > tall[0][2] + 90 && p.logs.length === 0,
+      JSON.stringify([six, garden, flat.map, listed, folded, tall]) + p.logs.join(' | '));
+
+    // the menu: a name, a new die, another place, away with it - and every step taken back
+    const began = await lies();
+    await press('⋮ Cellar');
+    const menu = (await p.probe()).menu.map((m) => m[0]);
+    await shot('menu');
+    await pick('rename');
+    await p.type('Wine');
+    await p.key('Enter');
+    await settle();
+    const renamed = await lies();
+    await press('⋮ Wine');
+    await pick('new die beneath');
+    const asks = (await p.probe()).asks;
+    await p.type('Coal');
+    await p.key('Enter');
+    await settle();
+    const made = await lies();
+    await shot('made');
+    await press('⋮ Coal');
+    await pick('move up');
+    const up = await lies();
+    await press('⋮ Coal');
+    await pick('move to sheet 2');
+    const over = await lies();
+    await press('⋮ Roof');
+    await pick('delete');
+    const sure = (await p.probe()).menu.find((m) => m[0].startsWith('really delete')), still = await lies();
+    await hit(sure[1], sure[2]);
+    await settle();
+    const gone = await lies();
+    for (let i = 0; i < 5; i++) { await p.key('z', CTRL); await settle(); }
+    const back = await lies();
+    const closed = [];
+    await press('⋮ Cellar');
+    if (phone) await hit(200, 700); else await p.key('Escape');
+    closed.push((await p.probe()).menu.length, (await p.probe()).map);
+    check(`${phone ? 'by touch: ' : ''}the menu of a die gives it a name, makes a new die above it, beneath it or on the sheet beside it, moves it there, and takes it away - asked once more if there is something on it -, and undo brings everything back`,
+      JSON.stringify(began) === '["Cellar House/1","House","Roof House/2"]' && menu.length === 10 && menu.includes('new die on sheet 6') && menu.includes('move to sheet 2')
+      && JSON.stringify(renamed) === '["House","Roof House/2","Wine House/1"]' && asks === 'new die' && JSON.stringify(made) === '["Coal <Wine","House","Roof House/2","Wine House/1"]'
+      && JSON.stringify(up) === '["Coal House/1","House","Roof House/2","Wine <Coal"]' && JSON.stringify(over) === '["Coal <Roof","House","Roof House/2","Wine House/1"]' && JSON.stringify(still) === JSON.stringify(over)
+      && JSON.stringify(gone) === '["Coal House/2","House","Wine House/1"]' && JSON.stringify(back) === JSON.stringify(began) && closed[0] === 0 && closed[1] === true && p.logs.length === 0,
+      JSON.stringify([began, menu, renamed, asks, made, up, over, sure, still, gone, back, closed]) + p.logs.join(' | '));
+
+    // carried by the handle of its row: under a sheet, beneath a die; a sheet changes places with another
+    const grip = async (said, d, f = -1) => { const g = await button('≡ ' + said), r = await row(d, f); return [g[0], r[2] + r[3] / 2]; };
+    let r = await row(2, 1);
+    await carry(await grip('Cellar', 1), [phone ? 150 : 400, r[2] + r[3] / 2]);
+    const under = await lies();
+    r = await row(2);
+    await carry(await grip('Cellar', 1), [phone ? 150 : 400, r[2] + r[3] * 0.9]);
+    const beneath = await lies();
+    // (not into itself)
+    r = await row(2, 0);
+    await carry(await grip('Roof', 2), [phone ? 150 : 400, r[2] + r[3] / 2]);
+    const itself = await lies();
+    r = await row(2, 0);
+    await carry(await grip('sheet 1 · Cellar', 1, 0), [phone ? 150 : 400, r[2] + r[3] / 2]);
+    const swapped = await p.eval('kubushka.locate("Cellar") ? 1 : 0') + (await lies()).join('|');
+    for (let i = 0; i < 3; i++) { await p.key('z', CTRL); await settle(); }
+    const again = await lies();
+    check(`${phone ? 'by touch: ' : ''}in the tree a die is carried under a sheet, or beneath another die, but never into itself; two sheets change places; and undo puts everything back`,
+      JSON.stringify(under) === '["Cellar Roof/2","House","Roof House/2"]' && JSON.stringify(beneath) === '["Cellar <Roof","House","Roof House/2"]' && JSON.stringify(itself) === JSON.stringify(beneath)
+      && swapped.endsWith('Cellar House/2|House|Roof <Cellar') && JSON.stringify(again) === JSON.stringify(began) && p.logs.length === 0,
+      JSON.stringify([under, beneath, itself, swapped, again]) + p.logs.join(' | '));
+
+    // in the room the circle over a die is its menu, and the handle it is carried by
+    // (a die as large as the first one, so that both are to be seen: moved out, it lies beneath it)
+    await press('⋮ Cellar');
+    await pick('move the die to level 0');
+    await press('3D');
+    await settle();
+    const whole = !!(await button('the die'));
+    const wayBack = !!(await button('2D'));
+    const circle = async (said) => { const b = await button('name of this die' + said); return b && [b[0], b[1]]; };
+    const circles = await p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].filter((b) => b.textContent.trim() === 'name of this die').map((b) => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); })()`);
+    circles.sort((a, b) => b[1] - a[1]);
+    await hit(...circles[0]);
+    const inRoom = (await p.probe()).menu.map((m) => m[0]);
+    await shot('room-menu');
+    await pick('rename');
+    await p.type('Attic');
+    await p.key('Enter');
+    const named = (await lies()).filter((l) => l.startsWith('Attic'));
+    await settle();
+    const seen = (await p.probe()).space.seen;
+    let dropped = null;
+    // (the dice within dice are close by when the camera is: the name of the die is gone to first)
+    const handle = await circle(': Attic');
+    const target = seen.filter((l) => l[4] && l[6] && Math.hypot(l[2] - handle[0], l[3] - handle[1]) > 40);
+    for (const l of target.slice(0, 6)) {
+      const before = JSON.stringify(await lies());
+      await carry(await circle(': Attic'), [l[2], l[3]]);
+      const after = await lies();
+      if (JSON.stringify(after) !== before) { dropped = after; break; }
+    }
+    await shot('room');
+    await press('2D');
+    const left = await p.probe();
+    check(`${phone ? 'by touch: ' : ''}in the overview in space the circle over a die opens the same menu, a die is carried by it onto a sheet, and 2D leads back`,
+      wayBack && whole && circles.length >= 2 && inRoom[0] === 'rename' && inRoom.length >= 6 && JSON.stringify(named) === '["Attic <House"]' && !!dropped && dropped.some((l) => /^Attic (House|Roof)\/\d$/.test(l)) && left.map === true && left.space === null && p.logs.length === 0,
+      JSON.stringify([wayBack, whole, circles, inRoom, named, handle, target.length, dropped, left.map, !!left.space]) + p.logs.join(' | '));
     await p.close();
   }
 

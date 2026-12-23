@@ -84,10 +84,11 @@ sheets make a die; the pips in the corner say which one you are on.
 | **Ctrl + drag**, or two fingers | turn the die, squarely, to a neighbouring sheet |
 | **Ctrl + arrow keys** | the same, by keys |
 | **Ctrl + wheel**, or a deep pinch on the middle | into the die under the middle of the sheet — it shows on the way, under what is written there — or out, to the die this one lies under |
-| The number in a frame beside a sheet's pips | the level of the die: 0 where the notebook began, counting up on the way in and down on the way out. Press it to jump to another level on the way through this sheet, or to move the die a level in or out — it is never laid over another die, it comes to lie beneath it |
+| The number in a frame beside a sheet's pips | the level of the die: 0 where the notebook began, counting up on the way in and down on the way out. Press it for the six sheets of the die by name, for the overview in 2D and 3D, to jump to another level on the way through this sheet, or to move the die a level in or out — it is never laid over another die, it comes to lie beneath it |
 | **PageDown**, **PageUp** (touch: **⋯ → the die beneath / above**) | down a column of dice and up: beneath a die lies another, as large as it, with six sheets more — and so on down |
 | **Alt + wheel**, or a pinch | a magnifying glass for small print; a phone shows a sheet as large as it is read, and one finger slides to the rest |
-| **overview** (`M`) | every die that carries something; click to go there |
+| **overview** (`M`) | every die that carries something; click to go there. The button beside **3D** makes a tree of names of it, where dice and sheets are dragged to another place |
+| **⋮** behind a die in the overview, or the circle over it in 3D | rename the die, make a new one above it, beneath it or beside it, move it, delete it |
 | **3D**, in the corner of the overview | the whole notebook in space: drag to turn it - about the die that was chosen (a sheet of it in hand, or **C**), or the one the drag begins on -, wheel to come closer, click a sheet or a thread to fly there; the tags of a sheet are written on it |
 
 ### Notes
@@ -148,6 +149,7 @@ carries what it takes to build the next.
 - `src/` is the program: the notebook (`model.rs`), Markdown and layout
   (`mark.rs`), dice and sheets (`geom.rs`), the view, what hands do, and drawing
   (`app.rs`, `act.rs`, `view.rs`), the overview in space (`space.rs`), the
+  overview as a tree and the menu of a die (`tree.rs`), the
   filters of lists (`query.rs`), and the first notebook in fourteen languages
   (`seed.rs`, `lang/`).
 - Everything is painted on one canvas; `web/boot.js` is the thin layer between

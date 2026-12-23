@@ -300,6 +300,15 @@ pub struct Snap {
     origin: (usize, i32),
 }
 
+/// A place for a die: right above another in its column, right beneath it, or under a sheet -
+/// in the well of that sheet, or at the foot of the column that lies there already.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Lay {
+    Above(usize),
+    Beneath(usize),
+    On(usize, usize),
+}
+
 /// Where a die lies: the well it is in, the dice of its own wells, the die above it and
 /// the one beneath - and how it is turned.
 type Lie = (Option<(usize, usize)>, [u32; SLOTS], u32, u32, Quat);
@@ -1051,10 +1060,23 @@ impl Store {
         }
         self.dice[d].rot = self.dice[t].rot;
     }
+    /// Lay a die that lies nowhere directly above the die `t`: it takes the place of that one.
+    fn lay_above(&mut self, d: usize, t: usize) {
+        let (a, parent) = (self.dice[t].above, self.dice[t].parent);
+        (self.dice[d].parent, self.dice[d].above, self.dice[d].below, self.dice[d].rot) = (parent, a, t as u32, self.dice[t].rot);
+        self.dice[t].above = d as u32;
+        if a != NONE {
+            self.dice[a as usize].below = d as u32;
+        } else if let Some((p, slot)) = parent {
+            self.dice[p].kids[slot] = d as u32;
+        }
+    }
     /// Lay a die that lies nowhere into a well: as the die of that well - or, where there
-    /// is one already, beneath that one. Nothing is ever laid over a die.
+    /// is one already, beneath that one. Nothing is ever laid over a die. (But one with nothing
+    /// in it is none: it comes to be under every sheet that is looked at, and nobody is to land on it.)
     fn lay_in(&mut self, d: usize, p: usize, slot: usize) {
         match self.kid(p, slot) {
+            Some(t) if self.hollow(t) => self.lay_above(d, t),
             Some(t) => self.lay_beneath(d, t),
             None => {
                 self.dice[p].kids[slot] = d as u32;
@@ -1110,6 +1132,152 @@ impl Store {
         }
         (self.origin, self.origin_level) = (d, level + 1);
         self.touch();
+    }
+    /// The last die there is something in, of the column under a sheet.
+    fn foot(&self, p: usize, f: usize) -> Option<usize> {
+        self.kid(p, slot_of(f, 0)).and_then(|k| self.column(k).into_iter().rev().find(|c| !self.hollow(*c)))
+    }
+    /// Can the die `d` be laid there? Not into itself or into what lies in it, and not where it lies anyway.
+    pub fn can_lay(&self, d: usize, to: Lay) -> bool {
+        let (Lay::Above(t) | Lay::Beneath(t) | Lay::On(t, _)) = to;
+        if d >= self.dice.len() || t >= self.dice.len() || t == d || self.is_ancestor(d, t) || self.dice[d].parent.is_none() {
+            return false;
+        }
+        match to {
+            Lay::Above(t) => self.below(d) != Some(t),
+            Lay::Beneath(t) => self.above(d) != Some(t),
+            Lay::On(p, f) => f < 6 && self.foot(p, f) != Some(d) && !(self.hollow(d) && self.dice[d].parent == Some((p, slot_of(f, 0)))),
+        }
+    }
+    /// Lay a die elsewhere, with all that lies in it. The dice of the column it leaves close
+    /// ranks, those of the one it comes to make room; no other die changes its level.
+    pub fn lay(&mut self, d: usize, to: Lay) -> bool {
+        if !self.can_lay(d, to) {
+            return false;
+        }
+        self.put(d, to);
+        true
+    }
+    fn put(&mut self, d: usize, to: Lay) {
+        let (Lay::Above(t) | Lay::Beneath(t) | Lay::On(t, _)) = to;
+        // (a column lies under a sheet: the outermost die of all has a die around it first)
+        if !matches!(to, Lay::On(..)) && self.dice[t].parent.is_none() {
+            let rot = self.dice[t].rot;
+            self.ensure_parent(t, rot);
+        }
+        // (the levels are counted from a die that stays where it is)
+        (self.origin_level, self.origin) = (self.level(t), t);
+        self.unlink(d);
+        match to {
+            Lay::Beneath(t) => self.lay_beneath(d, t),
+            Lay::On(p, f) => match self.foot(p, f) {
+                Some(foot) => self.lay_beneath(d, foot),
+                None => self.lay_in(d, p, slot_of(f, 0)),
+            },
+            Lay::Above(t) => self.lay_above(d, t),
+        }
+        self.touch();
+    }
+    /// A die that was not there, at a place.
+    pub fn new_die(&mut self, to: Lay) -> usize {
+        let d = self.dice.len();
+        self.dice.push(Die::new(None, Quat::I));
+        self.put(d, to);
+        d
+    }
+    /// The first sheet of a die with nothing on it, and the first with no die under it.
+    pub fn free_sheet(&self, d: usize) -> Option<usize> {
+        self.dice.get(d).and_then(|x| (0..6).find(|&f| x.faces[f].is_empty() && x.aside.as_ref().is_none_or(|a| a[f].is_empty())))
+    }
+    pub fn free_well(&self, d: usize) -> usize {
+        (0..6).find(|&f| self.kid(d, slot_of(f, 0)).is_none_or(|k| self.column(k).iter().all(|c| self.hollow(*c)))).unwrap_or(0)
+    }
+    /// Nothing in this die, and nothing in what lies in it.
+    pub fn hollow(&self, d: usize) -> bool {
+        self.dice[d].bare() && self.inner(d).into_iter().all(|k| self.hollow(k))
+    }
+    /// How many notes and drawn lines a die holds, with all that lies in it.
+    pub fn holds(&self, d: usize) -> usize {
+        let count = |f: &Face| f.blocks.len() + f.strokes.len();
+        let die = &self.dice[d];
+        die.faces.iter().map(count).sum::<usize>() + die.aside.iter().flat_map(|a| a.iter()).map(count).sum::<usize>() + self.inner(d).into_iter().map(|k| self.holds(k)).sum::<usize>()
+    }
+    /// Can a die be taken away? Not the last there is something on.
+    pub fn can_remove(&self, d: usize) -> bool {
+        d < self.dice.len() && self.dice[d].parent.is_some() && (0..self.dice.len()).any(|i| i != d && !self.is_ancestor(d, i) && !self.dice[i].bare())
+    }
+    /// Take a die away, with all that lies in it. (Dice are never taken out of the list, only
+    /// emptied: it goes to the foot of its column, or - where an empty die lies there - into
+    /// that one. Empty dice are not shown, and not saved.)
+    pub fn remove(&mut self, d: usize) -> bool {
+        if !self.can_remove(d) {
+            return false;
+        }
+        let mates: Vec<usize> = self.column(d).into_iter().filter(|c| *c != d).collect();
+        let stays = mates.first().copied().or(self.dice[d].parent.map(|p| p.0)).unwrap_or(0);
+        (self.origin_level, self.origin) = (self.level(stays), stays);
+        let mut todo = vec![d];
+        while let Some(k) = todo.pop() {
+            todo.extend(self.inner(k));
+            let die = &mut self.dice[k];
+            die.faces = Default::default();
+            die.name.clear();
+            die.aside = None;
+        }
+        if let Some(foot) = mates.last().copied() {
+            self.unlink(d);
+            if self.hollow(foot) {
+                let mut host = foot;
+                while let Some(k) = self.kid(host, 0) {
+                    host = k;
+                }
+                self.lay_in(d, host, 0);
+            } else {
+                self.lay_beneath(d, foot);
+            }
+        }
+        self.touch();
+        true
+    }
+    /// Can two sheets change places? Not a sheet with one that lies under it.
+    pub fn can_swap(&self, a: (usize, usize), b: (usize, usize)) -> bool {
+        let under = |x: (usize, usize), d: usize| self.kid(x.0, slot_of(x.1, 0)).is_some_and(|k| self.column(k).iter().any(|c| *c == d || self.is_ancestor(*c, d)));
+        a != b && a.0 < self.dice.len() && b.0 < self.dice.len() && a.1 < 6 && b.1 < 6 && !under(a, b.0) && !under(b, a.0)
+    }
+    /// Two sheets change places: with their titles and tags, and with the dice that lie under them.
+    pub fn swap_sheets(&mut self, a: (usize, usize), b: (usize, usize)) -> bool {
+        if !self.can_swap(a, b) {
+            return false;
+        }
+        (self.origin_level, self.origin) = (self.level(a.0), a.0);
+        let (fa, fb) = (std::mem::take(&mut self.dice[a.0].faces[a.1]), std::mem::take(&mut self.dice[b.0].faces[b.1]));
+        self.dice[a.0].faces[a.1] = fb;
+        self.dice[b.0].faces[b.1] = fa;
+        // (and what is out of sight on them)
+        let mut hidden = |x: (usize, usize)| self.dice[x.0].aside.as_mut().map(|s| std::mem::take(&mut s[x.1])).unwrap_or_default();
+        let (ha, hb) = (hidden(a), hidden(b));
+        for (x, h) in [(a, hb), (b, ha)] {
+            if !h.is_empty() {
+                self.dice[x.0].aside.get_or_insert_with(Default::default)[x.1] = h;
+            }
+        }
+        for x in [a.0, b.0] {
+            if self.dice[x].aside.as_ref().is_some_and(|s| s.iter().all(|f| f.is_empty())) {
+                self.dice[x].aside = None;
+            }
+        }
+        let (sa, sb) = (slot_of(a.1, 0), slot_of(b.1, 0));
+        let (ka, kb) = (self.dice[a.0].kids[sa], self.dice[b.0].kids[sb]);
+        for (k, at, slot) in [(ka, b.0, sb), (kb, a.0, sa)] {
+            self.dice[at].kids[slot] = k;
+            if k != NONE {
+                for c in self.column(k as usize) {
+                    self.dice[c].parent = Some((at, slot));
+                }
+            }
+        }
+        self.touch();
+        true
     }
     pub fn ensure_parent(&mut self, d: usize, rot: Quat) -> usize {
         if let Some((p, _)) = self.dice[d].parent {
@@ -2464,6 +2632,7 @@ mod tests {
         assert_eq!((s.above(a), s.kid(0, slot_of(0, 0)), s.kid(a, slot_of(0, 0))), (Some(0), None, Some(aa)));
         // a second one out of the same die: directly beneath that die, the first beneath it
         let b = s.ensure_child(0, slot_of(2, 0));
+        s.add_block(b, 0, 0.1, 0.1, 0.2, 0.02, "another");
         s.move_out(b);
         assert!(sound(&s));
         assert_eq!((s.column(0), s.level(b)), (vec![0, b, a], 0));
@@ -2499,6 +2668,95 @@ mod tests {
         assert!(sound(&s));
         assert_eq!((s.level(0), s.level(a), s.level(aa), s.kid(0, slot_of(0, 0)), s.kid(a, slot_of(0, 0)), s.below(0)), (0, 1, 2, Some(a), Some(aa), None));
         assert!(s.dice[b].parent.is_some() && s.dice[n].parent.is_some());
+    }
+
+    #[test]
+    fn dice_are_laid_anywhere_and_sheets_change_places() {
+        let mut s = Store::new();
+        let on = |s: &Store, t: &str| s.dice.iter().position(|d| d.faces.iter().any(|f| f.blocks.iter().any(|b| b.text == t)));
+        let a = s.ensure_child(0, slot_of(0, 0));
+        let aa = s.ensure_child(a, slot_of(0, 0));
+        let b = s.ensure_child(0, slot_of(2, 0));
+        for (d, f, t) in [(0, 0, "zero"), (a, 0, "one"), (aa, 0, "two"), (b, 1, "three")] {
+            s.add_block(d, f, 0.1, 0.1, 0.2, 0.02, t);
+        }
+        let before = s.snapshot(None);
+        // (an empty die that has come to be since stays, beneath the others: it is not to be seen)
+        let lie = |s: &Store| [a, aa, b].map(|d| (s.dice[d].parent, s.above(d), s.below(d).filter(|k| !s.hollow(*k))));
+        let then = lie(&s);
+        // not into itself, nor into what lies in it, nor where it is; and the outermost die is laid nowhere
+        assert!(!s.can_lay(a, Lay::On(a, 1)) && !s.can_lay(a, Lay::On(aa, 0)) && !s.can_lay(a, Lay::Beneath(aa)) && !s.can_lay(a, Lay::Above(a)) && !s.can_lay(a, Lay::On(0, 0)) && !s.can_lay(0, Lay::On(b, 0)));
+        // under a sheet that has none; above a die; beneath it; and at the foot of the column under a sheet
+        assert!(s.lay(aa, Lay::On(b, 3)) && sound(&s));
+        assert_eq!((s.dice[aa].parent, s.level(aa), s.level(0), s.level(b)), (Some((b, 3)), 2, 0, 1));
+        assert!(s.lay(aa, Lay::Above(a)) && sound(&s));
+        assert_eq!((s.column(a), s.kid(0, 0), s.level(aa), s.level(a)), (vec![aa, a], Some(aa), 1, 1));
+        assert!(!s.can_lay(aa, Lay::Above(a)) && s.lay(aa, Lay::Beneath(a)) && sound(&s));
+        assert_eq!(s.column(a), vec![a, aa]);
+        assert!(s.lay(b, Lay::On(0, 0)) && sound(&s));
+        assert_eq!((s.column(a), s.kid(0, 2)), (vec![a, aa, b], None));
+        assert!(s.lay(b, Lay::Above(aa)) && sound(&s));
+        assert_eq!(s.column(a), vec![a, b, aa]);
+        // an empty die that came to be under a sheet that was looked at is in nobody's way
+        let empty = s.ensure_child(0, slot_of(4, 0));
+        assert!(s.lay(b, Lay::On(0, 4)) && sound(&s));
+        assert_eq!(s.column(b), vec![b, empty]);
+        assert!(!s.can_lay(b, Lay::On(0, 4)) && s.lay(b, Lay::Above(aa)));
+        let into = s.ensure_child(a, slot_of(5, 0));
+        s.move_in(b, 5);
+        assert!(sound(&s));
+        assert_eq!((s.column(b), s.level(b)), (vec![b, into], 2));
+        // above the outermost die: a die comes to be around it first
+        let n = s.new_die(Lay::Above(0));
+        assert!(sound(&s) && s.dice[n].bare());
+        assert_eq!((s.column(0), s.level(n), s.level(0), s.level(a)), (vec![n, 0], 0, 0, 1));
+        // back to where they lay
+        s.restore(&before);
+        assert!(sound(&s));
+        assert_eq!(lie(&s), then);
+        // a sheet and its die go to another sheet, and what was there comes back
+        assert!(!s.can_swap((0, 0), (a, 1)) && !s.can_swap((aa, 4), (0, 0)) && !s.can_swap((b, 1), (b, 1)));
+        assert!(s.swap_sheets((0, 0), (b, 1)) && sound(&s));
+        assert_eq!((on(&s, "zero"), on(&s, "three"), s.dice[a].parent, s.kid(0, 0)), (Some(b), Some(0), Some((b, 1)), None));
+        assert!(s.swap_sheets((b, 1), (b, 4)) && sound(&s));
+        assert_eq!((s.dice[b].faces[4].blocks.len(), s.dice[a].parent), (1, Some((b, 4))));
+        s.restore(&before);
+        assert_eq!((lie(&s), on(&s, "zero"), on(&s, "three")), (then, Some(0), Some(b)));
+    }
+
+    #[test]
+    fn a_die_is_taken_away_and_comes_back() {
+        let mut s = Store::new();
+        let a = s.ensure_child(0, slot_of(0, 0));
+        let b = s.ensure_below(a);
+        let c = s.ensure_below(b);
+        let bb = s.ensure_child(b, slot_of(1, 0));
+        for (d, t) in [(0, "zero"), (a, "one"), (b, "two"), (bb, "in two"), (c, "three")] {
+            s.add_block(d, 0, 0.1, 0.1, 0.2, 0.02, t);
+        }
+        s.dice[bb].name = "Inner".into();
+        let before = s.snapshot(None);
+        assert_eq!((s.holds(b), s.holds(0), s.can_remove(0)), (2, 5, false));
+        assert!(s.remove(b) && sound(&s));
+        // the column closes ranks; what is empty is not saved
+        assert_eq!((s.column(a), s.all_blocks().count(), s.dice[bb].name.as_str(), s.level(c), s.hollow(b)), (vec![a, c, b], 3, "", 1, true));
+        assert!(s.remove(c) && sound(&s));
+        assert_eq!(s.column(a)[..2], [a, b]);
+        assert_eq!(s.column(a).len(), 2);
+        let text = s.to_json(&CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 }, "");
+        let (back, _) = Store::from_json(&json::parse(&text).unwrap()).unwrap();
+        assert!(sound(&back));
+        assert_eq!((back.dice.len(), back.all_blocks().count()), (2, 2));
+        s.restore(&before);
+        assert!(sound(&s));
+        assert_eq!((s.column(a), s.all_blocks().count(), s.dice[bb].name.as_str()), (vec![a, b, c], 5, "Inner"));
+        // a new die has a name before it has anything else, and is saved with it
+        let n = s.new_die(Lay::On(bb, 2));
+        s.dice[n].name = "Trip".into();
+        let text = s.to_json(&CamState { base: 0, q: Quat::I, k: 1.0, tx: 0.0, ty: 0.0 }, "");
+        let (back, _) = Store::from_json(&json::parse(&text).unwrap()).unwrap();
+        assert_eq!(back.dice.iter().filter(|d| d.name == "Trip" && d.parent.is_some()).count(), 1);
+        assert_eq!((s.free_well(bb), s.free_sheet(bb)), (0, Some(1)));
     }
 
     #[test]

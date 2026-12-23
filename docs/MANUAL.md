@@ -32,7 +32,7 @@ itself included. An untouched copy saves itself byte for byte.
 | **Ctrl + arrow keys** | turn to the neighbouring sheet |
 | **Ctrl + wheel** | zoom straight into the die under the middle of the sheet, or out to the one this die lies under. On the way the die shows, under what is written over it |
 | **PageDown**, **PageUp** (or **Ctrl + Shift + ↓ ↑**; under fingers: **⋯ → the die beneath**, **the die above**) | down the column of dice: to the die *beneath* this one - as large as it, with six sheets of its own; it comes to be when it is gone to - and up again. See [Dice beneath dice](#dice-beneath-dice) |
-| The number in a small frame beside the pips, in the corner of a sheet | the *level* of the die: a click or a tap lists the levels on the way through this sheet - one of them is gone to - and offers to move the die a level in or out. See [Levels](#levels) |
+| The number in a small frame beside the pips, in the corner of a sheet | the *level* of the die: a click or a tap lists the six sheets of this die by name, **2D** and **3D** - the overview, lying flat or in space -, and under them the levels on the way through this sheet. One press goes there; the last two rows move the die a level in or out. See [Levels](#levels) |
 | **Alt + wheel** | a magnifying glass for small print: it looks at the sheet, however close, and never ends up on the die under it |
 | A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. When it has brought the middle of the sheet so close that the die there — it comes into sight under the fingers, wherever in the window that middle is — is half as large as the window and all there, lifting the fingers goes into that die (one after the other will do); pinched together on a whole sheet, out to the die this one lies under |
 | One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. It slides wherever it sets off: over paper, over a note, over a note that is chosen or being written in. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, carries what is chosen, chooses words in the note being written in, or throws a lasso. (On Android the note being written in lies in the phone's own text field: the words there are the phone's to choose, and a finger that sets off on the field slides the view.) Of two fingers that have brought a sheet closer, the one that stays goes on sliding |
@@ -42,6 +42,8 @@ itself included. An untouched copy saves itself byte for byte.
 | Pull at the small corner of a picture, film or page | size it |
 | Click the pips in the corner of a sheet | give the sheet a title - and, in the field beneath, tags (`#` goes there at once; **Tab** goes from one field to the other) |
 | **overview** | every die that carries something, and of it the sheets that do; click to go there. The wheel - or one finger, wherever it goes down - slides it |
+| The button with lines set in under each other, beside **3D** in the overview | the overview as a tree of names, and pictures again: see [The overview as a tree](#the-overview-as-a-tree) |
+| **⋮** behind the name of a die, in the overview | what can be done with the die: name it, make a new one beside it, move it, delete it. See [The menu of a die](#the-menu-of-a-die) |
 | **3D**, in the corner of the overview | the same in space, with the threads between the notes: see [The overview in space](#the-overview-in-space) |
 | **Ctrl + F** (or `/`) | the search panel: it lists what it finds - notes, and sheets by their tags (`#song`, `death song`) -, and marks it on the sheet in front. **↑ ↓** go through the list — the notes found, and the new note offered after them —, round and round; the one in full ink is where **Enter** goes: before the arrows are used, the note of exactly that name, or else the first |
 | **today** | opens the daily note |
@@ -120,7 +122,9 @@ one column are on one level: they are as large as each other.
 
 The level of a die stands on each of its sheets, in a small frame beside the
 pips in the corner (and in the overview before the name of each die). On the
-sheet in front the frame is a button. A click or a tap on it lists the levels
+sheet in front the frame is a button. A click or a tap on it lists the six
+sheets of this die - each by its title, or by what it begins with - and the two
+overviews, **2D** and **3D**; and under these the levels
 there are on the way through this sheet: outwards the dice this one lies in,
 inwards the die under this sheet, the die under the sheet of that one that
 faces you, and so on - each with its number and with what its sheet begins
@@ -184,6 +188,54 @@ and a die that is exported takes the columns in its wells along. A notebook
 with columns that is merged by a Kubushka from before there were columns
 loses their order: merge with the newer one.
 
+### The overview as a tree
+
+The button with lines set in under each other, beside **3D** in the corner of
+the overview, makes a list of names of it, as a file manager shows folders:
+each die in bold, with its level; under it its sheets, by their titles or by
+what they begin with; and under a sheet the dice that lie there. The dice of a
+column stand one after the other. The button brings the pictures back.
+
+| | |
+|---|---|
+| Click or tap on a row | go to that sheet; to a die: to its first sheet with something on it |
+| The small triangle before a die | folds away what is in it, and unfolds it |
+| The small picture at the end of the row of a sheet | shows that sheet beneath its name, or no longer |
+| **⋮** | the menu of the die or the sheet: see below |
+| **≡**, dragged - with a mouse, the whole row | carries the die or the sheet elsewhere |
+
+**Carrying.** A line or a frame shows where what is carried would go; where
+nothing shows it cannot go, and stays where it was. A *die* let go of on a sheet
+lies under that sheet - at the foot of the column, if dice lie there already.
+On another die it goes above that one (the upper edge of the row), beneath it
+(the lower edge), or into it (the middle: under its first sheet with no die).
+What lies in a die goes with it, and a die does not go into itself. A *sheet*
+let go of on another changes places with it, titles, tags and the dice
+under them included; on a die, it goes to the first empty sheet of that die. At the head and the foot of
+the window the list winds on under the hand. **Esc** puts back what is
+carried, and **Ctrl + Z** takes back what was done.
+
+### The menu of a die
+
+**⋮** stands behind every die of the overview, among the pictures as in the
+tree; in the overview in space it is the small circle over the die. It has:
+
+- **rename**: a name for the die, in a field;
+- **new die above**, **new die beneath**: in the column of this die; **new die
+  on sheet …**: to the left and to the right of it, so to speak - under the
+  sheet before the one it lies on, and the one after. A new die is asked for its name
+  first, for that is all there is of it at the beginning: without one, none comes to be;
+- **move up**, **move down**: in its column; **move to sheet …**: to one of the
+  two sheets beside its own;
+- **move the die to level …**: a level in or out, see [Levels](#levels);
+- **delete**: the die, with all that is in it. If there is something, the row
+  asks once more and says how many notes and lines go. The last die with something on it cannot
+  be deleted.
+
+Nothing is ever laid over a die, links go on leading to the notes they led to,
+and **Ctrl + Z** takes back every step. A sheet has a menu in the tree as well:
+its title and tags, and a new die under it. A copy for readers offers neither menus nor handles.
+
 ### The overview in space
 
 **3D**, in the corner of the overview, hangs the notebook in a room. Every die
@@ -202,8 +254,11 @@ are written on it, after its pips: as large as reads well from where the
 camera is, and not at all on a sheet that is too far away or seen from its
 edge. The title of a sheet stands before them.
 
-**A name for a die.** Over every die of the room is a small circle. A click on
-it - or a tap - opens a field for the name of that die; **Enter**, or a press
+**A name for a die, and another place.** Over every die of the room is a small
+circle. A click on it - or a tap - opens [the menu of the die](#the-menu-of-a-die).
+Dragged, it carries the die: let go of on a sheet, the die lies under that
+sheet; on the circle or the name of another die, it lies beneath that one.
+**rename** in the menu opens a field for the name; **Enter**, or a press
 beside the field, keeps what was typed, and **Esc** does not. The circle of a
 die that was given a name is filled. Without one a die is called, as ever,
 after the first note on it with a heading; with nothing in the field it is
@@ -223,12 +278,13 @@ wheel upon the speck comes close to it, however small it is.
 | Click on it again, **Enter**, or its name | opens it in the notebook |
 | Click on a thread | flies along it to the sheet it leads to - and, from there, back to where it is written |
 | Click on the name of a die | the whole die, in the middle of the window; it is the die that is chosen |
-| Click on the circle over a die | give the die a name |
+| Click on the circle over a die | the menu of the die: its name, a new die beside it, another place, away with it |
+| Drag the circle over a die | carries the die onto a sheet, or beneath another die |
 | **C**, or the button with the die | the same for the die that is shown: the one the pointer is on, or the one of the sheet in hand, or the one nearest the middle of the window |
 | **Tab**, **Shift + Tab** | from sheet to sheet |
 | Arrow keys, **+**, **-** | turn - about the die that is chosen -, closer, further |
 | **Home**, or the button with the four corners | the whole room; no die is chosen any more |
-| **Esc**, or **3D** again | back to the overview that lies flat |
+| **Esc**, or **2D** | back to the overview that lies flat |
 
 **What the room turns about.** A die is *chosen* when a sheet of it is taken
 in hand, when its name is clicked, or with **C** or the button with the die.
@@ -244,7 +300,7 @@ leave it, rust-red where they arrive - those are its backlinks -, and the rest
 fade. Beside it stand, by name, the notes it links to (`[[Name]]`), the ones
 it shows (`![[Name]]`), and after *linked from* the notes that link to it;
 each of these flies there. A thread that passes behind a sheet is drawn faint.
-The square with a thread on it, beside **3D**, takes the threads out of sight
+The square with a thread on it, beside **2D**, takes the threads out of sight
 here as on the sheets, and brings them back.
 Nothing is written in the room: it is for seeing where things are, and for
 going there.
@@ -1730,6 +1786,7 @@ shows on a desk, with buttons made for fingers.
     adb install -r android/out/kubushka-debug.apk
     node android/test/core.mjs        # it reads a notebook's file as the launcher does
     node android/test.mjs             # the app itself, on an emulator that is running
+    node android/test/keys.mjs        # the keyboard after the whole screen was given back - on Android 10, too
 
 It is built with the tools of the Android SDK alone - `aapt2`, `javac`, `d8`,
 `apksigner` - without Gradle and without a single library. Needed are a JDK,

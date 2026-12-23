@@ -363,7 +363,7 @@ impl App {
         let nd = self.store.dice.len();
         // the dice that carry something, or hold one that does
         fn carries(s: &Store, d: usize, keep: &mut Vec<bool>) -> bool {
-            let mut any = s.dice[d].faces.iter().any(|f| !f.is_empty());
+            let mut any = !s.dice[d].is_empty() || (!s.dice[d].name.is_empty() && !s.closed(d));
             for k in s.inner(d) {
                 any |= carries(s, k, keep);
             }
@@ -411,7 +411,7 @@ impl App {
                 }
             }
             let die = &self.store.dice[d];
-            let bare = die.faces.iter().all(|f| f.is_empty());
+            let bare = die.is_empty() && (die.name.is_empty() || self.store.closed(d));
             let name = match &named[d] {
                 _ if !die.name.is_empty() => short(&die.name, 34),
                 Some(n) => short(&n.2, 34),
@@ -756,7 +756,7 @@ impl App {
         let Some(mut sp) = self.space.take() else { return false };
         let touch = ptype == 1;
         let on_button = self.ui.iter().any(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
-        if matches!(self.drag, Drag::Press(_)) || (kind == 0 && on_button && sp.hold == Hold::None) {
+        if matches!(self.drag, Drag::Press(_) | Drag::Carry { .. }) || (kind == 0 && on_button && sp.hold == Hold::None) {
             self.space = Some(sp);
             return false;
         }
@@ -1583,8 +1583,8 @@ impl App {
             if px < 8.5 || x < -80.0 || x > w + 80.0 || y < 20.0 || y > h - self.bar_h {
                 continue;
             }
-            // (over the name a circle: a press on it asks for the name of the die. A die with
-            // nothing on it is not drawn, and has none - unless it was given a name)
+            // (over the name a circle: a press on it opens the menu of the die, and it is the handle
+            // the die is carried by. A die with nothing on it is not drawn, and has none - unless it was given a name)
             let own = !self.store.dice[k.d].name.is_empty();
             if !self.store.ro && (!k.bare || own) {
                 let r = px * 0.5;
@@ -1601,7 +1601,7 @@ impl App {
                     host::circle(ox, oy, r);
                     host::stroke(ink(if hot { 0.95 } else { 0.7 }), if hot { 2.2 } else { 1.4 });
                     let label = if own { format!("{}: {}", self.t().die_name_prompt, k.name) } else { self.t().die_name_prompt.to_string() };
-                    self.ui.push(Btn { x: ox - half, y: oy - half, w: 2.0 * half, h: foot - oy + half, id: BtnId::SpaceName(k.d), label, on: false });
+                    self.ui.push(Btn { x: ox - half, y: oy - half, w: 2.0 * half, h: foot - oy + half, id: BtnId::Menu(crate::tree::Item::Die(k.d)), label, on: false });
                 }
             }
             if k.name.is_empty() {
@@ -1699,7 +1699,7 @@ impl App {
         // -- the whole room again, in the corner beside the way out of it
         {
             let (px, pad) = (14.0, 11.0);
-            let bw = self.chip_w("3D", BOLD, px, pad);
+            let bw = self.chip_w("3D", BOLD, px, pad).max(self.chip_w("2D", BOLD, px, pad));
             let hh = px * 2.2;
             let y = h - self.bar_h - hh - 12.0;
             let x = w - margin - bw - hh - 8.0;
@@ -1762,13 +1762,19 @@ impl App {
     pub fn space_button(&mut self, on: bool) {
         let margin = (self.w * 0.045).clamp(14.0, 56.0);
         let (px, pad) = (14.0, 11.0);
-        let bw = self.chip_w("3D", BOLD, px, pad);
+        // (it says where it leads)
+        let says = if on { "2D" } else { "3D" };
+        let bw = self.chip_w("3D", BOLD, px, pad).max(self.chip_w("2D", BOLD, px, pad));
         let y = self.h - self.bar_h - px * 2.2 - 12.0;
         host::xf_id();
-        self.chip(self.w - margin - bw, y, "3D", on, Some(BtnId::Space), BOLD, px, pad);
+        self.chip(self.w - margin - bw, y, says, false, Some(BtnId::Space), BOLD, px, pad);
         // the threads out of sight, or back: beside it - and in the room, beside the whole room again
         let side = px * 2.2;
-        let x = self.w - margin - bw - (side + 8.0) * if on { 2.0 } else { 1.0 };
+        // (the tree, or pictures: where the room has the whole of it, and the die that is shown)
+        let x = self.w - margin - bw - (side + 8.0) * if on { 3.0 } else { 2.0 };
+        if !on {
+            self.tree_button(x + side + 8.0, y, side);
+        }
         let beside = if self.threads_button(x, y, side) { side + 8.0 } else { 0.0 };
         self.whole_button(x - beside, y, side);
     }

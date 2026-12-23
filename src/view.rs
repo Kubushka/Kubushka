@@ -11,10 +11,11 @@ use crate::host::{self, rgba};
 use crate::i18n::{fill, LANGS};
 use crate::mark::{self, DecoKind, Kind, Layout, LinkKind, BOLD, DIM, EM, ITAL, LINK, MARK, MONO, STRIKE};
 use crate::model::*;
+use crate::tree::Item;
 use std::collections::BTreeMap;
 
 /// The first line of a note, as it is shown: its days the way the language spoken writes them.
-fn first_shown(text: &str, max: usize) -> String {
+pub(crate) fn first_shown(text: &str, max: usize) -> String {
     let s = first_line(text, max);
     mark::show_dates(&s).unwrap_or(s)
 }
@@ -3186,25 +3187,100 @@ impl App {
         }
     }
 
-    /// The dice that carry something, outermost first, each with how deep it lies.
+    /// The dice that carry something - or have a name -, outermost first, each with how deep it lies.
     pub fn map_rows(&self) -> Vec<(usize, usize)> {
-        fn walk(s: &Store, d: usize, depth: usize, out: &mut Vec<(usize, usize)>) {
-            let has = s.dice[d].faces.iter().any(|f| !f.blocks.is_empty() || !f.strokes.is_empty());
+        fn walk(app: &App, d: usize, depth: usize, out: &mut Vec<(usize, usize)>) {
+            let (s, has) = (&app.store, app.is_place(d));
             if has {
                 out.push((d, depth));
             }
             // (the dice in its wells - and after each, those that lie beneath it)
             for k in s.inner(d) {
-                walk(s, k, depth + has as usize, out);
+                walk(app, k, depth + has as usize, out);
             }
         }
         let mut out = Vec::new();
         for (i, d) in self.store.dice.iter().enumerate() {
             if d.parent.is_none() {
-                walk(&self.store, i, 0, &mut out);
+                walk(self, i, 0, &mut out);
             }
         }
         out
+    }
+
+    /// How far the overview is wound, on whole pixels - so that the miniatures can be laid down as they were
+    /// painted -, `total` being how long it is: a finger that let go of it on the way has left it sliding.
+    pub(crate) fn map_slide(&mut self, total: f64) -> f64 {
+        let h = self.h;
+        if let Some((v, t)) = self.map_glide {
+            // (slower by the same share in every moment, whatever time lies between two pictures)
+            const SLOWS: f64 = 0.0024;
+            let dt = (self.now - t).clamp(0.0, 64.0);
+            let left = v * (-SLOWS * dt).exp();
+            self.map_scroll += (v - left) / SLOWS;
+            let on = (0.0..=(total - h).max(0.0)).contains(&self.map_scroll) && left.abs() > 0.02;
+            self.map_glide = on.then_some((left, self.now));
+            if on {
+                host::frame();
+            }
+        }
+        self.map_scroll = self.map_scroll.clamp(0.0, (total - h).max(0.0));
+        (self.map_scroll * self.dpr).round() / self.dpr
+    }
+
+    /// What this is: written over the overview, with a line under it.
+    pub(crate) fn map_title(&mut self, scroll: f64) {
+        let (u, w) = (self.t(), self.w);
+        let margin = (w * 0.045).clamp(14.0, 56.0);
+        let ty = margin + 22.0 - scroll;
+        let tw = self.meas.width(BOLD, 24.0, u.overview);
+        host::font(BOLD | self.dir(u.overview), 24.0);
+        host::text(u.overview, if self.rtl() { w - margin - tw } else { margin }, ty, ink(0.95));
+        host::begin();
+        host::move_to(margin, ty + 12.0);
+        host::line_to(w - margin, ty + 12.0);
+        host::stroke(ink(0.35), 1.0);
+    }
+
+    /// A sheet in miniature, `s` wide, lying on the darker paper of the overview.
+    pub(crate) fn paint_card(&mut self, d: usize, f: usize, x: f64, y: f64, s: f64, here: bool) {
+        let (pa, pb) = shape();
+        let (sheet_x, sheet_y, _, _) = sheet();
+        let th = s * pb / pa;
+        let k = s / pa;
+        let aff = Aff { a: k, b: 0.0, c: 0.0, d: k, e: x - sheet_x * k, f: y - sheet_y * k };
+        host::xf_id();
+        // the sheet, lying on the darker paper
+        host::begin();
+        host::rect(x + 1.5, y + 3.0, s, th);
+        host::fill(ink(0.2));
+        host::save();
+        host::begin();
+        host::rect(x, y, s, th);
+        host::fill(paper(1.0));
+        host::clip();
+        if !self.sheet_layer(d, f, 0, &aff, k, true) {
+            self.paint_sheet(Some(d), f, 0, &aff, sheet(), k, true);
+        }
+        // the die that lies on this sheet, if there is one with something on it
+        if self.store.kid(d, slot_of(f, 0)).map(|c| !self.store.dice[c].is_empty()).unwrap_or(false) {
+            let l = lair();
+            host::xf(&aff);
+            host::begin();
+            host::rect(l.0, l.1, l.2 - l.0, l.3 - l.1);
+            host::fill(paper(0.93));
+            host::stroke(ink(0.7), 1.0 / k);
+        }
+        host::restore();
+        host::xf_id();
+        host::begin();
+        host::rect(x, y, s, th);
+        host::stroke(ink(0.5), 1.0);
+        if here {
+            host::begin();
+            host::rect(x - 3.0, y - 3.0, s + 6.0, th + 6.0);
+            host::stroke(ink(0.95), 2.2);
+        }
     }
 
     /// The overview: every die that carries something, and of it the sheets that
@@ -3219,7 +3295,10 @@ impl App {
         host::begin();
         host::rect(0.0, 0.0, w, h);
         host::fill(if night() { rgba(24, 26, 32, 1.0) } else { rgba(178, 168, 148, 1.0) });
-        let u = self.t();
+        if self.tree.on {
+            self.draw_tree();
+            return;
+        }
         let rtl = self.rtl();
         let side = |x: f64, width: f64| if rtl { w - x - width } else { x };
         let rows = self.map_rows();
@@ -3227,7 +3306,6 @@ impl App {
         let gap = (w * 0.02).clamp(12.0, 22.0);
         let indent = (w * 0.035).clamp(14.0, 36.0);
         let (pa, pb) = shape();
-        let (sheet_x, sheet_y, _, _) = sheet();
         let avail = w - 2.0 * margin;
         let cols = ((avail + gap) / (200.0 + gap)).floor().clamp(2.0, 6.0);
         let s = ((avail - (cols - 1.0) * gap) / cols).clamp(60.0, 250.0);
@@ -3248,29 +3326,8 @@ impl App {
         }
         names.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.total_cmp(&b.2)));
         let titles = &self.index.titles;
-        // a die is called after the first thing with a name on it - or after what its first note shows
-        let unnamed: Vec<String> = self
-            .store
-            .dice
-            .iter()
-            .map(|die| {
-                let first = die.faces.iter().flat_map(|f| f.blocks.iter()).next().map(|b| b.text.lines().next().unwrap_or("").trim().to_string()).unwrap_or_default();
-                match first.strip_prefix("![[$:/") {
-                    Some(rest) => rest.split([':', ']']).next().unwrap_or("").to_string(),
-                    None if first.is_empty() => "—".to_string(),
-                    None => first_shown(&first, 40),
-                }
-            })
-            .collect();
-        let mut first: Vec<Option<String>> = vec![None; self.store.dice.len()];
-        for n in &names {
-            if let Some(slot @ None) = first.get_mut(n.0) {
-                *slot = Some(titles[n.3].0.clone());
-            }
-        }
-        let own: Vec<String> = self.store.dice.iter().map(|d| d.name.clone()).collect();
-        // (the name it was given comes before both)
-        let die_name = |d: usize| Some(own[d].clone()).filter(|n| !n.is_empty()).or_else(|| first[d].clone()).unwrap_or_else(|| unnamed[d].clone());
+        let called = self.die_names();
+        let die_name = |d: usize| called[d].clone();
 
         // first where everything goes, then - knowing how long the whole is - the painting
         struct Card {
@@ -3311,43 +3368,8 @@ impl App {
             groups.push(g);
         }
         let total = y + 90.0;
-        if let Some((v, t)) = self.map_glide {
-            // (slower by the same share in every moment, whatever time lies between two pictures)
-            const SLOWS: f64 = 0.0024;
-            let dt = (self.now - t).clamp(0.0, 64.0);
-            let left = v * (-SLOWS * dt).exp();
-            self.map_scroll += (v - left) / SLOWS;
-            let on = (0.0..=(total - h).max(0.0)).contains(&self.map_scroll) && left.abs() > 0.02;
-            self.map_glide = on.then_some((left, self.now));
-            if on {
-                host::frame();
-            }
-        }
-        self.map_scroll = self.map_scroll.clamp(0.0, (total - h).max(0.0));
-        // (on whole pixels, so that the miniatures can be laid down as they were painted)
-        let scroll = (self.map_scroll * self.dpr).round() / self.dpr;
-
-        // what this is
-        {
-            let ty = margin + 22.0 - scroll;
-            let tw = self.meas.width(BOLD, 24.0, u.overview);
-            host::font(BOLD | self.dir(u.overview), 24.0);
-            host::text(u.overview, side(margin, tw), ty, ink(0.95));
-            host::begin();
-            host::move_to(margin, ty + 12.0);
-            host::line_to(w - margin, ty + 12.0);
-            host::stroke(ink(0.35), 1.0);
-        }
-        // a label cut to the room it has
-        fn fit(app: &mut App, text: &str, bits: u8, px: f64, room: f64) -> (String, f64) {
-            let mut label = text.to_string();
-            while label.chars().count() > 2 && app.meas.width(bits, px, &label) > room {
-                let cut: String = label.chars().take(label.chars().count().saturating_sub(2)).collect();
-                label = format!("{}…", cut.trim_end_matches('…').trim_end());
-            }
-            let lw = app.meas.width(bits, px, &label);
-            (label, lw)
-        }
+        let scroll = self.map_slide(total);
+        self.map_title(scroll);
         for g in &groups {
             let d = g.d;
             let gy = g.y - scroll;
@@ -3366,7 +3388,7 @@ impl App {
                 host::line_to(lx, gy + 10.0);
                 host::line_to(side(g.x - 4.0, 0.0), gy + 10.0);
                 host::stroke(ink(0.45), 1.2);
-                let (label, lw) = fit(self, &die_name(p), ITAL, 14.0, (w - margin - cx) * 0.4);
+                let (label, lw) = self.cut_to(&die_name(p), ITAL, 14.0, (w - margin - cx) * 0.4);
                 host::font(ITAL | self.dir(&label), 14.0);
                 host::text(&label, side(cx, lw), gy + 15.0, ink(0.62));
                 cx += lw + 8.0;
@@ -3395,49 +3417,27 @@ impl App {
                 host::text(&said, fx + (fw - tw) / 2.0, gy + 15.0, ink(0.8));
                 cx += fw + 8.0;
             }
-            let (label, lw) = fit(self, &die_name(d), BOLD, 16.0, (w - margin - cx).max(40.0));
+            let (label, lw) = self.cut_to(&die_name(d), BOLD, 16.0, (w - margin - cx - 34.0).max(40.0));
             host::font(BOLD | self.dir(&label), 16.0);
             host::text(&label, side(cx, lw), gy + 15.5, ink(0.95));
+            if !self.store.ro {
+                // (its menu: three dots after the name)
+                let (bw, bh) = if self.fingers { (40.0, 36.0) } else { (26.0, 24.0) };
+                let bx = side((cx + lw + 4.0).min(w - margin - bw + 8.0), bw);
+                host::begin();
+                for i in -1..=1 {
+                    host::circle(bx + bw / 2.0, gy + 10.0 + i as f64 * 5.0, 1.5);
+                }
+                host::fill(ink(0.7));
+                self.ui.push(Btn { x: bx, y: gy + 10.0 - bh / 2.0, w: bw, h: bh, id: BtnId::Menu(Item::Die(d)), label: format!("⋮ {label}"), on: false });
+            }
 
             for c in &g.cards {
                 let (x, y, f) = (side(c.x, s), c.y - scroll, c.f);
                 if y + th + 100.0 < 0.0 || y > h {
                     continue;
                 }
-                let k = s / pa;
-                let aff = Aff { a: k, b: 0.0, c: 0.0, d: k, e: x - sheet_x * k, f: y - sheet_y * k };
-                host::xf_id();
-                // the sheet, lying on the darker paper
-                host::begin();
-                host::rect(x + 1.5, y + 3.0, s, th);
-                host::fill(ink(0.2));
-                host::save();
-                host::begin();
-                host::rect(x, y, s, th);
-                host::fill(paper(1.0));
-                host::clip();
-                if !self.sheet_layer(d, f, 0, &aff, k, true) {
-                    self.paint_sheet(Some(d), f, 0, &aff, sheet(), k, true);
-                }
-                // the die that lies on this sheet, if there is one with something on it
-                if self.store.kid(d, slot_of(f, 0)).map(|c| !self.store.dice[c].is_empty()).unwrap_or(false) {
-                    let l = lair();
-                    host::xf(&aff);
-                    host::begin();
-                    host::rect(l.0, l.1, l.2 - l.0, l.3 - l.1);
-                    host::fill(paper(0.93));
-                    host::stroke(ink(0.7), 1.0 / k);
-                }
-                host::restore();
-                host::xf_id();
-                host::begin();
-                host::rect(x, y, s, th);
-                host::stroke(ink(0.5), 1.0);
-                if (d, f) == here {
-                    host::begin();
-                    host::rect(x - 3.0, y - 3.0, s + 6.0, th + 6.0);
-                    host::stroke(ink(0.95), 2.2);
-                }
+                self.paint_card(d, f, x, y, s, (d, f) == here);
                 // (said to whoever cannot see it: which sheet, and what is on it)
                 let said = {
                     let name = self.sheet_said(d, f);
@@ -3448,19 +3448,19 @@ impl App {
                 // beneath it: its title, its tags, and the names of what is written and drawn on it
                 let mut ty = y + th + 8.0 + lh * 0.8;
                 if !c.title.is_empty() {
-                    let (label, lw) = fit(self, &c.title, BOLD, 13.0, s);
+                    let (label, lw) = self.cut_to(&c.title, BOLD, 13.0, s);
                     host::font(BOLD | self.dir(&label), 13.0);
                     host::text(&label, if rtl { x + s - lw } else { x }, ty, ink(0.95));
                     ty += lh;
                 }
                 if !c.tags.is_empty() {
-                    let (label, lw) = fit(self, &c.tags, ITAL, 12.0, s);
+                    let (label, lw) = self.cut_to(&c.tags, ITAL, 12.0, s);
                     host::font(ITAL | self.dir(&label), 12.0);
                     host::text(&label, if rtl { x + s - lw } else { x }, ty, ink(0.7));
                     ty += lh;
                 }
                 for (name, t) in &c.names {
-                    let (label, lw) = fit(self, name, 0, 13.0, s);
+                    let (label, lw) = self.cut_to(name, 0, 13.0, s);
                     host::font(self.dir(&label), 13.0);
                     host::text(&label, if rtl { x + s - lw } else { x }, ty, ink(0.95));
                     self.ui.push(Btn { x, y: ty - lh + 3.5, w: s, h: lh, id: BtnId::Go(*t), label: name.clone(), on: false });
@@ -4004,7 +4004,28 @@ impl App {
                     let line = self.level_line(d, f);
                     let at = line.iter().position(|l| l.0 == d).unwrap_or(0);
                     let moves = !self.store.ro && !self.store.closed(d);
-                    let y0 = by + grow + 4.0;
+                    let (mut y0, mut beside) = (by + grow + 4.0, ax - side);
+                    // first the six sheets of this die, two and two, by what they are called - and the two overviews
+                    {
+                        let each = if self.fingers { 168.0 } else { 150.0f64 }.min((w - 16.0) / 2.0);
+                        let from = (ax - side).min(w - 2.0 * each - 9.0).max(4.0);
+                        for i in 0..6 {
+                            let called = self.sheet_called(d, i);
+                            let label = if called.is_empty() { fill(u.sheet_n, &(i + 1).to_string()) } else { format!("{}  ·  {called}", i + 1) };
+                            let col = if self.rtl() { 1 - i % 2 } else { i % 2 };
+                            self.cell(from + col as f64 * (each + 3.0), y0 + (i / 2) as f64 * step, each, &label, i == f, BtnId::Face(d, i), px, pad);
+                        }
+                        y0 += 3.0 * step + 5.0;
+                        for (i, (label, id)) in [("2D", BtnId::Map), ("3D", BtnId::Room)].into_iter().enumerate() {
+                            let col = if self.rtl() { 1 - i } else { i };
+                            self.cell(from + col as f64 * (each + 3.0), y0, each, label, false, id, px, pad);
+                        }
+                        y0 += step + 5.0;
+                        // (a low window - a phone on its side - has the levels beside the sheets, not under the tools)
+                        if y0 + (if moves { 3.0 } else { 1.0 }) * step + 5.0 > h - self.bar_h && w > 2.0 * each + 260.0 {
+                            (y0, beside) = (by + grow + 4.0, from + 2.0 * each + 12.0);
+                        }
+                    }
                     // (as many as the window has room for: those around this one)
                     let room = (((h - self.bar_h - 6.0 - y0) / step).floor() as usize).saturating_sub(if moves { 2 } else { 0 }).max(1);
                     let lo = at.saturating_sub(room / 2).min(line.len().saturating_sub(room));
@@ -4027,7 +4048,7 @@ impl App {
                         rows.push((fill(u.die_to_level, &lri(Self::level_text(level - 1))), BtnId::LevelMove(false), false));
                     }
                     let wide = rows.iter().map(|r| self.chip_w(&r.0, 0, px, pad)).fold(0.0, f64::max);
-                    let x = (ax - side).min(w - 6.0 - wide).max(4.0);
+                    let x = beside.min(w - 6.0 - wide).max(4.0);
                     let mut y = y0;
                     for (i, (label, id, on)) in rows.iter().enumerate() {
                         // (the two that move the die stand a little apart from the levels)
@@ -4100,6 +4121,7 @@ impl App {
                 self.draw_map();
                 self.space_button(false);
             }
+            self.draw_carried();
         } else if self.talk.is_none() {
             // the threads out of sight, or back: in the corner (the overview has it beside its own - see `space_button`)
             let margin = (self.w * 0.045).clamp(14.0, 56.0);
@@ -4113,6 +4135,7 @@ impl App {
 
         // (what is said at the bottom is said above `top`)
         let top = if self.talk.is_some() { self.draw_talk() } else { self.draw_tools() };
+        self.draw_menu();
         self.clear_caret(top);
         let u = self.t();
 
@@ -4361,7 +4384,7 @@ impl App {
                 PromptKind::Name(_) => u.name_prompt,
                 PromptKind::SheetTags(..) => u.sheet_tags_prompt,
                 PromptKind::SheetName(..) => u.sheet_name_prompt,
-                PromptKind::DieName(_) => u.die_name_prompt,
+                PromptKind::DieName(_) | PromptKind::NewDie(_) => u.die_name_prompt,
                 PromptKind::Me => u.your_name,
             };
             // the label stands where reading begins; the text is set the way it reads

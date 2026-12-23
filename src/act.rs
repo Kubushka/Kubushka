@@ -7,6 +7,7 @@ use crate::host;
 use crate::i18n;
 use crate::mark::{self, Kind, LineKind, EM};
 use crate::model::*;
+use crate::tree::Item;
 
 /// How long each version is shown when they are played one after another (ms).
 const FILM_MS: f64 = 1100.0;
@@ -487,6 +488,11 @@ impl App {
     pub fn pointer(&mut self, kind: u32, id: i32, x: f64, y: f64, pressure: f64, ptype: u32, button: i32, mods: u32) {
         self.caret_t = self.now;
         self.hand_t = self.felt.take().unwrap_or(self.now);
+        if kind == 0 && self.press_beside(x, y) {
+            (self.drag, self.pressed) = (Drag::None, None);
+            host::frame();
+            return;
+        }
         // (in the room of the overview the pointer turns the room; only a press on a button goes on from here)
         if self.space.is_some() && self.space_pointer(kind, id, x, y, ptype, button, mods) {
             return;
@@ -499,8 +505,51 @@ impl App {
         host::frame();
     }
 
+    /// A press into the field that is being typed in puts the caret there: the field stays open.
+    fn press_field(&mut self, x: f64, y: f64) -> bool {
+        let (Some(text), Some((bb, r0, r1, from_right))) = (self.prompt.as_ref().map(|p| p.text.clone()), self.prompt_at) else { return false };
+        if x < bb[0] || x > bb[2] || y < bb[1] || y > bb[3] {
+            return false;
+        }
+        let at = self.caret_in_field(&text, if from_right { r1 - x } else { x - r0 });
+        if let Some(p) = self.prompt.as_mut() {
+            (p.s, p.e) = (at, at);
+        }
+        self.caret_t = self.now;
+        host::edit(&text, at, at);
+        true
+    }
+
+    /// A press in the overview or in the room while a name is asked for there, or a menu is open: into
+    /// the field, or beside it - then the name is kept -, or beside the menu, which closes it. `true`:
+    /// and that is all the press does.
+    fn press_beside(&mut self, x: f64, y: f64) -> bool {
+        if !self.map {
+            return false;
+        }
+        let on = self.ui.iter().rev().find(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h).map(|b| b.id);
+        if self.menu.is_some() && !matches!(on, Some(BtnId::MenuDo(_) | BtnId::MenuPaper)) {
+            self.menu = None;
+            return on.is_none() || matches!(on, Some(BtnId::TreeGo(_) | BtnId::Face(..) | BtnId::Go(_) | BtnId::SpaceDie(_)));
+        }
+        if self.prompt.is_some() && !matches!(on, Some(BtnId::SheetField(_) | BtnId::Me)) {
+            if self.press_field(x, y) {
+                return true;
+            }
+            self.keep_names();
+            self.close_prompt();
+            return true;
+        }
+        false
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn down(&mut self, id: i32, x: f64, y: f64, pressure: f64, ptype: u32, button: i32, mods: u32) {
+        // (a second finger while something is carried: it is let go of where it was)
+        if matches!(self.drag, Drag::Carry { .. }) {
+            (self.drag, self.pressed, self.tree.to) = (Drag::None, None, None);
+            return;
+        }
         if ptype == 1 {
             self.ptrs.retain(|p| p.0 != id);
             self.ptrs.push((id, x, y));
@@ -526,6 +575,14 @@ impl App {
             // (a finger that rests takes hold of what it rests on: see `rest_check`)
             host::wake(REST_MS + 20.0);
         }
+        // a handle in the overview, or the circle over a die of the room: what it belongs to can be carried elsewhere
+        let on = self.ui.iter().rev().find(|b| x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h).map(|b| b.id);
+        if let Some((by, of)) = on.and_then(|b| self.carries(b, ptype == 0).map(|of| (b, of))) {
+            self.map_glide = None;
+            self.pressed = Some(by);
+            self.drag = Drag::Carry { of, id, x, y, by, moved: false };
+            return;
+        }
         // a finger on the overview slides it, wherever it goes down; only one that is lifted where it went down
         // presses what is there - and beside the sheets there is nothing to press
         if self.map && self.space.is_none() && ptype != 0 && self.review.is_none() {
@@ -545,17 +602,8 @@ impl App {
         if self.review.is_some() {
             return;
         }
-        // a press into the field that is being typed in puts the caret there: the field stays open
-        if let (Some(text), Some((bb, r0, r1, from_right))) = (self.prompt.as_ref().map(|p| p.text.clone()), self.prompt_at) {
-            if x >= bb[0] && x <= bb[2] && y >= bb[1] && y <= bb[3] {
-                let at = self.caret_in_field(&text, if from_right { r1 - x } else { x - r0 });
-                if let Some(p) = self.prompt.as_mut() {
-                    (p.s, p.e) = (at, at);
-                }
-                self.caret_t = self.now;
-                host::edit(&text, at, at);
-                return;
-            }
+        if self.press_field(x, y) {
+            return;
         }
         self.lang_menu = false;
         self.more = false;
@@ -740,6 +788,19 @@ impl App {
                 t.stir = self.now;
             }
         }
+        if let Drag::Carry { of, id: own, x: x0, y: y0, moved, .. } = &mut self.drag {
+            if *own != id || (!*moved && (x - *x0).hypot(y - *y0) <= 6.0) {
+                return;
+            }
+            *moved = true;
+            let of = *of;
+            self.pressed = None;
+            self.hover = (x, y);
+            self.tree.to = self.drop_at(of, x, y);
+            host::cursor(4);
+            host::frame();
+            return;
+        }
         if let Drag::Map { id: own, y: y0, t, v, moved, .. } = &mut self.drag {
             if *own != id || (!*moved && (x - self.down_xy.0).hypot(y - self.down_xy.1) <= 7.0) {
                 return;
@@ -817,7 +878,7 @@ impl App {
         }
         match &mut drag {
             Drag::None => self.hover_cursor(x, y, mods, ptype),
-            Drag::Card { .. } | Drag::Pen { .. } | Drag::Map { .. } => {}
+            Drag::Card { .. } | Drag::Pen { .. } | Drag::Map { .. } | Drag::Carry { .. } => {}
             Drag::Rotate { die, m0, x: x0, y: y0, axis, lx, ly } => {
                 // turning a corner: once a side lies square again, the hand may go on the other way
                 let (step_x, step_y) = ((x - *lx).abs(), (y - *ly).abs());
@@ -1081,10 +1142,26 @@ impl App {
                 return;
             }
         }
-        if matches!(self.drag, Drag::Map { id: own, .. } if own != id) {
+        if matches!(self.drag, Drag::Map { id: own, .. } | Drag::Carry { id: own, .. } if own != id) {
             return;
         }
         let drag = std::mem::replace(&mut self.drag, Drag::None);
+        if let Drag::Carry { of, by, moved, .. } = drag {
+            self.pressed = None;
+            // (where the list has been wound on under the hand, what lies there now)
+            let to = if moved { self.drop_at(of, x, y) } else { None };
+            self.tree.to = None;
+            host::cursor(0);
+            if !cancel {
+                match to {
+                    Some((_, to)) => self.let_drop(of, to),
+                    None if !moved => self.activate(by),
+                    None => {}
+                }
+            }
+            host::frame();
+            return;
+        }
         if let Drag::Map { t, v, on, moved, .. } = drag {
             self.pressed = None;
             if cancel {
@@ -2475,6 +2552,15 @@ impl App {
         self.caret_t = self.now;
         host::frame();
         let low = key.to_lowercase();
+        // (Esc: what is carried is put back, or the menu is closed - and no more than that)
+        if key == "Escape" && (matches!(self.drag, Drag::Carry { .. }) || self.menu.is_some()) {
+            if matches!(self.drag, Drag::Carry { .. }) {
+                self.drag = Drag::None;
+            }
+            (self.menu, self.tree.to, self.pressed) = (None, None, None);
+            host::frame();
+            return true;
+        }
         if self.space.is_some() && self.prompt.is_none() && !ctrl && !alt && self.space_key(&low, shift) {
             return true;
         }
@@ -3594,7 +3680,35 @@ impl App {
         }
         match id {
             BtnId::SheetField(_) => self.other_field(),
-            BtnId::SpaceName(d) => self.edit_die_name(d),
+            BtnId::Tree => {
+                self.tree.on = !self.tree.on;
+                (self.map_scroll, self.map_glide) = (0.0, None);
+            }
+            BtnId::TreeFold(d) => {
+                if !self.tree.shut.remove(&d) {
+                    self.tree.shut.insert(d);
+                }
+            }
+            BtnId::TreePicture(d, f) => {
+                if !self.tree.pictures.remove(&(d, f)) {
+                    self.tree.pictures.insert((d, f));
+                }
+            }
+            BtnId::TreeGo(Item::Sheet(d, f)) => self.activate(BtnId::Face(d, f)),
+            BtnId::TreeGo(Item::Die(d)) => {
+                // (the first of its sheets there is something on)
+                let f = (0..6).find(|&f| !self.store.dice[d].faces[f].is_empty()).unwrap_or(0);
+                self.activate(BtnId::Face(d, f));
+            }
+            BtnId::Grip(of) | BtnId::Menu(of) => self.open_menu(of),
+            BtnId::MenuDo(act) => self.menu_do(act),
+            BtnId::MenuPaper => {}
+            BtnId::Room => {
+                self.levels = false;
+                self.map = true;
+                self.map_glide = None;
+                self.space_open();
+            }
             BtnId::Tool(t) => {
                 self.tool = t;
                 if t != Tool::Write {
@@ -3824,6 +3938,7 @@ impl App {
             BtnId::Step(by) => self.talk_step(by),
             BtnId::Map => {
                 self.map = !self.map;
+                self.levels = false;
                 self.map_glide = None;
                 if self.map {
                     self.blur();
@@ -3832,6 +3947,7 @@ impl App {
             }
             BtnId::Face(d, f) => {
                 self.map = false;
+                self.levels = false;
                 self.blur();
                 self.go_face(d, f);
             }
@@ -3901,8 +4017,8 @@ impl App {
     pub fn open_prompt(&mut self, kind: PromptKind, text: &str) {
         self.blur();
         self.several = None;
-        // (the name of a die is asked for in the room: one stays there)
-        if !matches!(kind, PromptKind::DieName(_)) {
+        // (names are given in the overview and in the room, too: one stays there)
+        if !matches!(kind, PromptKind::DieName(_) | PromptKind::NewDie(_) | PromptKind::SheetName(..) | PromptKind::SheetTags(..)) {
             self.map = false;
         }
         self.prompt_at = None;
@@ -3956,7 +4072,7 @@ impl App {
 
     /// A title, a name or tags being typed are kept when something else is pressed.
     pub fn keep_names(&mut self) {
-        if self.prompt.as_ref().is_some_and(|p| matches!(p.kind, PromptKind::SheetName(..) | PromptKind::SheetTags(..) | PromptKind::DieName(_))) {
+        if self.prompt.as_ref().is_some_and(|p| matches!(p.kind, PromptKind::SheetName(..) | PromptKind::SheetTags(..) | PromptKind::DieName(_) | PromptKind::NewDie(_))) {
             self.accept_prompt();
         }
     }
@@ -4033,6 +4149,10 @@ impl App {
                     self.store.dice[d].name = name;
                     self.store.touch();
                 }
+            }
+            PromptKind::NewDie(to) => {
+                self.close_prompt();
+                self.make_die(to, crate::app::clean_name(&p.text));
             }
             PromptKind::Me => {
                 self.close_prompt();
