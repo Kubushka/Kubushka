@@ -1440,6 +1440,17 @@ public final class Main extends Activity {
     wholeBack = null;
     bars(true);
     root.requestApplyInsets();
+    // (What had the screen had the keyboard as well. An earlier Android gives the focus back to the page while that is
+    // still going - and then serves the keyboard to nobody: a field that is tapped has its caret, and no keyboard comes.
+    // So once it is gone the page lets go of the focus and takes it again, unless it is served.)
+    ui.post(() -> {
+      Tab t = tabOf(active);
+      View to = whole != null ? null : t == null ? shell : t.window != null ? t.window : t.view;
+      android.view.inputmethod.InputMethodManager keys = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+      if (to == null || keys != null && keys.isActive(to)) return;
+      to.clearFocus();
+      to.requestFocus();
+    });
   }
 
   @SuppressWarnings("deprecation")
