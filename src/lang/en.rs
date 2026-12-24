@@ -169,7 +169,7 @@ Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and
         wells: "## One die to a sheet
 Under the middle of every sheet lies a smaller die, with six sheets of its own. It shows only on the way in: **Ctrl + wheel**, and you are on it. Zoom out and this die turns out to lie under a sheet itself. It goes on in both directions. And **PageDown** goes to a die *beneath* this one — as large as it, six sheets more — and **PageUp** back up (for fingers: under **⋯**).",
         where_to: "## Where to go
-The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once — and, with **3D**, in space: drag to turn, click a sheet or a thread to fly there. The tags of a sheet are written on it there. **C** brings the die the pointer is on into the middle, and the room then turns about it. The circle over a die gives it a name.
+The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once — and, with **3D**, in space: drag to turn, click a sheet or a thread to fly there. The tags of a sheet are written on it there. **C** brings the die the pointer is on into the middle, and the room then turns about it. The circle over a die opens its menu: rename it, move it, delete it.
 
 ![[Motto]]",
         writing: "# Writing

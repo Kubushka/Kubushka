@@ -169,7 +169,7 @@ Ogni faccia è un foglio di carta. **Fai clic dove vuoi e scrivi.** Il Markdown 
         wells: "## Un dado per foglio
 Sotto il centro di ogni foglio sta un dado più piccolo, con sei fogli tutti suoi. Si vede solo entrando: **Ctrl + rotellina**, e ci sei sopra. Allontanati, e si scopre che anche questo dado sta sotto un foglio. E così via, in entrambe le direzioni. E **Pag ↓** porta a un dado *sotto* questo — grande quanto lui, sei fogli in più — e **Pag ↑** risale (con le dita: sotto **⋯**).",
         where_to: "## Dove andare
-I puntini nell’angolo contano i fogli. [[Scrivere]] è sul due, [[Link]] sul tre, [[Disegnare]] sul quattro, [[Dadi nei dadi]] sul cinque, e il [[Colophon]] — con il codice sorgente del programma — sul sei. Fai clic su un nome, o sul filo che ne parte; **mappa** mostra tutti i dadi in una volta — e, con **3D**, nello spazio: trascina per ruotare, fai clic su un foglio o su un filo per volarci. Lì le etichette di un foglio sono scritte sul foglio. **C** porta al centro il dado sotto il puntatore, e lo spazio ruota poi intorno a esso. Il cerchio sopra un dado gli dà un nome.
+I puntini nell’angolo contano i fogli. [[Scrivere]] è sul due, [[Link]] sul tre, [[Disegnare]] sul quattro, [[Dadi nei dadi]] sul cinque, e il [[Colophon]] — con il codice sorgente del programma — sul sei. Fai clic su un nome, o sul filo che ne parte; **mappa** mostra tutti i dadi in una volta — e, con **3D**, nello spazio: trascina per ruotare, fai clic su un foglio o su un filo per volarci. Lì le etichette di un foglio sono scritte sul foglio. **C** porta al centro il dado sotto il puntatore, e lo spazio ruota poi intorno a esso. Il cerchio sopra un dado apre il suo menu: rinominarlo, spostarlo, eliminarlo.
 
 ![[Motto]]",
         writing: "# Scrivere
