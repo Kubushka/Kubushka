@@ -4,7 +4,7 @@ A network of investigations into questions such as *What is light?*, *Why do we 
 
 ![The programme's notebooks in the launcher](images/launcher.png)
 
-There are **41 notebooks**, to be had in one file: **[Kubushka-research-en.zip](https://github.com/Kubushka/Kubushka/releases/download/v0.3.7/Kubushka-research-en.zip)**. Each is a single [Kubushka](../../README.md) file that carries its program, its source and its notes, and needs no server, no account and no network. The same set in German is described in [`../de`](../de/README.md). The how-tos are also a guide to print: [HOW_TO.pdf](HOW_TO.pdf).
+There are **41 notebooks**, to be had in one file: **[Kubushka-research-en.zip](https://github.com/Kubushka/Kubushka/releases/download/v0.3.9/Kubushka-research-en.zip)**. Each is a single [Kubushka](../../README.md) file that carries its program, its source and its notes, and needs no server, no account and no network. The same set in German is described in [`../de`](../de/README.md). The how-tos are also a guide to print: [HOW_TO.pdf](HOW_TO.pdf).
 
 - [Quick start](#quick-start)
 - [What the programme is](#what-the-programme-is)
@@ -22,7 +22,7 @@ There are **41 notebooks**, to be had in one file: **[Kubushka-research-en.zip](
 ## Quick start
 
 1. **Install the launcher** (Windows, macOS, Linux) or the Android app from the [releases page](https://github.com/Kubushka/Kubushka/releases/latest), version 0.3.6 or later. Earlier versions do not follow links between notebooks.
-2. **Download [the 41 notebooks](https://github.com/Kubushka/Kubushka/releases/download/v0.3.7/Kubushka-research-en.zip), unpack them into one folder** and choose it in the launcher: **⋯ → folder of the notebooks → choose another…** They must lie together, because they link to each other.
+2. **Download [the 41 notebooks](https://github.com/Kubushka/Kubushka/releases/download/v0.3.9/Kubushka-research-en.zip), unpack them into one folder** and choose it in the launcher: **⋯ → folder of the notebooks → choose another…** They must lie together, because they link to each other.
 3. **Open *Independent Intellectual Research Programme***. It is the map. From there, one click leads to any question.
 4. **Pick the question that draws you**, and write your own first guess on its second sheet before you read on.
 

@@ -4,7 +4,7 @@ Ein Netz von Untersuchungen zu Fragen wie *Was ist Licht?*, *Warum altern wir?* 
 
 ![Die Notizbücher des Programms im Launcher](images/launcher.png)
 
-Es sind **41 Notizbücher**, alle in einer Datei zum Herunterladen: **[Kubushka-research-de.zip](https://github.com/Kubushka/Kubushka/releases/download/v0.3.7/Kubushka-research-de.zip)**. Jedes ist eine einzelne [Kubushka](../../README.md)-Datei, die ihr Programm, dessen Quelltext und ihre Notizen bei sich trägt. Sie braucht keinen Server, kein Konto und kein Netz. Dieselben Notizbücher auf Englisch beschreibt [`../en`](../en/README.md). Die Anleitungen gibt es auch als Heft zum Ausdrucken: [HOW_TO.pdf](HOW_TO.pdf).
+Es sind **41 Notizbücher**, alle in einer Datei zum Herunterladen: **[Kubushka-research-de.zip](https://github.com/Kubushka/Kubushka/releases/download/v0.3.9/Kubushka-research-de.zip)**. Jedes ist eine einzelne [Kubushka](../../README.md)-Datei, die ihr Programm, dessen Quelltext und ihre Notizen bei sich trägt. Sie braucht keinen Server, kein Konto und kein Netz. Dieselben Notizbücher auf Englisch beschreibt [`../en`](../en/README.md). Die Anleitungen gibt es auch als Heft zum Ausdrucken: [HOW_TO.pdf](HOW_TO.pdf).
 
 - [Schnell anfangen](#schnell-anfangen)
 - [Was das Programm ist](#was-das-programm-ist)
@@ -22,7 +22,7 @@ Es sind **41 Notizbücher**, alle in einer Datei zum Herunterladen: **[Kubushka-
 ## Schnell anfangen
 
 1. **Installiere den Launcher** (Windows, macOS, Linux) oder die Android-App von der [Seite der Veröffentlichungen](https://github.com/Kubushka/Kubushka/releases/latest), Version 0.3.6 oder neuer. Frühere Versionen folgen den Links zwischen Notizbüchern nicht.
-2. **Lade [die 41 Notizbücher](https://github.com/Kubushka/Kubushka/releases/download/v0.3.7/Kubushka-research-de.zip) herunter, entpacke sie in einen Ordner** und wähle ihn im Launcher: **⋯ → Ordner der Notizbücher → anderen wählen …** Sie müssen beieinander liegen, denn sie verweisen aufeinander.
+2. **Lade [die 41 Notizbücher](https://github.com/Kubushka/Kubushka/releases/download/v0.3.9/Kubushka-research-de.zip) herunter, entpacke sie in einen Ordner** und wähle ihn im Launcher: **⋯ → Ordner der Notizbücher → anderen wählen …** Sie müssen beieinander liegen, denn sie verweisen aufeinander.
 3. **Öffne *Unabhängiges intellektuelles Forschungsprogramm***. Das ist die Karte. Von dort führt ein Klick zu jeder Frage.
 4. **Nimm die Frage, die dich anzieht**, und schreib auf ihr zweites Blatt, was du selbst vermutest, bevor du weiterliest.
 
