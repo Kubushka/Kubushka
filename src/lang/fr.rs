@@ -98,6 +98,16 @@ pub static LANG: Lang = Lang {
         die_above: "le dé du dessus",
         level_n: "niveau {}",
         die_to_level: "mettre le dé au niveau {}",
+        go: "aller à",
+        add: "ajouter",
+        view: "affichage",
+        file: "fichier",
+        plugins: "plugins",
+        help_me: "aide",
+        new_die: "nouveau dé",
+        move_to: "déplacer",
+        above: "au-dessus",
+        beneath: "en dessous",
         tree: "en arbre",
         rename: "renommer",
         new_above: "nouveau dé au-dessus",
@@ -163,7 +173,7 @@ Chaque face est une feuille de papier. **Cliquez n’importe où et écrivez.** 
 - **Ctrl + flèches** passent à la face voisine
 - **Ctrl + molette**, ou un pincement, entre dans le dé posé sous la feuille — et en ressort
 - **Alt + molette** est une loupe pour les petits caractères ; la molette seule déplace la vue
-- au toucher : un doigt déplace la vue, deux tournent et zooment ; un doigt posé sur une note la saisit ; un appui bref rapproche les petits caractères
+- au toucher : un doigt déplace la vue, deux tournent et zooment ; un doigt posé sur une note la saisit, sur un outil il en montre le nom ; un appui bref rapproche les petits caractères
 - ce qui a été écrit dans une fenêtre plus large se voit en entier dans une étroite, en plus petit
 - **recadrer** remet la feuille d’aplomb ; sur un téléphone, il montre la feuille entière",
         wells: "## Un dé par feuille
@@ -324,11 +334,11 @@ Ce que TeX écrit entre `begin` et `end` fonctionne aussi : `pmatrix`, `bmatrix`
         arrows: "## Des flèches qui tiennent
 Tracez un trait d’une note à une autre et tenez le stylo immobile à son bout : il devient une flèche qui tient aux deux. Déplacez l’une des notes, et la flèche suit ; enlevez-en une, et la flèche part avec elle. Celle de cette feuille vient de la note sur le stylo.",
         lock_note: "## La serrure
-**⋯ → verrouiller** demande un mot de passe, deux fois. Dès lors le fichier est écrit chiffré — les notes, leurs versions antérieures, les fichiers qu’elles portent — et demande le mot de passe à l’ouverture ; le brouillon que garde le navigateur est scellé lui aussi. Un mot de passe vide, deux fois, ôte la serrure. Personne d’autre ne garde le mot de passe : s’il est oublié, les notes sont perdues. Le programme et sa source restent lisibles — ils n’ont rien de secret.",
+**⋯ → fichier → verrouiller** demande un mot de passe, deux fois. Dès lors le fichier est écrit chiffré — les notes, leurs versions antérieures, les fichiers qu’elles portent — et demande le mot de passe à l’ouverture ; le brouillon que garde le navigateur est scellé lui aussi. Un mot de passe vide, deux fois, ôte la serrure. Personne d’autre ne garde le mot de passe : s’il est oublié, les notes sont perdues. Le programme et sa source restent lisibles — ils n’ont rien de secret.",
         markdown: "## Markdown, à l’aller et au retour
-**⋯ → importer du Markdown** prend des fichiers Markdown — ou un dossier entier, compressé en zip — et fait de chacun une note, sur un dé à eux. Les images choisies avec eux voyagent aussi, et les liens de fichier à fichier deviennent des liens de note à note. **exporter en Markdown** écrit les notes du dé en vue sous forme de tels fichiers, réunis en un seul, avec les fichiers qu’elles montrent. Les dessins restent là.",
+**⋯ → ajouter → importer du Markdown** prend des fichiers Markdown — ou un dossier entier, compressé en zip — et fait de chacun une note, sur un dé à eux. Les images choisies avec eux voyagent aussi, et les liens de fichier à fichier deviennent des liens de note à note. **exporter en Markdown** écrit les notes du dé en vue sous forme de tels fichiers, réunis en un seul, avec les fichiers qu’elles montrent. Les dessins restent là.",
         readers: "## Une copie pour lecteurs
-**⋯ → copie pour lecteurs** écrit le dé en vue comme un carnet qu’on peut lire, tourner, fouiller et présenter, mais pas modifier. C’est une politesse, pas une serrure : qui ouvre le fichier dans un éditeur peut tout de même le modifier.",
+**⋯ → fichier → copie pour lecteurs** écrit le dé en vue comme un carnet qu’on peut lire, tourner, fouiller et présenter, mais pas modifier. C’est une politesse, pas une serrure : qui ouvre le fichier dans un éditeur peut tout de même le modifier.",
         together: "## Deux ordinateurs
 Un carnet rangé dans un dossier partagé ou sur un serveur peut être enregistré ailleurs pendant qu’il est ouvert ici. Il regarde son fichier de temps en temps et accueille ce que l’autre a enregistré, note par note — dès que la note en cours d’écriture est quittée. S’il n’y avait rien de non enregistré ici, le carnet est alors ce qu’est le fichier ; sinon, **enregistrer** écrit les deux ensemble. Le programme de Kubushka, sur ordinateur comme sur téléphone, peut enregistrer tout seul, un instant après que l’on cesse d’écrire, si on le règle ainsi : chacun des deux appareils suit alors l’autre de près. Et ce qui n’est pas encore enregistré ne se perd pas avec la fenêtre : le navigateur garde un brouillon, avec les fichiers ajoutés depuis.",
         day_form: "Un jour s’écrit l’année en tête — `@2030-01-05` — de la même façon dans toutes les langues ; une fois la note quittée, il est montré comme cette langue l’écrit, et on peut aussi le taper ainsi.",
@@ -362,9 +372,9 @@ Ce qu’un bloc fabrique, un autre peut s’en servir : `kubushka.provide(name, 
         mirror_note: "## Des mots pour tous les lecteurs
 La feuille en vue existe aussi en texte simple, sous l'image : un lecteur d'écran lit les notes dans leur ordre, avec titres, listes, liens et cases à cocher ; la recherche du navigateur trouve ce qui est écrit, et sa traduction met la feuille dans une autre langue.",
         plain_note: "## Hors de vue
-**⋯ → masquer les explications** range ce qui explique le carnet : ces premières notes, son code source, toute note portant `#workings` et tout ce qui se trouve sur une feuille étiquetée `workings`. Rien n'est perdu : tout reste dans le fichier, et ce qu'il contient de programme continue de tourner. Un dé qui ne contenait rien d'autre reste fermé entre-temps : on n'y entre pas, on n'y écrase rien. **⋯ → afficher les explications** le fait revenir, **?** aussi.",
+**⋯ → affichage → masquer les explications** range ce qui explique le carnet : ces premières notes, son code source, toute note portant `#workings` et tout ce qui se trouve sur une feuille étiquetée `workings`. Rien n'est perdu : tout reste dans le fichier, et ce qu'il contient de programme continue de tourner. Un dé qui ne contenait rien d'autre reste fermé entre-temps : on n'y entre pas, on n'y écrase rien. **⋯ → affichage → afficher les explications** le fait revenir, **?** aussi.",
         chance_note: "## Le hasard
-**⋯ → lancer le dé** (X) tombe sur une note, où qu'elle soit. `{{roll: #tag}}` est un bouton pour l'une des choses que trouve un filtre, et `sort:random` met une liste dans un autre ordre chaque jour.
+**⋯ → aller à → lancer le dé** (X) tombe sur une note, où qu'elle soit. `{{roll: #tag}}` est un bouton pour l'une des choses que trouve un filtre, et `sort:random` met une liste dans un autre ordre chaque jour.
 
 {{roll}}",
         board_note: "## Un tableau
@@ -376,11 +386,11 @@ La feuille en vue existe aussi en texte simple, sous l'image : un lecteur d'écr
 
 {{board: todo doing done sheet:here}}",
         film_note: "## Les versions comme un film
-Pendant qu'on regarde une version antérieure (**⋯ → historique**), ‹ et › reculent et avancent d'une version, ▶ les montre l'une après l'autre, et dessous il y a une marque pour chacune : touchez-en une, ou glissez le long. La feuille reste où elle est : on voit une note telle qu'elle était alors, puis ensuite. **restaurer** reprend celle qui est montrée.",
+Pendant qu'on regarde une version antérieure (**⋯ → fichier → historique**), ‹ et › reculent et avancent d'une version, ▶ les montre l'une après l'autre, et dessous il y a une marque pour chacune : touchez-en une, ou glissez le long. La feuille reste où elle est : on voit une note telle qu'elle était alors, puis ensuite. **restaurer** reprend celle qui est montrée.",
         mod_block: "## Des blocs dessinés
 `kubushka.block(name, draw, click)` donne un visage à un bloc clôturé : ce qui se trouve entre les clôtures est remis à `draw`, et ce que `click` renvoie y est écrit à la place. Celui-ci dessine des rangées de `#` et de `.` en carrés ; un clic en retourne un.",
         mod_leave: "## La permission, bloc par bloc
-Un programme venu d'ailleurs attend. D'ici là, une note affiche *⋯ → lancer les modules* partout où elle fait appel à un tel bloc. **⋯ → lancer les modules** liste ce qui attend : toucher un bloc le montre, **lancer** laisse tourner celui-là, **tous** tous. Pour porter un module dans un autre carnet, choisissez sa note puis **⋯ → exporter en Markdown** ; là-bas, **⋯ → importer du Markdown** le pose sur la feuille en vue, où il attend la permission.",
+Un programme venu d'ailleurs attend. D'ici là, une note affiche *⋯ → lancer les modules* partout où elle fait appel à un tel bloc. **⋯ → lancer les modules** liste ce qui attend : toucher un bloc le montre, **lancer** laisse tourner celui-là, **tous** tous. Pour porter un module dans un autre carnet, choisissez sa note puis **⋯ → fichier → exporter en Markdown** ; là-bas, **⋯ → ajouter → importer du Markdown** le pose sur la feuille en vue, où il attend la permission.",
         meta_note: "## Ce qu’une feuille sait d’elle-même\nChaque feuille retient quand elle a été **créée** et quand elle a été **modifiée** pour la dernière fois — et par qui, dès que vous avez dit qui vous êtes. Cliquez sur les points dans le coin d’une feuille, ou appuyez sur **#** : sous ses étiquettes se trouve ce que l’on sait d’elle, et c’est là qu’est demandé **votre nom**. Le nom reste dans ce navigateur ; il va sur les feuilles que vous modifiez, et nulle part ailleurs.\n\nUne liste peut demander tout cela : `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — et `sort:modified` met en tête ce qui a été modifié en dernier. `{{sheet}}` dans une note le dit de la feuille où elle se trouve (un tiret tant que rien n’est connu) :\n\n{{sheet}}\n\nModifiées cette semaine :\n{{list: is:sheet modified:week sort:modified limit:5}}",
         sheet_tag: "nuit",
         links: "# Liens
@@ -405,7 +415,7 @@ Chaque feuille a un dé sous son milieu. Il se montre quand on y entre.",
         spin: "**Ctrl + glisser** tourne le dé qui se trouve sous le pointeur : celui où vous êtes, ou le petit au milieu, tant qu’il est visible. Ses faces se posent toujours à l’endroit.",
         zoom_out: "*Dézoomez*, et ce dé repose lui aussi sous une feuille.",
         levels: "## Niveaux
-Le dé par lequel un carnet commence est le **niveau 0** : chaque pas vers l’intérieur compte un de plus, chaque pas vers l’extérieur un de moins. Le nombre figure dans un petit cadre, dans le coin de chaque feuille. Appuyez dessus pour voir les niveaux sur le chemin qui traverse cette feuille — et pour déplacer le dé d’un niveau vers l’intérieur ou l’extérieur : il n’est jamais posé sur un autre dé, il vient se placer en dessous.",
+Le dé par lequel un carnet commence est le **niveau 0** : chaque pas vers l’intérieur compte un de plus, chaque pas vers l’extérieur un de moins. Le nombre figure dans un petit cadre, dans le coin de chaque feuille. Appuyez dessus pour voir les six feuilles de ce dé, le plan en **2D** et en **3D**, et les niveaux sur le chemin qui traverse cette feuille. Un dé se déplace dans le plan : son menu — **⋮**, ou en 3D le cercle au-dessus de lui — montre en images où il peut aller : au-dessus d’un autre, en dessous, sous une feuille, d’un niveau vers l’intérieur ou l’extérieur.",
         inside: "# Dedans
 Vous êtes sur un dé posé sous une feuille du dé d’où vous venez. Sous ses six feuilles reposent aussi des dés.
 

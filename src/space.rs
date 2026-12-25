@@ -1775,8 +1775,11 @@ impl App {
         if !on {
             self.tree_button(x + side + 8.0, y, side);
         }
-        let beside = if self.threads_button(x, y, side) { side + 8.0 } else { 0.0 };
-        self.whole_button(x - beside, y, side);
+        // (a window that has no room for words has these two under the three dots)
+        if !self.compact {
+            let beside = if self.threads_button(x, y, side) { side + 8.0 } else { 0.0 };
+            self.whole_button(x - beside, y, side);
+        }
     }
 
     /// What a test wants to know of the room.
@@ -1789,7 +1792,8 @@ impl App {
             .map(|(i, poly, front)| {
                 let n = poly.len().max(1) as f64;
                 let (x, y) = poly.iter().fold((0.0, 0.0), |a, p| (a.0 + p.0 / n, a.1 + p.1 / n));
-                let clear = Self::space_pick(sp, x, y, 7.0) == Over::Leaf(*i);
+                // (a finger takes hold of a thread from further off than the pointer does)
+                let clear = Self::space_pick(sp, x, y, if self.fingers { 16.0 } else { 7.0 }) == Over::Leaf(*i);
                 format!("[{},{},{:.1},{:.1},{},{},{}]", sp.leaves[*i].d, sp.leaves[*i].f, x, y, *front as u8, sp.leaves[*i].empty as u8, clear as u8)
             })
             .collect();

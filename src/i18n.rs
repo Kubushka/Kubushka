@@ -138,6 +138,18 @@ pub struct Ui {
     /// A level of dice, by its number; and the die in view, moved to another.
     pub level_n: &'static str,
     pub die_to_level: &'static str,
+    /// Under the three dots: the groups of what is done less often; and the first notes, asked for by a word.
+    pub go: &'static str,
+    pub add: &'static str,
+    pub view: &'static str,
+    pub file: &'static str,
+    pub plugins: &'static str,
+    pub help_me: &'static str,
+    /// The menu of a die: what leads to the pictures of where it can go, and what stands under two of them.
+    pub new_die: &'static str,
+    pub move_to: &'static str,
+    pub above: &'static str,
+    pub beneath: &'static str,
     /// The overview as a list of names set in under each other; and the menu of a die there and in the room.
     pub tree: &'static str,
     pub rename: &'static str,

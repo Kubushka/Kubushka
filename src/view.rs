@@ -8,7 +8,7 @@
 use crate::app::*;
 use crate::geom::*;
 use crate::host::{self, rgba};
-use crate::i18n::{fill, LANGS};
+use crate::i18n::fill;
 use crate::mark::{self, DecoKind, Kind, Layout, LinkKind, BOLD, DIM, EM, ITAL, LINK, MARK, MONO, STRIKE};
 use crate::model::*;
 use crate::tree::Item;
@@ -790,7 +790,7 @@ impl App {
     }
 
     /// Is it the paper that is in the window - not the overview, a talk or the cards?
-    fn map_off(&self) -> bool {
+    pub(crate) fn map_off(&self) -> bool {
         !self.map && self.talk.is_none() && self.review.is_none()
     }
 
@@ -2444,9 +2444,14 @@ impl App {
         true
     }
 
+    /// Has the notebook threads - or had it, and they are out of sight?
+    pub(crate) fn has_threads(&self) -> bool {
+        self.store.unthreaded || self.index.links.iter().any(|l| l.to.is_some())
+    }
+
     /// (`true` if drawn)
     pub(crate) fn threads_button(&mut self, x: f64, y: f64, side: f64) -> bool {
-        if !self.store.unthreaded && !self.index.links.iter().any(|l| l.to.is_some()) {
+        if !self.has_threads() {
             return false;
         }
         let off = self.store.unthreaded;
@@ -3676,22 +3681,12 @@ impl App {
         self.ui.push(Btn { x, y, w, h, id: if again { BtnId::Redo } else { BtnId::Undo }, label, on: false });
     }
 
-    /// The tools at the bottom of the window, and the languages.
-    fn draw_tools(&mut self) -> f64 {
-        // (a keyboard on the screen covers the foot of the window, and leaves little above it: while it is there the
-        // tools are put away, and what is being written has all that is left. They are back when the keyboard goes)
-        let (w, h) = (self.w, self.h - self.cover);
-        if self.cover > 0.0 {
-            self.bar_h = 0.0;
-            return h;
-        }
-        let fingers = self.fingers;
-        // tools: bottom centre, in as many rows as the window needs
+    /// The tools in words: what each says, what it does, whether it is on, and the key that
+    /// does the same when nothing is being written.
+    fn tools_said(&self) -> Vec<(String, BtnId, bool, &'static str)> {
         let unsaved = self.store.rev != self.saved_rev;
         let u = self.t();
-        let save = if unsaved { format!("{} •", u.save) } else { u.save.to_string() };
-        // (each with the key that does the same when nothing is being written)
-        let mut items: Vec<(&str, BtnId, bool, &str)> = vec![
+        let mut items: Vec<(&str, BtnId, bool, &'static str)> = vec![
             (u.write, BtnId::Tool(Tool::Write), self.tool == Tool::Write, "W"),
             (u.draw, BtnId::Tool(Tool::Draw), self.tool == Tool::Draw, "D"),
             (u.lasso, BtnId::Tool(Tool::Lasso), self.tool == Tool::Lasso, "L"),
@@ -3706,7 +3701,7 @@ impl App {
             ("", BtnId::Undo, false, ""),
             ("", BtnId::Redo, false, ""),
             ("⋯", BtnId::More, self.more || self.recording, ""),
-            (&save, BtnId::Save, false, "^S"),
+            (u.save, BtnId::Save, false, "^S"),
             (self.language().name, BtnId::Lang, self.lang_menu, "G"),
             (u.help, BtnId::Help, false, ""),
         ];
@@ -3714,7 +3709,7 @@ impl App {
             // (a copy for readers has no tools to write with, and nothing to save)
             items.retain(|it| !matches!(it.1, BtnId::Tool(_) | BtnId::Today | BtnId::Attach | BtnId::Save | BtnId::Undo | BtnId::Redo));
         }
-        if fingers {
+        if self.fingers {
             // a finger has no keys: no button names one - and the steps back and on again, which are keys, are buttons
             for it in items.iter_mut() {
                 it.3 = "";
@@ -3722,20 +3717,50 @@ impl App {
         } else {
             items.retain(|it| !matches!(it.1, BtnId::Undo | BtnId::Redo));
         }
-        let gap = 5.0;
-        let (px, pad) = if fingers {
-            (15.0, if w < 520.0 { 8.5 } else { 11.0 })
-        } else if w < 760.0 {
+        items.into_iter().map(|(said, id, on, key)| (if id == BtnId::Save && unsaved { format!("{said} •") } else { said.to_string() }, id, on, key)).collect()
+    }
+
+    /// How the tools are written, how much room each has at its sides, and how wide they are.
+    fn tools_wide(&mut self, items: &[(String, BtnId, bool, &'static str)]) -> (f64, f64, Vec<f64>) {
+        let (px, pad) = if self.fingers {
+            (15.0, 11.0)
+        } else if self.w < 760.0 {
             (11.5, 6.5)
         } else {
             (13.5, 11.0)
         };
-        let turn_w = px * 2.2 * 1.15;
-        let widths: Vec<f64> = items
+        let wide = items
             .iter()
             .enumerate()
-            .map(|(i, it)| if matches!(it.1, BtnId::Undo | BtnId::Redo) { turn_w + gap } else { self.key_chip_w(it.0, it.3, px, pad) + gap + if it.1 == BtnId::Back && i > 0 { 10.0 } else { 0.0 } })
+            .map(|(i, it)| if matches!(it.1, BtnId::Undo | BtnId::Redo) { px * 2.2 * 1.15 + 5.0 } else { self.key_chip_w(&it.0, it.3, px, pad) + 5.0 + if it.1 == BtnId::Back && i > 0 { 10.0 } else { 0.0 } })
             .collect();
+        (px, pad, wide)
+    }
+
+    /// Has the window no room for the tools in words? Where fingers work it, or where it is narrow, one row
+    /// of them is all they get: there they are signs (see `draw_bar`), and what is not among those is under the three dots.
+    fn see_compact(&mut self) {
+        let items = self.tools_said();
+        self.compact = (self.fingers || self.w < 760.0) && self.tools_wide(&items).2.iter().sum::<f64>() > self.w - 8.0;
+    }
+
+    /// The tools at the bottom of the window.
+    fn draw_tools(&mut self) -> f64 {
+        // (a keyboard on the screen covers the foot of the window, and leaves little above it: while it is there the
+        // tools are put away, and what is being written has all that is left. They are back when the keyboard goes)
+        let (w, h) = (self.w, self.h - self.cover);
+        if self.cover > 0.0 {
+            self.bar_h = 0.0;
+            return h;
+        }
+        if self.compact {
+            let top = self.draw_bar();
+            self.bar_h = h - top;
+            return self.draw_tray(top, 15.0);
+        }
+        let items = self.tools_said();
+        let (px, pad, widths) = self.tools_wide(&items);
+        let (gap, turn_w) = (5.0, px * 2.2 * 1.15);
         let mut rows: Vec<(usize, usize, f64)> = Vec::new();
         let (mut from, mut sum) = (0, 0.0);
         for (i, cw) in widths.iter().enumerate() {
@@ -3750,33 +3775,6 @@ impl App {
         let row_h = px * 2.2 + 5.0;
         let top = h - 7.0 - row_h * rows.len() as f64;
         self.bar_h = h - top;
-        // the pen has a tray of its own: its colours, and whether it is a pen, a marker or a rubber
-        let tray = if self.tool == Tool::Draw && !self.lang_menu { top - row_h } else { top };
-        if tray < top {
-            let side = px * 2.2;
-            let total = 6.0 * (side + 4.0) + 12.0 + 3.0 * (side + 12.0 + 4.0);
-            let mut x = ((w - total) / 2.0).max(4.0);
-            for c in 0..6u8 {
-                let on = self.pen_c == c && self.nib != 2;
-                // (on the side the language reads from, like every button)
-                let sx = if self.rtl() { w - x - side } else { x };
-                rrect(sx, tray, side, side, side * 0.28);
-                host::fill(if on { ink(0.97) } else { ground(0.95) });
-                host::stroke(if on { ground(0.5) } else { ink(0.35) }, 1.0);
-                host::begin();
-                host::circle(sx + side / 2.0, tray + side / 2.0, side * 0.24);
-                host::fill(if c == 0 && on { ground(1.0) } else { ink_of(c, 1.0) });
-                self.ui.push(Btn { x: sx, y: tray, w: side, h: side, id: BtnId::Ink(c), label: format!("● {}", c + 1), on });
-                x += side + 4.0;
-            }
-            x += 12.0;
-            for (n, label) in ["✎", "▮", "⌫"].iter().enumerate() {
-                let pad = (side + 12.0 - self.meas.width(0, px, label)) / 2.0;
-                x += self.chip(x, tray, label, self.nib == n as u8, Some(BtnId::Nib(n as u8)), 0, px, pad) + 4.0;
-            }
-        }
-        let mut lang_at = (0.0, top);
-        let mut more_at = (0.0, top);
         for (ri, &(a, b, sum)) in rows.iter().enumerate() {
             let mut x = ((w - sum + gap) / 2.0).max(4.0);
             let y = top + ri as f64 * row_h;
@@ -3784,84 +3782,58 @@ impl App {
                 if items[i].1 == BtnId::Back && i > a {
                     x += 10.0;
                 }
-                if items[i].1 == BtnId::Lang {
-                    lang_at = (x, y);
-                }
-                if items[i].1 == BtnId::More {
-                    more_at = (x, y);
-                }
                 if matches!(items[i].1, BtnId::Undo | BtnId::Redo) {
                     self.turn_chip(x, y, turn_w, px, items[i].1 == BtnId::Redo);
                     x += turn_w + gap;
                     continue;
                 }
-                x += self.key_chip(x, y, items[i].0, items[i].3, items[i].2, items[i].1, px, pad) + gap;
+                x += self.key_chip(x, y, &items[i].0, items[i].3, items[i].2, items[i].1, px, pad) + gap;
             }
         }
-        // what is done less often
-        let commands = self.commands.clone();
-        if self.more {
-            let mut rows: Vec<(&str, BtnId, bool, &str)> = vec![
-                (u.share, BtnId::Share, false, ""),
-                (u.record, BtnId::Record, self.recording, ""),
-                (u.history, BtnId::History, false, "Y"),
-                (u.roll, BtnId::Roll, false, "X"),
-                (if self.store.plain { u.show_workings } else { u.hide_workings }, BtnId::Workings, false, ""),
-                (u.merge, BtnId::Merge, false, ""),
-                (u.lock, BtnId::Lock, self.locked, ""),
-                (u.import_md, BtnId::ImportMd, false, ""),
-                (u.export_md, BtnId::ExportMd, false, ""),
-                (u.reader_copy, BtnId::ReaderCopy, false, ""),
-                (u.export_die, BtnId::ExportDie, false, ""),
-                (u.print, BtnId::Print, false, "^P"),
-                (if night() { u.light_paper } else { u.dark_paper }, BtnId::Paper, false, ""),
-            ];
-            // (down the column of dice, and up - where there is a way)
-            {
-                let d = self.die_in_view();
-                if d < self.store.dice.len() && self.map_off() {
-                    if self.store.above(d).is_some() {
-                        rows.insert(0, (u.die_above, BtnId::Above, false, "PgUp"));
-                    }
-                    if self.store.below(d).is_some() || !(self.store.dice[d].bare() || self.store.ro) {
-                        rows.insert(0, (u.die_beneath, BtnId::Beneath, false, "PgDn"));
-                    }
-                }
-            }
-            // (what was copied or cut here is put down here: for hands that have no keys)
-            if self.clip.is_some() {
-                rows.insert(0, (u.paste, BtnId::Paste, false, "^V"));
-            }
-            // what the plugins of the notebook have put here; and the leave to run what waits
-            for (i, c) in commands.iter().enumerate() {
-                rows.push((c.as_str(), BtnId::Module(i), false, ""));
-            }
-            if self.modules_waiting > 0 {
-                rows.insert(0, (u.run_modules, BtnId::RunModules, false, ""));
-            }
-            if self.store.ro {
-                rows.retain(|r| matches!(r.1, BtnId::ExportMd | BtnId::ExportDie | BtnId::Print | BtnId::Paper | BtnId::Share | BtnId::Roll | BtnId::Module(_) | BtnId::RunModules | BtnId::SeeModule(_) | BtnId::RunModule(_) | BtnId::RunAll));
-            }
-            if !self.can_share {
-                rows.retain(|r| r.1 != BtnId::Share);
-            }
-            if fingers {
-                for r in rows.iter_mut() {
-                    r.3 = "";
-                }
-            }
-            let step = px * 2.2 + 3.0;
-            let wide = rows.iter().map(|r| self.key_chip_w(r.0, r.3, px, pad)).fold(0.0, f64::max);
-            // (in as many columns as the window needs, each standing on the buttons)
-            let per = (((more_at.1 - 10.0) / step).floor() as usize).clamp(1, rows.len());
-            let n_cols = rows.len().div_ceil(per);
-            let x0 = more_at.0.min(w - 6.0 - (wide + 4.0) * n_cols as f64 + 4.0).max(4.0);
-            for (i, r) in rows.iter().enumerate() {
-                let (col, row) = (i / per, i % per);
-                let y = more_at.1 - 6.0 - (per.min(rows.len() - col * per) - row) as f64 * step;
-                self.key_chip(x0 + col as f64 * (wide + 4.0), y, r.0, r.3, r.2, r.1, px, pad);
-            }
+        self.draw_tray(top, px)
+    }
+
+    /// The tray of the pen, over the tools: its colours, and whether it is a pen, a marker or a rubber.
+    fn draw_tray(&mut self, top: f64, px: f64) -> f64 {
+        if self.tool != Tool::Draw || self.map {
+            return top;
         }
+        let w = self.w;
+        let whole = |px: f64| 9.0 * (px * 2.2 + 4.0) + 48.0;
+        // (as large as the tools, and never wider than the window)
+        let px = px * ((w - 8.0) / whole(px)).min(1.0);
+        let (side, total) = (px * 2.2, whole(px));
+        let tray = top - side - 5.0;
+        let mut x = ((w - total) / 2.0).max(4.0);
+        host::xf_id();
+        for c in 0..6u8 {
+            let on = self.pen_c == c && self.nib != 2;
+            // (on the side the language reads from, like every button)
+            let sx = if self.rtl() { w - x - side } else { x };
+            rrect(sx, tray, side, side, side * 0.28);
+            host::fill(if on { ink(0.97) } else { ground(0.95) });
+            host::stroke(if on { ground(0.5) } else { ink(0.35) }, 1.0);
+            host::begin();
+            host::circle(sx + side / 2.0, tray + side / 2.0, side * 0.24);
+            host::fill(if c == 0 && on { ground(1.0) } else { ink_of(c, 1.0) });
+            self.ui.push(Btn { x: sx, y: tray, w: side, h: side, id: BtnId::Ink(c), label: format!("● {}", c + 1), on });
+            x += side + 4.0;
+        }
+        x += 12.0;
+        for (n, label) in ["✎", "▮", "⌫"].iter().enumerate() {
+            let pad = (side + 12.0 - self.meas.width(0, px, label)) / 2.0;
+            x += self.chip(x, tray, label, self.nib == n as u8, Some(BtnId::Nib(n as u8)), 0, px, pad) + 4.0;
+        }
+        tray
+    }
+
+    /// What was asked for under the three dots and is a list again: the program that waits for leave, and the
+    /// earlier versions. They stand over the button they came from.
+    fn draw_waiting(&mut self) {
+        let Some(at) = self.ui.iter().find(|b| b.id == BtnId::More).map(|b| (if self.rtl() { self.w - b.x - b.w } else { b.x }, b.y)) else { return };
+        let (w, u, more_at) = (self.w, self.t(), at);
+        let (px, pad) = if self.fingers { (15.0, 11.0) } else { (13.5, 11.0) };
+        host::xf_id();
         // the blocks of program that wait for leave: each can be looked at, and let run by itself
         if self.leave_list && !self.waiting.is_empty() {
             let step = px * 2.2 + 3.0;
@@ -3905,21 +3877,6 @@ impl App {
                 self.chip(x0 + col as f64 * wide, y, &l.1, false, Some(BtnId::Version(i)), 0, px, pad);
             }
         }
-        // the languages, each under its own name
-        if self.lang_menu {
-            // (in as many columns as the window needs)
-            let step = px * 2.2 + 3.0;
-            let per = (((lang_at.1 - 14.0) / step).floor() as usize).clamp(1, LANGS.len());
-            let wide = LANGS.iter().map(|l| self.chip_w(l.name, 0, px, pad)).fold(0.0, f64::max) + 4.0;
-            let n_cols = LANGS.len().div_ceil(per);
-            let x0 = lang_at.0.min(w - 6.0 - wide * n_cols as f64).max(4.0);
-            for (i, l) in LANGS.iter().enumerate() {
-                let (col, row) = (i / per, i % per);
-                let y = lang_at.1 - 6.0 - (per - row) as f64 * step;
-                self.chip(x0 + col as f64 * wide, y, l.name, i == self.lang, Some(BtnId::SetLang(i)), 0, px, pad);
-            }
-        }
-        tray
     }
 
     /// A talk: where it is, and the steps on and back. They show while a hand is
@@ -3945,6 +3902,7 @@ impl App {
 
     fn draw_overlay(&mut self) {
         let (w, h) = (self.w, self.h);
+        self.see_compact();
 
         // the column the die in view is one of: a small square for each of its dice at the
         // edge of the window, the one in view in full ink - and a click on one goes there
@@ -3975,9 +3933,9 @@ impl App {
             }
         }
 
-        // the level of the die in view, in its frame on the sheet in front: pressed, it lists the
-        // levels there are on the way through this sheet - a press on one goes there - and
-        // offers to move the die a level in or out
+        // the level of the die in view, in its frame on the sheet in front: pressed, it lists the sheets
+        // of the die, and the levels there are on the way through this one (see `draw_sheets`)
+        let mut sheets = None;
         if self.map_off() && self.anim.is_none() && self.stepping.is_none() && self.here < self.store.dice.len() && !self.diving {
             let d = self.here;
             let fr = self.frame_of(d);
@@ -3997,71 +3955,7 @@ impl App {
                 let side = grow.min((bx - ax) * 0.35 + 3.0);
                 let said = fill(u.level_n, &self.level_said(d));
                 self.ui.push(Btn { x: ax - side, y: ay - grow, w: bx - ax + 2.0 * side, h: by - ay + 2.0 * grow, id: BtnId::Level, label: said, on: self.levels });
-                if self.levels {
-                    host::xf_id();
-                    let (px, pad) = if self.fingers { (15.0, 11.0) } else { (13.0, 9.0) };
-                    let step = px * 2.2 + 3.0;
-                    let line = self.level_line(d, f);
-                    let at = line.iter().position(|l| l.0 == d).unwrap_or(0);
-                    let moves = !self.store.ro && !self.store.closed(d);
-                    let (mut y0, mut beside) = (by + grow + 4.0, ax - side);
-                    // first the six sheets of this die, two and two, by what they are called - and the two overviews
-                    {
-                        let each = if self.fingers { 168.0 } else { 150.0f64 }.min((w - 16.0) / 2.0);
-                        let from = (ax - side).min(w - 2.0 * each - 9.0).max(4.0);
-                        for i in 0..6 {
-                            let called = self.sheet_called(d, i);
-                            let label = if called.is_empty() { fill(u.sheet_n, &(i + 1).to_string()) } else { format!("{}  ·  {called}", i + 1) };
-                            let col = if self.rtl() { 1 - i % 2 } else { i % 2 };
-                            self.cell(from + col as f64 * (each + 3.0), y0 + (i / 2) as f64 * step, each, &label, i == f, BtnId::Face(d, i), px, pad);
-                        }
-                        y0 += 3.0 * step + 5.0;
-                        for (i, (label, id)) in [("2D", BtnId::Map), ("3D", BtnId::Room)].into_iter().enumerate() {
-                            let col = if self.rtl() { 1 - i } else { i };
-                            self.cell(from + col as f64 * (each + 3.0), y0, each, label, false, id, px, pad);
-                        }
-                        y0 += step + 5.0;
-                        // (a low window - a phone on its side - has the levels beside the sheets, not under the tools)
-                        if y0 + (if moves { 3.0 } else { 1.0 }) * step + 5.0 > h - self.bar_h && w > 2.0 * each + 260.0 {
-                            (y0, beside) = (by + grow + 4.0, from + 2.0 * each + 12.0);
-                        }
-                    }
-                    // (as many as the window has room for: those around this one)
-                    let room = (((h - self.bar_h - 6.0 - y0) / step).floor() as usize).saturating_sub(if moves { 2 } else { 0 }).max(1);
-                    let lo = at.saturating_sub(room / 2).min(line.len().saturating_sub(room));
-                    let hi = (lo + room).min(line.len());
-                    let level = self.store.level(d);
-                    let lri = |s: String| if self.rtl() { format!("\u{2066}{s}\u{2069}") } else { s };
-                    let mut rows: Vec<(String, BtnId, bool)> = Vec::new();
-                    for &(die, face, n) in &line[lo..hi] {
-                        // (a level is called by its number and by what the sheet there begins with)
-                        let blocks = &self.store.dice[die].faces[face].blocks;
-                        let about = match blocks.iter().find(|b| b.text.starts_with('#')).or(blocks.first()) {
-                            Some(b) => first_shown(&b.text, 26),
-                            None => String::new(),
-                        };
-                        let said = lri(Self::level_text(n));
-                        rows.push((if about.is_empty() { said } else { format!("{said}  ·  {about}") }, BtnId::LevelGo(die, face), die == d));
-                    }
-                    if moves {
-                        rows.push((fill(u.die_to_level, &lri(Self::level_text(level + 1))), BtnId::LevelMove(true), false));
-                        rows.push((fill(u.die_to_level, &lri(Self::level_text(level - 1))), BtnId::LevelMove(false), false));
-                    }
-                    let wide = rows.iter().map(|r| self.chip_w(&r.0, 0, px, pad)).fold(0.0, f64::max);
-                    let x = beside.min(w - 6.0 - wide).max(4.0);
-                    let mut y = y0;
-                    for (i, (label, id, on)) in rows.iter().enumerate() {
-                        // (the two that move the die stand a little apart from the levels)
-                        if moves && i + 2 == rows.len() {
-                            y += 5.0;
-                        }
-                        let cw = self.chip_w(label, 0, px, pad);
-                        // (`chip` changes sides where a language reads from the right: this list hangs on the sheet)
-                        let cx = if self.rtl() { w - x - cw } else { x };
-                        self.chip(cx, y, label, *on, Some(*id), 0, px, pad);
-                        y += step;
-                    }
-                }
+                sheets = self.levels.then_some((d, f, (ax - side, ay - grow, by + grow)));
             }
         } else {
             self.levels = false;
@@ -4123,18 +4017,22 @@ impl App {
             }
             self.draw_carried();
         } else if self.talk.is_none() {
-            // the threads out of sight, or back: in the corner (the overview has it beside its own - see `space_button`)
+            // the threads out of sight, or back: in the corner (the overview has it beside its own - see `space_button`;
+            // a window that has no room for words has both under the three dots, and the paper to itself)
             let margin = (self.w * 0.045).clamp(14.0, 56.0);
             let side = 14.0 * 2.2;
             let (x, y) = (self.w - margin - side, self.h - self.bar_h - side - 12.0);
             // and the whole screen, where a finger works the page: beside it
-            let beside = if self.threads_button(x, y, side) { side + 8.0 } else { 0.0 };
-            self.whole_button(x - beside, y, side);
+            if !self.compact {
+                let beside = if self.threads_button(x, y, side) { side + 8.0 } else { 0.0 };
+                self.whole_button(x - beside, y, side);
+            }
         }
         let map = self.map;
 
         // (what is said at the bottom is said above `top`)
         let top = if self.talk.is_some() { self.draw_talk() } else { self.draw_tools() };
+        self.draw_waiting();
         self.draw_menu();
         self.clear_caret(top);
         let u = self.t();
@@ -4458,6 +4356,13 @@ impl App {
             }
         }
 
+        // the lists lie over all of this: one of them at a time
+        if let Some((d, f, at)) = sheets {
+            self.draw_sheets(d, f, at);
+        }
+        if self.talk.is_none() {
+            self.draw_lists();
+        }
         self.draw_preview();
         self.draw_review();
         // the microphone is on: said plainly, and a click ends it
@@ -4541,6 +4446,7 @@ impl App {
             host::font(ITAL | self.dir(&s), px);
             host::text(&s, x + 12.0, y + 19.5, cream(a));
         }
+        self.draw_named();
     }
 }
 

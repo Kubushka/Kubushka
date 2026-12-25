@@ -98,6 +98,16 @@ pub static LANG: Lang = Lang {
         die_above: "the die above",
         level_n: "level {}",
         die_to_level: "move the die to level {}",
+        go: "go to",
+        add: "add",
+        view: "view",
+        file: "file",
+        plugins: "plugins",
+        help_me: "help",
+        new_die: "new die",
+        move_to: "move",
+        above: "above",
+        beneath: "beneath",
         tree: "as a tree",
         rename: "rename",
         new_above: "new die above",
@@ -163,7 +173,7 @@ Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and
 - **Ctrl + arrows** turn to the side next door
 - **Ctrl + wheel**, or a pinch, goes into the die under the sheet — and back out
 - **Alt + wheel** is a magnifying glass for small print; the wheel alone slides the view
-- touch: one finger slides the view, two turn and zoom; a finger that rests on a note takes hold of it; a tap brings small print close
+- touch: one finger slides the view, two turn and zoom; a finger that rests on a note takes hold of it, on a tool it shows its name; a tap brings small print close
 - what was written in a wider window is shown whole in a narrow one, and smaller for it
 - **home** sets the sheet straight again; on a phone it shows the whole sheet",
         wells: "## One die to a sheet
@@ -324,11 +334,11 @@ What TeX writes between `begin` and `end` works too: `pmatrix`, `bmatrix` and `v
         arrows: "## Arrows that hold on
 Draw a line from one note to another and hold the pen still at its end: it becomes an arrow that holds on to both. Move either note, and the arrow comes along; take one of them away, and the arrow goes with it. The one on this sheet comes from the note on the pen.",
         lock_note: "## The lock
-**⋯ → lock** asks for a password, twice. From then on the file is written in cipher — the notes, their earlier versions, the files they carry — and asks for the password when it is opened; the draft the browser keeps is sealed too. An empty password, twice, takes the lock off again. Nobody else keeps the password: if it is forgotten, the notes are lost. The program and its source stay readable — they are no secret.",
+**⋯ → file → lock** asks for a password, twice. From then on the file is written in cipher — the notes, their earlier versions, the files they carry — and asks for the password when it is opened; the draft the browser keeps is sealed too. An empty password, twice, takes the lock off again. Nobody else keeps the password: if it is forgotten, the notes are lost. The program and its source stay readable — they are no secret.",
         markdown: "## Markdown, in and out
-**⋯ → take in Markdown** takes files of Markdown — or a whole folder of them, packed as a zip — and makes a note of each, on a die of their own. The pictures chosen with them travel along, and links from file to file become links from note to note. **export as Markdown** writes the notes of the die in view as such files again, packed into one, with the files they show. Drawings stay behind.",
+**⋯ → add → take in Markdown** takes files of Markdown — or a whole folder of them, packed as a zip — and makes a note of each, on a die of their own. The pictures chosen with them travel along, and links from file to file become links from note to note. **export as Markdown** writes the notes of the die in view as such files again, packed into one, with the files they show. Drawings stay behind.",
         readers: "## A copy for readers
-**⋯ → copy for readers** writes the die in view as a notebook that can be read, turned, searched and presented, but not changed. That is a courtesy, not a lock: whoever opens the file in an editor can still change it.",
+**⋯ → file → copy for readers** writes the die in view as a notebook that can be read, turned, searched and presented, but not changed. That is a courtesy, not a lock: whoever opens the file in an editor can still change it.",
         together: "## Two computers
 A notebook kept in a shared folder or on a server may be saved elsewhere while it lies open here. It looks at its file now and then and takes in what the other one saved, note by note — once the note that is being written is left. If nothing was unsaved here, the notebook is then what the file is; if something was, **save** writes the two together. Kubushka's own program, on a computer or a phone, can be told to save by itself a moment after the writing stops: then each of two devices follows the other closely. And what has not been saved is not lost with the window: the browser keeps a draft, the files put in since included.",
         day_form: "A day is written year first — `@2030-01-05` — in every language alike; once the note is left it is shown the way this language writes it, and it may be typed that way too.",
@@ -362,9 +372,9 @@ What one block makes, another can use: `kubushka.provide(name, what)` offers fun
         mirror_note: "## Words for every reader
 The sheet in view is also there as plain words, under the picture: a screen reader reads the notes in their order, with headings, lists, links and boxes to tick; the browser's own search finds what is written, and its translation puts the sheet into another language.",
         plain_note: "## Out of sight
-**⋯ → hide how it works** puts away how the notebook works: these first notes, its source, every note tagged `#workings` and all that lies on a sheet tagged `workings`. Nothing is lost: it stays in the file, and what it holds of program goes on running. A die that held nothing else is closed meanwhile: no way in, nothing to write over. **⋯ → show how it works** brings it back, and so does **?**.",
+**⋯ → view → hide how it works** puts away how the notebook works: these first notes, its source, every note tagged `#workings` and all that lies on a sheet tagged `workings`. Nothing is lost: it stays in the file, and what it holds of program goes on running. A die that held nothing else is closed meanwhile: no way in, nothing to write over. **⋯ → view → show how it works** brings it back, and so does **?**.",
         chance_note: "## Chance
-**⋯ → roll the die** (X) lands on some note, wherever it lies. `{{roll: #tag}}` is a button for one of the things a filter finds, and `sort:random` puts a list in another order every day.
+**⋯ → go to → roll the die** (X) lands on some note, wherever it lies. `{{roll: #tag}}` is a button for one of the things a filter finds, and `sort:random` puts a list in another order every day.
 
 {{roll}}",
         board_note: "## A board
@@ -376,11 +386,11 @@ The sheet in view is also there as plain words, under the picture: a screen read
 
 {{board: todo doing done sheet:here}}",
         film_note: "## Versions as a film
-While an earlier version is looked at (**⋯ → history**), ‹ and › go one version back and on, ▶ shows them one after another, and under them stands a mark for each: tap one, or draw along them. The sheet stays where it is, so a note is seen as it was then, and then. **restore** takes back the one that shows.",
+While an earlier version is looked at (**⋯ → file → history**), ‹ and › go one version back and on, ▶ shows them one after another, and under them stands a mark for each: tap one, or draw along them. The sheet stays where it is, so a note is seen as it was then, and then. **restore** takes back the one that shows.",
         mod_block: "## Blocks that are drawn
 `kubushka.block(name, draw, click)` gives a fenced block a face: what stands between the fences is handed to `draw`, and what `click` returns is written there instead. This one draws rows of `#` and `.` as squares; a click turns one over.",
         mod_leave: "## Leave, block by block
-Program that came from elsewhere waits. As long as it waits, a note shows *⋯ → run the modules* wherever it calls on such a block. **⋯ → run the modules** lists what waits: a tap on a block shows it, **run** lets that one run, **all of them** lets all. To carry a module to another notebook, choose its note and **⋯ → export as Markdown**; there, **⋯ → take in Markdown** lays it on the sheet in view, where it waits for leave.",
+Program that came from elsewhere waits. As long as it waits, a note shows *⋯ → run the modules* wherever it calls on such a block. **⋯ → run the modules** lists what waits: a tap on a block shows it, **run** lets that one run, **all of them** lets all. To carry a module to another notebook, choose its note and **⋯ → file → export as Markdown**; there, **⋯ → add → take in Markdown** lays it on the sheet in view, where it waits for leave.",
         meta_note: "## What a sheet knows of itself\nEvery sheet keeps when it was **created** and when it was last **modified** — and by whom, once you have said who you are. Click the pips in the corner of a sheet, or press **#**: under its tags stands what is known of it, and there **your name** is asked for. The name stays in this browser; it goes onto the sheets you change and nowhere else.\n\nA list can ask for all of it: `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — and `sort:modified` puts what was changed last first. `{{sheet}}` in a note says it of the sheet the note lies on (a dash for as long as nothing is known):\n\n{{sheet}}\n\nChanged this week:\n{{list: is:sheet modified:week sort:modified limit:5}}",
         sheet_tag: "night",
         links: "# Links
@@ -405,7 +415,7 @@ Every sheet has a die under its middle. It shows on the way into it.",
         spin: "**Ctrl + drag** turns whichever die is under the pointer: the one you are on, or the little one in the middle while it shows. Its sides always come to rest upright.",
         zoom_out: "Zoom *out*, and this die lies under a sheet too.",
         levels: "## Levels
-The die a notebook begins with is **level 0**: every step in counts one up, every step out one down. The number stands in a small frame in the corner of each sheet. Press it for the levels on the way through that sheet — and to move the die a level in or out: it is never laid over another die, it comes to lie beneath it.",
+The die a notebook begins with is **level 0**: every step in counts one up, every step out one down. The number stands in a small frame in the corner of each sheet. Press it for the six sheets of this die, for the overview in **2D** and **3D**, and for the levels on the way through that sheet. A die is moved in the overview: its menu — **⋮**, or in 3D the circle over it — shows in pictures where it can go, above another, beneath it, under a sheet, a level in or out.",
         inside: "# Inside
 You are on a die that lies under a sheet of the die you came from. Under its own six sheets lie dice too.
 

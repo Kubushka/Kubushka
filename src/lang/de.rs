@@ -98,6 +98,16 @@ pub static LANG: Lang = Lang {
         die_above: "Würfel darüber",
         level_n: "Ebene {}",
         die_to_level: "Würfel auf Ebene {} legen",
+        go: "gehen zu",
+        add: "hinzufügen",
+        view: "Ansicht",
+        file: "Datei",
+        plugins: "Plugins",
+        help_me: "Hilfe",
+        new_die: "neuer Würfel",
+        move_to: "verschieben",
+        above: "darüber",
+        beneath: "darunter",
         tree: "als Baum",
         rename: "umbenennen",
         new_above: "neuer Würfel darüber",
@@ -163,7 +173,7 @@ Jede Seite ist ein Blatt Papier. **Klick irgendwohin und schreib.** Markdown fun
 - **Strg + Pfeiltasten** drehen zur Nachbarseite
 - **Strg + Mausrad** oder eine Spreizgeste führt in den Würfel unter dem Blatt — und wieder hinaus
 - **Alt + Mausrad** ist eine Lupe für Kleingedrucktes; das Mausrad allein verschiebt die Ansicht
-- Touch: ein Finger verschiebt die Ansicht, zwei drehen und zoomen; ruht ein Finger auf einer Notiz, greift er sie; ein Tippen holt Kleingedrucktes heran
+- Touch: ein Finger verschiebt die Ansicht, zwei drehen und zoomen; ruht ein Finger auf einer Notiz, greift er sie, auf einem Werkzeug zeigt er dessen Namen; ein Tippen holt Kleingedrucktes heran
 - was in einem breiteren Fenster geschrieben wurde, zeigt ein schmales ganz, und dafür kleiner
 - **ausrichten** stellt das Blatt wieder gerade; auf dem Handy zeigt es das ganze Blatt",
         wells: "## Ein Würfel je Blatt
@@ -324,11 +334,11 @@ Auch was TeX zwischen `begin` und `end` schreibt, geht: `pmatrix`, `bmatrix` und
         arrows: "## Pfeile, die festhalten
 Zieh eine Linie von einer Notiz zu einer anderen und halte den Stift an ihrem Ende still: Sie wird ein Pfeil, der sich an beiden festhält. Verschiebe eine der Notizen, und der Pfeil kommt mit; nimm eine weg, und der Pfeil geht mit ihr. Der auf diesem Blatt kommt von der Notiz über den Stift.",
         lock_note: "## Das Schloss
-**⋯ → abschließen** fragt zweimal nach einem Passwort. Von da an wird die Datei verschlüsselt geschrieben — die Notizen, ihre früheren Fassungen, die Dateien, die sie tragen — und fragt beim Öffnen nach dem Passwort; auch der Entwurf, den der Browser aufhebt, ist versiegelt. Zweimal ein leeres Passwort nimmt das Schloss wieder ab. Niemand sonst bewahrt das Passwort auf: Ist es vergessen, sind die Notizen verloren. Das Programm und sein Quelltext bleiben lesbar — sie sind kein Geheimnis.",
+**⋯ → Datei → abschließen** fragt zweimal nach einem Passwort. Von da an wird die Datei verschlüsselt geschrieben — die Notizen, ihre früheren Fassungen, die Dateien, die sie tragen — und fragt beim Öffnen nach dem Passwort; auch der Entwurf, den der Browser aufhebt, ist versiegelt. Zweimal ein leeres Passwort nimmt das Schloss wieder ab. Niemand sonst bewahrt das Passwort auf: Ist es vergessen, sind die Notizen verloren. Das Programm und sein Quelltext bleiben lesbar — sie sind kein Geheimnis.",
         markdown: "## Markdown, hinein und hinaus
-**⋯ → Markdown aufnehmen** nimmt Markdown-Dateien — oder einen ganzen Ordner davon, als Zip gepackt — und macht aus jeder eine Notiz, auf einem eigenen Würfel. Die Bilder, die mit ausgewählt werden, reisen mit, und Verweise von Datei zu Datei werden Verweise von Notiz zu Notiz. **als Markdown ausgeben** schreibt die Notizen des Würfels im Blick wieder als solche Dateien, in eine gepackt, samt den Dateien, die sie zeigen. Zeichnungen bleiben zurück.",
+**⋯ → hinzufügen → Markdown aufnehmen** nimmt Markdown-Dateien — oder einen ganzen Ordner davon, als Zip gepackt — und macht aus jeder eine Notiz, auf einem eigenen Würfel. Die Bilder, die mit ausgewählt werden, reisen mit, und Verweise von Datei zu Datei werden Verweise von Notiz zu Notiz. **als Markdown ausgeben** schreibt die Notizen des Würfels im Blick wieder als solche Dateien, in eine gepackt, samt den Dateien, die sie zeigen. Zeichnungen bleiben zurück.",
         readers: "## Eine Kopie zum Lesen
-**⋯ → Kopie zum Lesen** schreibt den Würfel im Blick als Notizbuch, das sich lesen, drehen, durchsuchen und vortragen lässt, aber nicht ändern. Das ist eine Höflichkeit, kein Schloss: Wer die Datei in einem Editor öffnet, kann sie trotzdem ändern.",
+**⋯ → Datei → Kopie zum Lesen** schreibt den Würfel im Blick als Notizbuch, das sich lesen, drehen, durchsuchen und vortragen lässt, aber nicht ändern. Das ist eine Höflichkeit, kein Schloss: Wer die Datei in einem Editor öffnet, kann sie trotzdem ändern.",
         together: "## Zwei Rechner
 Ein Notizbuch in einem geteilten Ordner oder auf einem Server kann anderswo gespeichert werden, während es hier offen liegt. Es sieht von Zeit zu Zeit nach seiner Datei und nimmt auf, was der andere gespeichert hat, Notiz für Notiz — sobald die Notiz verlassen ist, an der gerade geschrieben wird. War hier nichts ungespeichert, ist das Notizbuch dann, was die Datei ist; sonst schreibt **speichern** beides zusammen. Kubushkas eigenes Programm, auf dem Rechner wie auf dem Telefon, kann von selbst speichern, kurz nachdem das Schreiben aufhört, wenn man es so einstellt: Dann folgt von zwei Geräten jedes dem anderen dicht. Und was noch nicht gespeichert ist, geht mit dem Fenster nicht verloren: Der Browser hebt einen Entwurf auf, samt den Dateien, die seither hineingelegt wurden.",
         day_form: "Ein Tag wird mit dem Jahr voran geschrieben — `@2030-01-05` —, in jeder Sprache gleich; ist die Notiz verlassen, wird er so gezeigt, wie diese Sprache ihn schreibt, und so darf er auch getippt werden.",
@@ -362,9 +372,9 @@ Was ein Block macht, kann ein anderer benutzen: `kubushka.provide(name, what)` b
         mirror_note: "## Worte für alle, die lesen
 Das Blatt im Blick liegt auch als schlichter Text unter dem Bild: Ein Bildschirmleser liest die Notizen der Reihe nach, mit Überschriften, Listen, Verweisen und Kästchen zum Abhaken; die Suche des Browsers findet, was geschrieben steht, und seine Übersetzung überträgt das Blatt in eine andere Sprache.",
         plain_note: "## Aus dem Blick
-**⋯ → Erklärungen ausblenden** räumt weg, wie das Notizbuch funktioniert: diese ersten Notizen, seinen Quelltext, jede Notiz mit dem Schlagwort `#workings` und alles auf einem Blatt mit dem Schlagwort `workings`. Verloren geht nichts: Es bleibt in der Datei, und was es an Programm enthält, läuft weiter. Ein Würfel, der nichts anderes enthielt, ist solange verschlossen: kein Weg hinein, nichts zu überschreiben. **⋯ → Erklärungen einblenden** holt es zurück, ebenso **?**.",
+**⋯ → Ansicht → Erklärungen ausblenden** räumt weg, wie das Notizbuch funktioniert: diese ersten Notizen, seinen Quelltext, jede Notiz mit dem Schlagwort `#workings` und alles auf einem Blatt mit dem Schlagwort `workings`. Verloren geht nichts: Es bleibt in der Datei, und was es an Programm enthält, läuft weiter. Ein Würfel, der nichts anderes enthielt, ist solange verschlossen: kein Weg hinein, nichts zu überschreiben. **⋯ → Ansicht → Erklärungen einblenden** holt es zurück, ebenso **?**.",
         chance_note: "## Zufall
-**⋯ → würfeln** (X) landet auf irgendeiner Notiz, wo immer sie liegt. `{{roll: #tag}}` ist ein Knopf für eines der Dinge, die ein Filter findet, und `sort:random` bringt eine Liste jeden Tag in eine andere Reihenfolge.
+**⋯ → gehen zu → würfeln** (X) landet auf irgendeiner Notiz, wo immer sie liegt. `{{roll: #tag}}` ist ein Knopf für eines der Dinge, die ein Filter findet, und `sort:random` bringt eine Liste jeden Tag in eine andere Reihenfolge.
 
 {{roll}}",
         board_note: "## Eine Tafel
@@ -376,11 +386,11 @@ Das Blatt im Blick liegt auch als schlichter Text unter dem Bild: Ein Bildschirm
 
 {{board: todo doing done sheet:here}}",
         film_note: "## Fassungen als Film
-Während eine frühere Fassung betrachtet wird (**⋯ → Verlauf**), gehen ‹ und › eine Fassung zurück und vor, ▶ zeigt sie nacheinander, und darunter steht für jede eine Marke: eine antippen oder an ihnen entlangfahren. Das Blatt bleibt, wo es ist, so sieht man eine Notiz, wie sie damals war, und danach. **wiederherstellen** holt die gezeigte zurück.",
+Während eine frühere Fassung betrachtet wird (**⋯ → Datei → Verlauf**), gehen ‹ und › eine Fassung zurück und vor, ▶ zeigt sie nacheinander, und darunter steht für jede eine Marke: eine antippen oder an ihnen entlangfahren. Das Blatt bleibt, wo es ist, so sieht man eine Notiz, wie sie damals war, und danach. **wiederherstellen** holt die gezeigte zurück.",
         mod_block: "## Gezeichnete Blöcke
 `kubushka.block(name, draw, click)` gibt einem eingezäunten Block ein Gesicht: Was zwischen den Zäunen steht, bekommt `draw`, und was `click` zurückgibt, wird stattdessen dorthin geschrieben. Dieser zeichnet Zeilen aus `#` und `.` als Quadrate; ein Klick dreht eines um.",
         mod_leave: "## Erlaubnis, Block für Block
-Programm, das von anderswo kam, wartet. Bis dahin zeigt eine Notiz *⋯ → Module laufen lassen* überall dort, wo sie einen solchen Block aufruft. **⋯ → Module laufen lassen** listet auf, was wartet: Ein Tipp auf einen Block zeigt ihn, **ausführen** lässt diesen einen laufen, **alle** alle. Um ein Modul in ein anderes Notizbuch zu tragen, seine Notiz auswählen und **⋯ → als Markdown ausgeben**; dort legt **⋯ → Markdown aufnehmen** es auf das Blatt im Blick, wo es auf Erlaubnis wartet.",
+Programm, das von anderswo kam, wartet. Bis dahin zeigt eine Notiz *⋯ → Module laufen lassen* überall dort, wo sie einen solchen Block aufruft. **⋯ → Module laufen lassen** listet auf, was wartet: Ein Tipp auf einen Block zeigt ihn, **ausführen** lässt diesen einen laufen, **alle** alle. Um ein Modul in ein anderes Notizbuch zu tragen, seine Notiz auswählen und **⋯ → Datei → als Markdown ausgeben**; dort legt **⋯ → hinzufügen → Markdown aufnehmen** es auf das Blatt im Blick, wo es auf Erlaubnis wartet.",
         meta_note: "## Was ein Blatt von sich weiß\nJedes Blatt hält fest, wann es **angelegt** und wann es zuletzt **geändert** wurde — und von wem, sobald du gesagt hast, wer du bist. Klick auf die Augen in der Ecke eines Blattes oder drück **#**: unter seinen Schlagwörtern steht, was von ihm bekannt ist, und dort wird nach **dein Name** gefragt. Der Name bleibt in diesem Browser; er kommt auf die Blätter, die du änderst, und sonst nirgendwohin.\n\nEine Liste kann nach all dem fragen: `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — und `sort:modified` stellt das zuletzt Geänderte nach vorn. `{{sheet}}` in einer Notiz sagt es von dem Blatt, auf dem sie liegt (ein Strich, solange nichts bekannt ist):\n\n{{sheet}}\n\nDiese Woche geändert:\n{{list: is:sheet modified:week sort:modified limit:5}}",
         sheet_tag: "nacht",
         links: "# Verweise
@@ -405,7 +415,7 @@ Unter der Mitte jedes Blattes liegt ein Würfel. Er zeigt sich auf dem Weg hinei
         spin: "**Strg + Ziehen** dreht den Würfel unter dem Zeiger: den, auf dem du bist, oder den kleinen in der Mitte, solange er zu sehen ist. Seine Seiten kommen immer aufrecht zur Ruhe.",
         zoom_out: "Zoom *hinaus*, und auch dieser Würfel liegt unter einem Blatt.",
         levels: "## Ebenen
-Der Würfel, mit dem ein Notizbuch beginnt, ist **Ebene 0**: Jeder Schritt hinein zählt eins hinauf, jeder Schritt hinaus eins hinunter. Die Zahl steht in einem kleinen Rahmen in der Ecke jedes Blattes. Ein Druck darauf zeigt die Ebenen auf dem Weg durch dieses Blatt – und verlegt den Würfel eine Ebene hinein oder hinaus: Er wird nie über einen anderen Würfel gelegt, er kommt unter ihn zu liegen.",
+Der Würfel, mit dem ein Notizbuch beginnt, ist **Ebene 0**: Jeder Schritt hinein zählt eins hinauf, jeder Schritt hinaus eins hinunter. Die Zahl steht in einem kleinen Rahmen in der Ecke jedes Blattes. Ein Druck darauf zeigt die sechs Blätter dieses Würfels, die Übersicht in **2D** und **3D** und die Ebenen auf dem Weg durch dieses Blatt. Verlegt wird ein Würfel in der Übersicht: Sein Menü – **⋮**, in 3D der Kreis über ihm – zeigt in Bildern, wohin er kann: über einen anderen, darunter, unter ein Blatt, eine Ebene hinein oder hinaus.",
         inside: "# Innen
 Du bist auf einem Würfel, der unter einem Blatt des Würfels liegt, von dem du kommst. Auch unter seinen sechs Blättern liegen Würfel.
 

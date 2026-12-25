@@ -31,8 +31,8 @@ itself included. An untouched copy saves itself byte for byte.
 | **Ctrl + drag**, or two fingers moving together | turn the die: always squarely, about one axis |
 | **Ctrl + arrow keys** | turn to the neighbouring sheet |
 | **Ctrl + wheel** | zoom straight into the die under the middle of the sheet, or out to the one this die lies under. On the way the die shows, under what is written over it |
-| **PageDown**, **PageUp** (or **Ctrl + Shift + ↓ ↑**; under fingers: **⋯ → the die beneath**, **the die above**) | down the column of dice: to the die *beneath* this one - as large as it, with six sheets of its own; it comes to be when it is gone to - and up again. See [Dice beneath dice](#dice-beneath-dice) |
-| The number in a small frame beside the pips, in the corner of a sheet | the *level* of the die: a click or a tap lists the six sheets of this die by name, **2D** and **3D** - the overview, lying flat or in space -, and under them the levels on the way through this sheet. One press goes there; the last two rows move the die a level in or out. See [Levels](#levels) |
+| **PageDown**, **PageUp** (or **Ctrl + Shift + ↓ ↑**; under fingers: **⋯ → go to → the die beneath**, **the die above**) | down the column of dice: to the die *beneath* this one - as large as it, with six sheets of its own; it comes to be when it is gone to - and up again. See [Dice beneath dice](#dice-beneath-dice) |
+| The number in a small frame beside the pips, in the corner of a sheet | the *level* of the die: a click or a tap lists the six sheets of this die by their pips and their names, **2D** and **3D** - the overview, lying flat or in space -, and under them the levels on the way through this sheet, where there are others. One press goes there. See [Levels](#levels) |
 | **Alt + wheel** | a magnifying glass for small print: it looks at the sheet, however close, and never ends up on the die under it |
 | A pinch | closer than the whole sheet it is the magnifying glass: what lies between the fingers stays between them, and the view stays close when they lift. When it has brought the middle of the sheet so close that the die there — it comes into sight under the fingers, wherever in the window that middle is — is half as large as the window and all there, lifting the fingers goes into that die (one after the other will do); pinched together on a whole sheet, out to the die this one lies under |
 | One finger on glass | slides the view under the magnifying glass — also upwards, until the foot of the sheet is clear of the buttons. It slides wherever it sets off: over paper, over a note, over a note that is chosen or being written in. Rest the finger first, and it does what the pointer does: takes hold of the note it rests on, carries what is chosen, chooses words in the note being written in, or throws a lasso. (On Android the note being written in lies in the phone's own text field: the words there are the phone's to choose, and a finger that sets off on the field slides the view.) Of two fingers that have brought a sheet closer, the one that stays goes on sliding |
@@ -43,7 +43,7 @@ itself included. An untouched copy saves itself byte for byte.
 | Click the pips in the corner of a sheet | give the sheet a title - and, in the field beneath, tags (`#` goes there at once; **Tab** goes from one field to the other) |
 | **overview** | every die that carries something, and of it the sheets that do; click to go there. The wheel - or one finger, wherever it goes down - slides it |
 | The button with lines set in under each other, beside **3D** in the overview | the overview as a tree of names, and pictures again: see [The overview as a tree](#the-overview-as-a-tree) |
-| **⋮** behind the name of a die, in the overview | what can be done with the die: name it, make a new one beside it, move it, delete it. See [The menu of a die](#the-menu-of-a-die) |
+| **⋮** behind the name of a die, in the overview | what can be done with the die: name it, make a new one near it, move it - both chosen from pictures -, delete it. See [The menu of a die](#the-menu-of-a-die) |
 | **3D**, in the corner of the overview | the same in space, with the threads between the notes: see [The overview in space](#the-overview-in-space) |
 | **Ctrl + F** (or `/`) | the search panel: it lists what it finds - notes, and sheets by their tags (`#song`, `death song`) -, and marks it on the sheet in front. **↑ ↓** go through the list — the notes found, and the new note offered after them —, round and round; the one in full ink is where **Enter** goes: before the arrows are used, the note of exactly that name, or else the first |
 | **today** | opens the daily note |
@@ -63,7 +63,7 @@ finger resting on it, or a lasso around several — and **Ctrl + C** copies it,
 **Ctrl + X** cuts it out of its sheet; **copy** and **cut** stand in the row of
 things to do with what is chosen. Turn to another sheet, go into another die,
 and **Ctrl + V** puts it down where the pointer is: as wide and as large as it
-was, several notes lying to each other as they lay. **paste**, under **⋯**,
+was, several notes lying to each other as they lay. **paste**, under **⋯ → add**,
 does the same for hands that have no keys, on a free place of the sheet in
 view. A note that was cut is the same note where it is put down: what refers
 to it — `((b12))` — still does. A note that was copied is put down as a new
@@ -123,29 +123,30 @@ one column are on one level: they are as large as each other.
 The level of a die stands on each of its sheets, in a small frame beside the
 pips in the corner (and in the overview before the name of each die). On the
 sheet in front the frame is a button. A click or a tap on it lists the six
-sheets of this die - each by its title, or by what it begins with - and the two
-overviews, **2D** and **3D**; and under these the levels
-there are on the way through this sheet: outwards the dice this one lies in,
-inwards the die under this sheet, the die under the sheet of that one that
-faces you, and so on - each with its number and with what its sheet begins
-with. A click on one goes there. Dice with nothing on them at either end of
-the way are not listed: a level begins to count when something is written on
-it.
+sheets of this die - each by its pips, and by its title or by what it begins
+with - and the two overviews, **2D** and **3D**; and under these, where there
+is more than one, the levels on the way through this sheet: outwards the dice
+this one lies in, inwards the die under this sheet, the die under the sheet of
+that one that faces you, and so on - each with its number and with the name of
+its die, or with what its sheet begins with. A click on one goes there. Dice
+with nothing on them at either end of the way are not listed: a level begins to
+count when something is written on it. The list leads somewhere, and changes
+nothing.
 
-Under the levels the list has two more rows: **move the die to level** one
-higher, and one lower. They move the die in view, with everything that lies
-in it:
+A die is moved to another level in the overview, flat or in space, by
+[its menu](#the-menu-of-a-die): **move**, and there the picture with the next
+level in, or the one with the next level out. It goes there with everything
+that lies in it:
 
 - *a level out*, it leaves the die it lay in and comes to lie beneath that
   die, as large as it;
-- *a level in*, it goes into the die it lies beneath, under the sheet of that
-  die that faces you. Where it lies beneath none, an empty die comes to be in
+- *a level in*, it goes into the die it lies beneath, under the first sheet of
+  that die that is free. Where it lies beneath none, an empty die comes to be in
   its place and it goes into that one.
 
-A moved die is never laid over another die. Where a die already lies at the
-place it would take, it comes to lie beneath that one - so nothing is lost by
-a move, and **Ctrl + Z** takes it back. The other dice stay on their levels;
-what lies in the moved die goes with it.
+Where a die already lies at the place it would take, it comes to lie beneath
+that one - so nothing is lost by a move, and **Ctrl + Z** takes it back. The
+other dice stay on their levels; what lies in the moved die goes with it.
 
 A notebook from before there were levels counts from its first die.
 
@@ -158,7 +159,7 @@ another: a column of dice, for more sheets on the same level.
 
 **PageDown** (or **Ctrl + Shift + ↓**) goes to the die beneath the one in
 view; the first time, that die comes to be. **PageUp** (**Ctrl + Shift + ↑**)
-goes up again. Under fingers both stand under **⋯**: **the die beneath**, **the
+goes up again. Under fingers both stand under **⋯ → go to**: **the die beneath**, **the
 die above**. Beneath a die that has nothing on it there is nothing yet, so a
 column ends with at most one empty die - which is not kept when the notebook
 is saved.
@@ -221,18 +222,24 @@ carried, and **Ctrl + Z** takes back what was done.
 tree; in the overview in space it is the small circle over the die. It has:
 
 - **rename**: a name for the die, in a field;
-- **new die above**, **new die beneath**: in the column of this die; **new die
-  on sheet …**: to the left and to the right of it, so to speak - under the
-  sheet before the one it lies on, and the one after. A new die is asked for its name
+- **new die**: opens the places where one can come to be, in pictures - the new
+  die dark, the others light. *Above* and *beneath* this die, in its column; and
+  the sheets as the sides of a die, by their pips: first the six of this die -
+  the new one lies in it, as a folder in a folder -, and under them the six of
+  the die this one lies in, where the frame marks the sheet it lies on: there
+  the new one lies beside it. A small die on a sheet says that one lies there
+  already; a new one comes to lie beneath that. It is asked for its name
   first, for that is all there is of it at the beginning: without one, none comes to be;
-- **move up**, **move down**: in its column; **move to sheet …**: to one of the
-  two sheets beside its own;
-- **move the die to level …**: a level in or out, see [Levels](#levels);
+- **move**: the places this die can go to, in pictures: *above* or *beneath* its
+  neighbour in the column; a level in, into a die, or a level out, out of the one
+  it lies in (see [Levels](#levels)); or to another sheet of the die it lies in;
 - **delete**: the die, with all that is in it. If there is something, the row
   asks once more and says how many notes and lines go. The last die with something on it cannot
   be deleted.
 
-Nothing is ever laid over a die, links go on leading to the notes they led to,
+The arrow at the head of the pictures leads back to the menu. A finger that
+rests on a sheet there is told which it is, and does nothing when it is lifted.
+Links go on leading to the notes they led to,
 and **Ctrl + Z** takes back every step. A sheet has a menu in the tree as well:
 its title and tags, and a new die under it. A copy for readers offers neither menus nor handles.
 
@@ -301,7 +308,7 @@ fade. Beside it stand, by name, the notes it links to (`[[Name]]`), the ones
 it shows (`![[Name]]`), and after *linked from* the notes that link to it;
 each of these flies there. A thread that passes behind a sheet is drawn faint.
 The square with a thread on it, beside **2D**, takes the threads out of sight
-here as on the sheets, and brings them back.
+here as on the sheets, and brings them back (on a phone: **⋯ → view**).
 Nothing is written in the room: it is for seeing where things are, and for
 going there.
 
@@ -312,9 +319,17 @@ browser built on it; put the file on the phone and open it from the file
 manager, or open it from a web server). Where the hand is a finger — the
 browser says so — the page changes its manners:
 
-- The buttons are larger and name no keys; two of them, the arrows that turn
-  round, are undo and redo. What is done less often (**⋯**) stands in as many
-  columns as the window needs.
+- The tools stand in one row, and are signs: the pencil - behind it **write**,
+  **draw** and **lasso** -, back, find, home (the ring with the cross), the
+  overview (the die), undo and redo, save - with a point while there is
+  something to save -, and **⋯**. A finger that rests on a sign is told its
+  name, and does nothing when it is lifted. A window with room for all of them
+  in words - a tablet on its side - has them in words.
+- Everything else is under **⋯**, in groups that open one from another: **go
+  to**, **add**, **view**, **file**, **plugins** (where the notebook has any), the languages;
+  **present**, **review** and **help** stand there by themselves. The head of a group leads back, a
+  tap beside the list puts it away and does no more. The threads and the full screen
+  are under **⋯ → view** there, so that nothing lies over the paper.
 - A sheet fills the screen, with letters as large as they are read, and the
   screen shows a part of it: the corner where reading begins, when a notebook
   is opened or a sheet is gone to; the note itself, when a link or the search
@@ -375,7 +390,7 @@ browser says so — the page changes its manners:
   `kubushka (1).html`, …) — the newest is the notebook. Opened from a server that
   takes it back (WebDAV), it is saved in place as anywhere. In between, the
   draft keeps what was written.
-- **share**, under **⋯**, is there wherever the browser can hand a file to
+- **share**, under **⋯ → file**, is there wherever the browser can hand a file to
   another app, which on a phone it mostly can: the notebook goes, whole and as
   it is now, to the file manager, a folder in the cloud, a letter — where it
   is to lie is chosen there, and no download is left behind. That counts as
@@ -532,7 +547,10 @@ still keeps that state among its earlier versions.)
 
 ### Earlier versions, copies, parts
 
-The button **⋯** holds what is done less often.
+The button **⋯** holds what is done less often, in groups: **go to**, **add**,
+**view**, **file**, and **plugins**, where the notebook has any. A wide window
+shows them all at once, side by side; a narrow one lists the groups, and each
+opens its own list, whose head leads back.
 
 - **history** (**Y**): every save keeps what the file held until then, packed
   small, inside the file. The versions are listed by the time they were saved;
@@ -662,10 +680,11 @@ Put the caret into a note to see what links to it.
 
 **The threads out of sight.** The small square with a thread on it, in the
 
-**The whole screen.** On a phone or a tablet the browser's own bars take room the sheet needs. Where a finger works the page and the browser lets a page have the screen, a square with four corners stands beside the square of the threads: a tap gives the notebook the whole screen, and the square — its corners turned inward now — gives it back; so does the gesture or key the device has for that. A talk that begins while the notebook has the screen leaves it the screen when it ends. On a desktop the browser's own key (F11) does this, and there is no square; an iPhone gives no page the screen, and shows none either. The app for Android has the square too: there it puts away the bars of the system.
+**The whole screen.** On a phone or a tablet the browser's own bars take room the sheet needs. Where a finger works the page and the browser lets a page have the screen, a square with four corners stands beside the square of the threads: a tap gives the notebook the whole screen, and the square — its corners turned inward now — gives it back; so does the gesture or key the device has for that. A talk that begins while the notebook has the screen leaves it the screen when it ends. On a desktop the browser's own key (F11) does this, and there is no square; an iPhone gives no page the screen, and shows none either. The app for Android has it too: there it puts away the bars of the system. In a window that has no room for the tools in words, a phone's, it is no square but a row under **⋯ → view**.
 corner above the tools, takes all threads out of sight — on the sheets, with
 the marks of the notes that are linked to, and in the room of the overview —
-and brings them back; it is struck out while they are gone. The links stay
+and brings them back; it is struck out while they are gone (on a phone:
+**⋯ → view → hide the threads**). The links stay
 what they are: a word that is a link still leads where it leads. The notebook
 keeps it the way it is left: a notebook of thousands of links can be given to
 its readers with its threads out of sight. (A notebook without a link has no
@@ -1044,7 +1063,7 @@ Everything still works during a talk: zoom, turn, follow a link, play a film;
 the next step flies on to the next slide from wherever that led. **back**,
 after the talk, returns to where it began.
 
-**Ctrl + P** — or **print the talk** under **⋯** — prints the talk that is on,
+**Ctrl + P** — or **print the talk** under **⋯ → file** — prints the talk that is on,
 or the one that would begin here: every slide is drawn without the tools and
 printed on a page of its own, in the shape of the window. Where the printer is
 "Save as PDF", that is a PDF of the talk.
@@ -1369,7 +1388,7 @@ The colours of the pen are the same, a little lighter, and nothing is stored
 differently — a drawing made on dark paper is the same drawing on light.
 When the device changes its mind, at dusk say, the paper follows.
 
-**dark paper** and **light paper**, under **⋯**, turn it by hand. The browser
+**dark paper** and **light paper**, under **⋯ → view**, turn it by hand. The browser
 remembers that for as long as it differs from what the device says; choose
 what the device says anyway and the paper follows the device again. An
 address can ask too: `kubushka.html?paper=dark`, `?paper=light`.
@@ -1391,7 +1410,7 @@ onto the paper, pasted, or chosen with **attach**; they are kept inside the
 notebook file itself and travel with it. A picture dragged over from a web
 page is shown from its address; words dragged over are a note.
 
-**record**, under **⋯**, records what is said into the microphone; a sign at
+**record**, under **⋯ → add**, records what is said into the microphone; a sign at
 the top of the window shows that it is on, and a click on it ends the
 recording. What was said is then a sound like any other: a note that plays
 it, the file kept inside the notebook.
@@ -1473,10 +1492,10 @@ What only a plugin may do:
 
 | | written | what it does |
 |---|---|---|
-| command | `kubushka.command(label, (ctx) => { … })` | a button under **⋯** (marked ▸); `ctx.note` is the note in hand: `{ id, text }` |
+| command | `kubushka.command(label, (ctx) => { … })` | a button under **⋯ → plugins** (marked ▸); `ctx.note` is the note in hand: `{ id, text }` |
 | moment | `kubushka.on('open' or 'leave' or 'save', (note) => { … })` | told when the notebook is opened, a note is left after writing, the notebook is saved; what `leave` returns becomes the text of the note |
-| way out | `kubushka.exporter(label, { ext, mime, filter }, (things) => text)` | a button under **⋯** that saves what the function returns as a file |
-| way in | `kubushka.importer(label, { accept }, (text, file) => note or [notes])` | a button under **⋯** that asks for a file and writes a note for every text returned |
+| way out | `kubushka.exporter(label, { ext, mime, filter }, (things) => text)` | a button under **⋯ → plugins** that saves what the function returns as a file |
+| way in | `kubushka.importer(label, { accept }, (text, file) => note or [notes])` | a button under **⋯ → plugins** that asks for a file and writes a note for every text returned |
 
 A plugin changes notes with `kubushka.change(id, text)`, writes new ones with
 `kubushka.add(text, { near: id })`, saves a file with `kubushka.save(name, text, mime)`
@@ -1827,7 +1846,7 @@ takes both:
   nothing has to be saved by hand for that. Should two savings pass each other before either device has heard
   of the other, what keeps the folders alike keeps both files - Syncthing lays
   the second beside the first, with `sync-conflict` in its name - and
-  **⋯ → merge a copy** makes one of them again.
+  **⋯ → file → merge a copy** makes one of them again.
 - *File by file.* Google Drive and OneDrive hand a program single files, not
   folders - the chooser of the phone does not offer them when a folder is asked
   for. So a notebook there is opened by itself: **⋯ → open from elsewhere…**
@@ -1850,7 +1869,7 @@ that only lets a file be *read* (some do, for files shared by others) gets no
 saving: **save** then hands the notebook to the downloads, as a browser on a
 phone does. And a notebook written on two devices before the drive has carried
 one writing to the other is the drive's to sort out - it keeps two files, or
-the later one; opened in both again, **⋯ → merge a copy** puts them together.
+the later one; opened in both again, **⋯ → file → merge a copy** puts them together.
 
 **Saving** is the notebook's own **save**, and goes into the file, in place. As
 in the launcher, every notebook has an address of its own that leads to no

@@ -18,6 +18,7 @@ pub mod host;
 pub mod i18n;
 pub mod json;
 pub mod mark;
+pub mod menus;
 pub mod model;
 pub mod query;
 pub mod seed;

@@ -261,6 +261,20 @@ try {
   const toastNow = () => shell.ev('document.querySelector("#toast").hidden ? "" : document.querySelector("#toast").textContent');
   const barNow = () => shell.ev('document.querySelector("#bar").hidden ? null : [document.querySelector("#bar b").textContent, [...document.querySelectorAll("#bar .chip")].map((c) => c.textContent)]');
   const probe = async (pg) => { const v = await pg.ev('(window.kubushka || window.alea).probe()'); return typeof v === 'string' ? JSON.parse(v) : v; };
+  /// What is under the three dots of a notebook: the groups are opened one after the other, until this button is there.
+  const underDots = async (pg, which) => {
+    const seen = async (what) => until(async () => { const q = await probe(pg); return what(q) ? q : null; }, 4000);
+    if (!(await probe(pg)).more) await pg.tap(...(await probe(pg)).more_btn);
+    let p = await seen((q) => q.more);
+    for (let i = 0; p && !p[which] && i < p.groups.length; i++) {
+      await pg.tap(...p.groups[i]);
+      const q = await seen((q) => q[which] || q.groups_btn);
+      if (!q || q[which]) return q && q[which];
+      await pg.tap(...q.groups_btn);
+      p = await seen((q) => q.groups.length);
+    }
+    return p && p[which];
+  };
   const texts = (pg) => pg.ev('(window.kubushka || window.alea).notes()');
   const touched = (pg) => pg.ev('!!(window.kubushka || window.alea).ex.touched()');
   const ready = (pg) => until(async () => (await probe(pg)).blocks > 0, 25000);
@@ -330,10 +344,13 @@ try {
     /documentsui/.test(chooser) && led && given && says === 'Documents/' + FOLDER && shut, JSON.stringify([chooser, led, given, says, shut]));
 
   // ---------------------------------------------------------------- a new notebook: a file in the folder, open in a tab
+  const noKeys = await shell.ev('innerHeight');
   await shell.press('#new');
   await until(() => shell.ev('!!document.querySelector(".new input")'));
   await shell.ev('document.querySelector(".new input").select()');
   await shell.type('Diary');
+  // (the first keyboard of a phone that has just been started is slow to come: it would push the form away under the finger)
+  await until(() => shell.ev(`innerHeight < ${noKeys - 100}`), 6000);
   await shell.press('.new .pip.c2');
   await shell.press('.new .foot .chip.on');
   let diary = await book('Diary.html');
@@ -409,6 +426,19 @@ try {
     fLeft = await until(async () => { const p = await probe(diary); return !p.edit && p.cover === 0 ? p : null; }, 10000);
     fShut = await field();
   }
+  // the tools are signs in one row: the system's own finger rests on one, is told its name, and does nothing when it is lifted
+  await until(async () => !(await probe(diary)).flying && (await probe(diary)).map_btn, 5000);
+  const sBar = await probe(diary), [mx, my] = await onScreen(...sBar.map_btn);
+  sh(`input swipe ${mx} ${my} ${mx} ${my} 2600 > /dev/null 2>&1 &`);
+  const sNamed = await until(async () => (await probe(diary)).named, 2400);
+  screen('named.png');
+  await sleep(3000);
+  const sLifted = await probe(diary);
+  await press(...sLifted.map_btn);
+  const sTapped = !!(await until(async () => (await probe(diary)).map, 4000));
+  if (sTapped) { await press(...(await probe(diary)).map_btn); await until(async () => { const p = await probe(diary); return !p.map && !p.flying; }, 5000); }
+  check('the tools of a notebook are signs in one row; a finger that rests on one is told its name and does nothing when it is lifted, a tap does what it stands for',
+    sBar.compact && sBar.bar_h < 70 && !!sNamed && !sLifted.map && sLifted.named === '' && sTapped, JSON.stringify([sBar.compact, sBar.bar_h, sNamed, sLifted.map, sLifted.named, sTapped]));
   check('a finger held on a note chooses it and opens no text field; a tap on the chosen note opens it in the phone\'s own text field, which lies over it, with the keyboard; a tap beside it leaves the note, and the keyboard goes',
     !!fHeld && fChose.sel.blocks === 1 && !fChose.edit && !fChose.field && !!fOpened && fOpened.edit.id === fHeld[0] && fOpen[4] === '1' && fOpen[5] === 'auto' && fOpen[6] && Math.abs(fOpen[0] - fOpened.field[0]) < 2 && Math.abs(fOpen[1] - fOpened.field[1]) < 2
       && !!fLeft && fShut[4] === '0' && fShut[5] === 'none' && !fShut[6] && !(await touched(diary)),
@@ -637,9 +667,7 @@ try {
   const pictures = thumbs().length;
   await shell.press('#tabs .tab[title="Earlier"]');
   await sleep(600);
-  await locked.tap(...(await probe(locked)).more_btn);
-  await until(async () => !!(await probe(locked)).lock_btn);
-  await locked.tap(...(await probe(locked)).lock_btn);
+  await locked.tap(...await underDots(locked, 'lock_btn'));
   await until(() => locked.ev('!!document.getElementById("lock")'));
   await locked.ev(`(() => { const f = document.getElementById('lock'), i = f.querySelectorAll('input'); ['sesame', 'sesame'].forEach((w, k) => { i[k].value = w; }); f.requestSubmit(); })()`);
   const sealed = await until(() => locked.ev('kubushka.locked()'), 20000);
@@ -713,26 +741,27 @@ try {
     const before = await probe(diary);
     const size0 = JSON.parse(await diary.ev('JSON.stringify([innerWidth, innerHeight])'));
     const bars0 = barsShown();
-    if (before.whole_btn) await diary.tap(...before.whole_btn);
+    const square = await underDots(diary, 'whole_btn');
+    if (square) await diary.tap(...square);
     const took = await until(async () => (await probe(diary)).whole === 2, 6000);
     await sleep(600);
     const size1 = JSON.parse(await diary.ev('JSON.stringify([innerWidth, innerHeight])'));
     const bars1 = barsShown();
     screen('whole.png');
-    const during = await probe(diary);
-    if (during.whole_btn) await diary.tap(...during.whole_btn);
+    const give = await underDots(diary, 'whole_btn');
+    if (give) await diary.tap(...give);
     const gave = await until(async () => (await probe(diary)).whole === 1, 6000);
     await sleep(600);
     const size2 = JSON.parse(await diary.ev('JSON.stringify([innerWidth, innerHeight])'));
     const bars2 = barsShown();
     // (and the phone's own way back gives the screen back as well, and leaves the notebook open)
-    await diary.tap(...(await probe(diary)).whole_btn);
+    await diary.tap(...await underDots(diary, 'whole_btn'));
     const tookAgain = await until(async () => (await probe(diary)).whole === 2, 6000);
     sh('input keyevent 4');
     const backGave = await until(async () => (await probe(diary)).whole === 1, 6000);
-    check('a square in the corner of a notebook gives it the whole screen - the bars of the phone go - and gives the screen back; so does the phone\'s own way back, and the notebook stays open',
-      !!before.whole_btn && before.whole === 1 && took && bars0 && !bars1 && size1[1] > size0[1] && gave && bars2 && size2[1] === size0[1] && tookAgain && backGave && front() === PKG,
-      JSON.stringify([writing, before.bar_h, before.cover, before.whole, before.whole_btn, took, bars0, bars1, size0, size1, gave, bars2, size2, tookAgain, backGave]));
+    check('a row under the three dots of a notebook gives it the whole screen - the bars of the phone go - and gives the screen back; so does the phone\'s own way back, and the notebook stays open',
+      !!square && before.whole === 1 && took && bars0 && !bars1 && size1[1] > size0[1] && gave && bars2 && size2[1] === size0[1] && tookAgain && backGave && front() === PKG,
+      JSON.stringify([writing, before.bar_h, before.cover, before.whole, square, took, bars0, bars1, size0, size1, gave, bars2, size2, tookAgain, backGave]));
   }
   await until(async () => !(await touched(diary)));
   // (saved, the draft is let go - and that, too, the browser in the app lays down some seconds late. What follows

@@ -1,5 +1,5 @@
-//! Dice and sheets taken as wholes: the overview as a tree of names, the menu of a die or a
-//! sheet, and dragging - in the tree and in the room - what is to lie elsewhere.
+//! Dice and sheets taken as wholes: the overview as a tree of names, what the menu of a die or
+//! a sheet does (how it looks: `menus.rs`), and dragging - in the tree and in the room - what is to lie elsewhere.
 //!
 //! Nothing here is ever laid over anything: a die goes above another, beneath it or under a
 //! sheet, and two sheets change places. Every step is one step for undo.
@@ -29,6 +29,17 @@ pub enum Act {
     /// A level in (true), or out.
     Level(bool),
     Remove,
+    /// To another page of the menu.
+    Page(Page),
+}
+
+/// The pages of the menu of a die: what it can do, in words; and in pictures where a new die
+/// can come to be, and where this one can go (see `menus.rs`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Page {
+    All,
+    New,
+    Move,
 }
 
 /// Where what is carried would go, if it were let go of now.
@@ -38,13 +49,14 @@ pub enum Drop {
     Swap(usize, usize),
 }
 
-/// The menu that is open: what it is of, the button it hangs on (x, top, foot), and whether
-/// its last row has been pressed once and asks again.
+/// The menu that is open: what it is of, the button it hangs on (x, top, foot), whether its
+/// last row has been pressed once and asks again, and the page it is on.
 #[derive(Clone, Copy, Debug)]
 pub struct Menu {
     pub of: Item,
     pub at: (f64, f64, f64),
     pub sure: bool,
+    pub page: Page,
 }
 
 #[derive(Default)]
@@ -364,7 +376,7 @@ impl App {
         }
     }
 
-    fn item_said(&self, it: Item, names: &[String]) -> String {
+    pub(crate) fn item_said(&self, it: Item, names: &[String]) -> String {
         match it {
             Item::Die(d) => names.get(d).cloned().unwrap_or_default(),
             Item::Sheet(d, f) => {
@@ -403,104 +415,13 @@ impl App {
             return;
         }
         let at = self.ui.iter().rev().find(|b| b.id == BtnId::Menu(of) || b.id == BtnId::Grip(of)).map(|b| (b.x, b.y, b.y + b.h)).unwrap_or((self.w / 2.0, 60.0, 80.0));
-        self.menu = Some(Menu { of, at, sure: false });
-    }
-
-    fn menu_rows(&self, m: &Menu) -> Vec<(String, Act)> {
-        let u = self.t();
-        let mut out = vec![(u.rename.to_string(), Act::Rename)];
-        let n = |f: usize| (f + 1).to_string();
-        let lri = |s: String| if self.rtl() { format!("\u{2066}{s}\u{2069}") } else { s };
-        match m.of {
-            Item::Sheet(d, f) => out.push((fill(u.new_on_sheet, &n(f)), Act::New(Lay::On(d, f)))),
-            Item::Die(d) => {
-                out.push((u.new_above.to_string(), Act::New(Lay::Above(d))));
-                out.push((u.new_beneath.to_string(), Act::New(Lay::Beneath(d))));
-                // (beside it: the sheet before the one it lies on, and the one after)
-                let beside = self.store.dice[d].parent.map(|(p, slot)| (p, slot_face(slot).0)).map(|(p, f)| [(p, (f + 5) % 6), (p, (f + 1) % 6)]);
-                for (p, f) in beside.into_iter().flatten() {
-                    out.push((fill(u.new_on_sheet, &n(f)), Act::New(Lay::On(p, f))));
-                }
-                if let Some(a) = self.store.above(d) {
-                    out.push((u.move_up.to_string(), Act::Go(Lay::Above(a))));
-                }
-                // (an empty die at the foot of a column is none to go beneath)
-                if let Some(b) = self.store.below(d).filter(|b| !self.store.hollow(*b)) {
-                    out.push((u.move_down.to_string(), Act::Go(Lay::Beneath(b))));
-                }
-                for (p, f) in beside.into_iter().flatten() {
-                    out.push((fill(u.move_to_sheet, &n(f)), Act::Go(Lay::On(p, f))));
-                }
-                let level = self.store.level(d);
-                out.push((fill(u.die_to_level, &lri(Self::level_text(level + 1))), Act::Level(true)));
-                out.push((fill(u.die_to_level, &lri(Self::level_text(level - 1))), Act::Level(false)));
-                if self.store.can_remove(d) {
-                    out.push((if m.sure { fill(u.delete_sure, &self.store.holds(d).to_string()) } else { u.delete.to_string() }, Act::Remove));
-                }
-            }
-        }
-        out
-    }
-
-    /// The menu, beside the button it was opened with: as many columns as the window asks for.
-    pub(crate) fn draw_menu(&mut self) {
-        let Some(m) = self.menu else { return };
-        let (Item::Die(d) | Item::Sheet(d, _)) = m.of;
-        if !self.map || d >= self.store.dice.len() || self.prompt.is_some() {
-            self.menu = None;
-            return;
-        }
-        let rows = self.menu_rows(&m);
-        let (px, pad, gap) = if self.fingers { (15.0, 12.0, 4.0) } else { (13.0, 10.0, 3.0) };
-        let step = px * 2.2 + gap;
-        let foot = self.h - self.bar_h - 8.0;
-        let names = self.die_names();
-        let (title, _) = {
-            let said = self.item_said(m.of, &names);
-            self.cut_to(&said, BOLD, px, 220.0)
-        };
-        let head = px * 2.0;
-        let per = (((foot - 8.0 - head - 12.0) / step).floor() as usize).clamp(1, rows.len());
-        let cols = rows.len().div_ceil(per);
-        let room = ((self.w - 24.0) / cols as f64 - 6.0).max(60.0);
-        let headed = self.meas.width(BOLD, px, &title);
-        let widest = (rows.iter().map(|r| self.meas.width(0, px, &r.0)).fold(headed, f64::max) + 2.0 * pad).min(room);
-        let (bw, bh) = (cols as f64 * (widest + 6.0) + 6.0, head + per as f64 * step + 8.0);
-        let x = m.at.0.min(self.w - bw - 6.0).max(6.0);
-        let y = if m.at.2 + 4.0 + bh <= foot { m.at.2 + 4.0 } else { (m.at.1 - 4.0 - bh).max(8.0).min((foot - bh).max(4.0)) };
-        host::xf_id();
-        rrect(x, y, bw, bh, 9.0);
-        host::fill(ground(0.98));
-        host::stroke(ink(0.5), 1.2);
-        // (the panel itself takes what falls between its rows)
-        self.ui.push(Btn { x, y, w: bw, h: bh, id: BtnId::MenuPaper, label: title.clone(), on: false });
-        let rtl = self.rtl();
-        let tw = self.meas.width(BOLD, px, &title);
-        host::font(BOLD | self.dir(&title), px);
-        host::text(&title, if rtl { x + bw - pad - 4.0 - tw } else { x + pad + 4.0 }, y + px * 1.5, ink(0.7));
-        for (i, (label, act)) in rows.into_iter().enumerate() {
-            let col = if rtl { cols - 1 - i / per } else { i / per };
-            let (cx, cy) = (x + 6.0 + col as f64 * (widest + 6.0), y + head + (i % per) as f64 * step);
-            self.cell(cx, cy, widest, &label, act == Act::Remove && m.sure, BtnId::MenuDo(act), px, pad);
-        }
-    }
-
-    /// A row of a list, as wide as the others: where it is said to be, whatever side the interface is on.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn cell(&mut self, x: f64, y: f64, w: f64, label: &str, on: bool, id: BtnId, px: f64, pad: f64) {
-        let h = px * 2.2;
-        let (shown, lw) = self.cut_to(label, 0, px, w - 2.0 * pad);
-        rrect(x, y, w, h, h * 0.28);
-        host::fill(if on { ink(0.97) } else { ground(0.95) });
-        host::stroke(if on { ground(0.5) } else { ink(0.35) }, 1.0);
-        host::font(self.dir(&shown), px);
-        host::text(&shown, if self.rtl() { x + w - pad - lw } else { x + pad }, y + h * 0.5 + px * 0.34, if on { ground(1.0) } else { ink(0.95) });
-        self.ui.push(Btn { x, y, w, h, id, label: label.to_string(), on });
+        self.menu = Some(Menu { of, at, sure: false, page: Page::All });
     }
 
     pub fn menu_do(&mut self, act: Act) {
         let Some(m) = self.menu.take() else { return };
         match (act, m.of) {
+            (Act::Page(page), _) => self.menu = Some(Menu { page, sure: false, ..m }),
             (Act::Rename, Item::Die(d)) => self.edit_die_name(d),
             (Act::Rename, Item::Sheet(d, f)) => self.edit_sheet_name(d, f),
             (Act::New(to), _) => self.open_prompt(PromptKind::NewDie(to), ""),

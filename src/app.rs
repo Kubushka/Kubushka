@@ -614,6 +614,10 @@ pub enum BtnId {
     Record,
     /// The things done less often; the earlier versions, one of them, and what to do with it.
     More,
+    /// Of what is under the three dots, one of the groups - or all of them again.
+    Group(Option<crate::menus::Group>),
+    /// The tools to write with, in a window that has no room for them in words.
+    Tools,
     History,
     Version(usize),
     Restore,
@@ -665,12 +669,10 @@ pub enum BtnId {
     Map,
     /// Go to a sheet of a die.
     Face(usize, usize),
-    /// The level of the die in view, on its sheet: it opens the list of the levels there
-    /// are on the way through this sheet. One of them, gone to; and the die in view moved
-    /// a level in (true) or out.
+    /// The level of the die in view, on its sheet: it opens the list of the sheets of this
+    /// die, and of the levels there are on the way through this one. One of them, gone to.
     Level,
     LevelGo(usize, usize),
-    LevelMove(bool),
     /// Open or close the list of languages.
     Lang,
     SetLang(usize),
@@ -1042,8 +1044,14 @@ pub struct App {
     pub suggest_off: Option<(u32, usize)>,
     /// The language spoken: an index into `i18n::LANGS`.
     pub lang: usize,
-    /// Is the list of languages open?
+    /// Is the list of languages open? And that of the tools to write with, in a window that has no room for
+    /// the tools in words (`compact`)? And of the groups under the three dots the one that is.
     pub lang_menu: bool,
+    pub tools: bool,
+    pub compact: bool,
+    pub more_in: Option<crate::menus::Group>,
+    /// The name that stands beside a sign just now, while a finger rests on it or the pointer is over it.
+    pub named: String,
     /// While painting: may live frames (pages, PDFs) be laid onto the paper, and
     /// is a film or a sound running, so that the next picture is wanted soon?
     pub frames_ok: bool,
@@ -1264,6 +1272,10 @@ impl App {
             suggest_off: None,
             lang: 0,
             lang_menu: false,
+            tools: false,
+            compact: false,
+            more_in: None,
+            named: String::new(),
             frames_ok: false,
             here: 0,
             diving: false,
@@ -2979,47 +2991,6 @@ impl App {
         out
     }
 
-    /// Move the die in view a level in or out, with all that lies in it. It is never laid
-    /// over a die: out, it comes to lie beneath the die it lay in; in, it goes into the die
-    /// it lies beneath, under the sheet of that one that faces us - beneath the die that is
-    /// there, if there is one - and where it lies beneath none, a die comes to be in its
-    /// place and it goes into that. The view stays on it.
-    pub fn move_level(&mut self, up: bool) -> bool {
-        if self.anim.is_some() {
-            return false;
-        }
-        self.blur();
-        let d = self.die_in_view();
-        if d >= self.store.dice.len() || self.store.closed(d) {
-            return false;
-        }
-        if self.store.ro {
-            self.toast(self.t().read_only);
-            return false;
-        }
-        let fr = self.frame_of(d);
-        let f = Self::facing(&fr.m).0;
-        let into = self.store.above(d).map(|a| Self::facing(&self.frame_of(a).m).0).unwrap_or(f);
-        self.checkpoint(0);
-        if up {
-            self.store.move_in(d, into);
-        } else {
-            self.store.move_out(d);
-        }
-        // the view stays on the die, and the die it lies in or beneath now lies squarely behind it
-        self.store.dice[d].rot = Quat::from_m3(&fr.m);
-        (self.base, self.cam) = (d, fr);
-        self.cam.t.z = 0.0;
-        (self.here, self.diving) = (d, false);
-        self.stand(d);
-        self.sync_index();
-        let fit = self.show(d, f);
-        self.fly(d, fit, v3(0.0, 0.0, 0.0), None);
-        let said = i18n::fill(self.t().level_n, &self.level_said(d));
-        self.toast(&said);
-        true
-    }
-
     /// From a die to another of its column. The view hangs on that die now: it lies where
     /// this one does, exactly beneath it (or above) - so there is no way between them to
     /// be flown, and for a moment the one slides out of the window and the other in.
@@ -4081,6 +4052,9 @@ impl App {
         }
         // (where one has been of late, the latest first; and how many blocks of program wait)
         o.push_str(&format!(",\"recent\":[{}],\"waiting\":{}", self.store.recent.iter().take(4).map(|n| n.to_string()).collect::<Vec<_>>().join(","), self.waiting.len()));
+        // (the groups under the three dots, where they are opened one by one; and the head that leads back to them)
+        let groups: Vec<String> = self.ui.iter().filter(|b| matches!(b.id, BtnId::Group(Some(_)))).map(|b| format!("[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0)).collect();
+        o.push_str(&format!(",\"compact\":{},\"more\":{},\"named\":\"{}\",\"groups\":[{}]", self.compact, self.more, self.named, groups.join(",")));
         // (and the buttons of what is done less often, by what they do)
         let mut at = |name: &str, id: BtnId| {
             if let Some(b) = self.ui.iter().find(|b| b.id == id) {
@@ -4088,12 +4062,18 @@ impl App {
             }
         };
         at("more_btn", BtnId::More);
+        at("groups_btn", BtnId::Group(None));
         at("history_btn", BtnId::History);
         at("export_btn", BtnId::ExportDie);
         at("beneath_btn", BtnId::Beneath);
         at("level_btn", BtnId::Level);
-        at("level_in_btn", BtnId::LevelMove(true));
-        at("level_out_btn", BtnId::LevelMove(false));
+        at("tools_btn", BtnId::Tools);
+        at("home_btn", BtnId::Home);
+        at("map_btn", BtnId::Map);
+        at("today_btn", BtnId::Today);
+        at("attach_btn", BtnId::Attach);
+        at("lang_btn", BtnId::Lang);
+        at("help_btn", BtnId::Help);
         at("above_btn", BtnId::Above);
         at("version_btn", BtnId::Version(0));
         at("restore_btn", BtnId::Restore);

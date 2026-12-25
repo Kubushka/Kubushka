@@ -98,6 +98,16 @@ pub static LANG: Lang = Lang {
         die_above: "il dado sopra",
         level_n: "livello {}",
         die_to_level: "sposta il dado al livello {}",
+        go: "vai a",
+        add: "aggiungi",
+        view: "vista",
+        file: "file",
+        plugins: "plugin",
+        help_me: "aiuto",
+        new_die: "nuovo dado",
+        move_to: "sposta",
+        above: "sopra",
+        beneath: "sotto",
         tree: "ad albero",
         rename: "rinomina",
         new_above: "nuovo dado sopra",
@@ -162,8 +172,8 @@ Ogni faccia è un foglio di carta. **Fai clic dove vuoi e scrivi.** Il Markdown 
 - **Ctrl + trascinamento** gira il dado; lascia andare e la faccia successiva si assesta, dritta, a tutta finestra
 - **Ctrl + frecce** passa alla faccia accanto
 - **Ctrl + rotellina**, o un pizzico con le dita, entra nel dado che sta sotto il foglio — e ne esce
-- **Alt + rotellina** è una lente d’ingrandimento per i caratteri piccoli; la rotellina da sola fa scorrere la vista
-- al tocco: un dito fa scorrere la vista, due girano e zoomano; un dito che resta su una nota la afferra; un tocco avvicina i caratteri piccoli
+- **Alt + rotellina** è una lente per i caratteri piccoli; la rotellina da sola fa scorrere la vista
+- al tocco: un dito sposta la vista, due girano e zoomano; un dito fermo afferra una nota, o dice il nome di uno strumento; un tocco avvicina i caratteri piccoli
 - ciò che è stato scritto in una finestra più larga si vede intero in una stretta, e più piccolo
 - **centra** rimette il foglio dritto; su un telefono mostra il foglio intero",
         wells: "## Un dado per foglio
@@ -324,11 +334,11 @@ Funziona anche ciò che TeX scrive tra `begin` e `end`: `pmatrix`, `bmatrix` e `
         arrows: "## Frecce che si tengono
 Traccia una linea da una nota a un’altra e tieni ferma la penna alla fine: diventa una freccia che si tiene a entrambe. Sposta una delle note, e la freccia la segue; toglila, e la freccia se ne va con lei. Quella su questo foglio viene dalla nota sulla penna.",
         lock_note: "## La serratura
-**⋯ → chiudi a chiave** chiede una password, due volte. Da allora il file viene scritto cifrato — le note, le loro versioni precedenti, i file che portano — e chiede la password quando lo si apre; anche la bozza che il browser conserva è sigillata. Una password vuota, due volte, toglie la serratura. Nessun altro custodisce la password: se la si dimentica, le note sono perdute. Il programma e il suo sorgente restano leggibili — non sono un segreto.",
+**⋯ → file → chiudi a chiave** chiede una password, due volte. Da allora il file viene scritto cifrato — le note, le loro versioni precedenti, i file che portano — e chiede la password quando lo si apre; anche la bozza che il browser conserva è sigillata. Una password vuota, due volte, toglie la serratura. Nessun altro custodisce la password: se la si dimentica, le note sono perdute. Il programma e il suo sorgente restano leggibili — non sono un segreto.",
         markdown: "## Markdown, andata e ritorno
-**⋯ → importa Markdown** prende dei file Markdown — o un’intera cartella, compressa in zip — e fa di ciascuno una nota, su un dado tutto loro. Le immagini scelte con loro viaggiano insieme, e i link da file a file diventano link da nota a nota. **esporta come Markdown** scrive le note del dado in vista come file di questo tipo, riuniti in uno solo, con i file che mostrano. I disegni restano qui.",
+**⋯ → aggiungi → importa Markdown** prende dei file Markdown — o un’intera cartella, compressa in zip — e fa di ciascuno una nota, su un dado tutto loro. Le immagini scelte con loro viaggiano insieme, e i link da file a file diventano link da nota a nota. **esporta come Markdown** scrive le note del dado in vista come file di questo tipo, riuniti in uno solo, con i file che mostrano. I disegni restano qui.",
         readers: "## Una copia per chi legge
-**⋯ → copia per chi legge** scrive il dado in vista come un taccuino che si può leggere, girare, consultare e presentare, ma non modificare. È una cortesia, non una serratura: chi apre il file in un editor può comunque modificarlo.",
+**⋯ → file → copia per chi legge** scrive il dado in vista come un taccuino che si può leggere, girare, consultare e presentare, ma non modificare. È una cortesia, non una serratura: chi apre il file in un editor può comunque modificarlo.",
         together: "## Due computer
 Un taccuino tenuto in una cartella condivisa o su un server può essere salvato altrove mentre è aperto qui. Di tanto in tanto guarda il suo file e accoglie ciò che l’altro ha salvato, nota per nota — appena si lascia la nota che si sta scrivendo. Se qui non c’era nulla di non salvato, il taccuino è allora ciò che è il file; altrimenti **salva** scrive le due cose insieme. Il programma di Kubushka, sul computer come sul telefono, può salvare da solo un attimo dopo che si smette di scrivere, se lo si imposta così: allora ciascuno dei due dispositivi segue l’altro da vicino. E ciò che non è ancora salvato non va perso con la finestra: il browser conserva una bozza, con i file aggiunti nel frattempo.",
         day_form: "Un giorno si scrive con l’anno davanti — `@2030-01-05` — allo stesso modo in ogni lingua; lasciata la nota, viene mostrato come lo scrive questa lingua, e lo si può anche digitare così.",
@@ -362,9 +372,9 @@ Ciò che un blocco fa, un altro può usarlo: `kubushka.provide(name, what)` offr
         mirror_note: "## Parole per ogni lettore
 Il foglio in vista c'è anche come testo semplice, sotto l'immagine: uno screen reader legge le note nel loro ordine, con titoli, elenchi, collegamenti e caselle da spuntare; la ricerca del browser trova ciò che è scritto, e la sua traduzione porta il foglio in un'altra lingua.",
         plain_note: "## Fuori dalla vista
-**⋯ → nascondi le spiegazioni** mette via il modo in cui il quaderno funziona: queste prime note, il suo sorgente, ogni nota con l'etichetta `#workings` e tutto ciò che sta su un foglio etichettato `workings`. Nulla va perso: resta nel file, e ciò che contiene di programma continua a girare. Un dado che non conteneva altro resta chiuso nel frattempo: non si entra, non si sovrascrive nulla. **⋯ → mostra le spiegazioni** lo riporta, e così **?**.",
+**⋯ → vista → nascondi le spiegazioni** mette via il modo in cui il quaderno funziona: queste prime note, il suo sorgente, ogni nota con l'etichetta `#workings` e tutto ciò che sta su un foglio etichettato `workings`. Nulla va perso: resta nel file, e ciò che contiene di programma continua a girare. Un dado che non conteneva altro resta chiuso nel frattempo: non si entra, non si sovrascrive nulla. **⋯ → vista → mostra le spiegazioni** lo riporta, e così **?**.",
         chance_note: "## Il caso
-**⋯ → tira il dado** (X) cade su una nota qualsiasi, ovunque si trovi. `{{roll: #tag}}` è un pulsante per una delle cose che un filtro trova, e `sort:random` mette un elenco in un altro ordine ogni giorno.
+**⋯ → vai a → tira il dado** (X) cade su una nota qualsiasi, ovunque si trovi. `{{roll: #tag}}` è un pulsante per una delle cose che un filtro trova, e `sort:random` mette un elenco in un altro ordine ogni giorno.
 
 {{roll}}",
         board_note: "## Una lavagna
@@ -376,11 +386,11 @@ Il foglio in vista c'è anche come testo semplice, sotto l'immagine: uno screen 
 
 {{board: todo doing done sheet:here}}",
         film_note: "## Le versioni come un film
-Mentre si guarda una versione precedente (**⋯ → cronologia**), ‹ e › vanno indietro e avanti di una versione, ▶ le mostra una dopo l'altra, e sotto c'è un segno per ciascuna: toccane uno, o scorri lungo di essi. Il foglio resta dov'è, così si vede una nota com'era allora, e poi. **ripristina** riprende quella mostrata.",
+Mentre si guarda una versione precedente (**⋯ → file → cronologia**), ‹ e › vanno indietro e avanti di una versione, ▶ le mostra una dopo l'altra, e sotto c'è un segno per ciascuna: toccane uno, o scorri lungo di essi. Il foglio resta dov'è, così si vede una nota com'era allora, e poi. **ripristina** riprende quella mostrata.",
         mod_block: "## Blocchi disegnati
 `kubushka.block(name, draw, click)` dà un volto a un blocco recintato: ciò che sta fra i recinti è passato a `draw`, e ciò che `click` restituisce viene scritto lì al suo posto. Questo disegna righe di `#` e `.` come quadrati; un clic ne rovescia uno.",
         mod_leave: "## Il permesso, blocco per blocco
-Il programma arrivato da altrove aspetta. Fino ad allora una nota mostra *⋯ → avvia i moduli* ovunque chiami un blocco del genere. **⋯ → avvia i moduli** elenca ciò che aspetta: un tocco su un blocco lo mostra, **esegui** lascia girare quello, **tutti** tutti. Per portare un modulo in un altro quaderno, scegli la sua nota e **⋯ → esporta come Markdown**; là, **⋯ → importa Markdown** lo posa sul foglio in vista, dove aspetta il permesso.",
+Il programma arrivato da altrove aspetta. Fino ad allora una nota mostra *⋯ → avvia i moduli* ovunque chiami un blocco del genere. **⋯ → avvia i moduli** elenca ciò che aspetta: un tocco su un blocco lo mostra, **esegui** lascia girare quello, **tutti** tutti. Per portare un modulo in un altro quaderno, scegli la sua nota e **⋯ → file → esporta come Markdown**; là, **⋯ → aggiungi → importa Markdown** lo posa sul foglio in vista, dove aspetta il permesso.",
         meta_note: "## Che cosa un foglio sa di sé\nOgni foglio ricorda quando è stato **creato** e quando è stato **modificato** l’ultima volta — e da chi, non appena hai detto chi sei. Fai clic sui puntini nell’angolo di un foglio, oppure premi **#**: sotto le sue etichette sta ciò che se ne sa, e lì viene chiesto **il tuo nome**. Il nome resta in questo browser; va sui fogli che modifichi e da nessun’altra parte.\n\nUna lista può chiedere tutto questo: `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — e `sort:modified` mette per primo ciò che è stato modificato per ultimo. `{{sheet}}` in una nota lo dice del foglio su cui si trova (un trattino finché non si sa nulla):\n\n{{sheet}}\n\nModificati questa settimana:\n{{list: is:sheet modified:week sort:modified limit:5}}",
         sheet_tag: "notte",
         links: "# Link
@@ -405,7 +415,7 @@ Ogni foglio ha un dado sotto il suo centro. Si mostra quando ci si entra.",
         spin: "**Ctrl + trascinamento** gira il dado che si trova sotto il puntatore: quello su cui sei, o quello piccolo al centro finché si vede. Le sue facce si fermano sempre dritte.",
         zoom_out: "*Allontanati* con lo zoom, e anche questo dado sta sotto un foglio.",
         levels: "## Livelli
-Il dado con cui un taccuino comincia è il **livello 0**: ogni passo verso l’interno conta uno in più, ogni passo verso l’esterno uno in meno. Il numero sta in una piccola cornice nell’angolo di ogni foglio. Premilo per vedere i livelli lungo la via che attraversa quel foglio — e per spostare il dado di un livello verso l’interno o l’esterno: non viene mai posato sopra un altro dado, va a mettersi sotto.",
+Il dado con cui un taccuino comincia è il **livello 0**: ogni passo verso l’interno conta uno in più, ogni passo verso l’esterno uno in meno. Il numero sta in una piccola cornice nell’angolo di ogni foglio. Premilo per vedere i sei fogli di questo dado, la mappa in **2D** e **3D** e i livelli lungo la via che attraversa quel foglio. Un dado si sposta nella mappa: il suo menu — **⋮**, o in 3D il cerchio sopra di lui — mostra in figure dove può andare: sopra un altro, sotto, sotto un foglio, un livello verso l’interno o l’esterno.",
         inside: "# Dentro
 Sei su un dado che sta sotto un foglio del dado da cui provieni. Anche sotto i suoi sei fogli stanno dei dadi.
 

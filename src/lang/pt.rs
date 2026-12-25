@@ -98,6 +98,16 @@ pub static LANG: Lang = Lang {
         die_above: "o dado de cima",
         level_n: "nível {}",
         die_to_level: "passar o dado para o nível {}",
+        go: "ir para",
+        add: "adicionar",
+        view: "ver",
+        file: "arquivo",
+        plugins: "plugins",
+        help_me: "ajuda",
+        new_die: "novo dado",
+        move_to: "mover",
+        above: "em cima",
+        beneath: "em baixo",
         tree: "em árvore",
         rename: "mudar o nome",
         new_above: "novo dado em cima",
@@ -163,7 +173,7 @@ Cada face é uma folha de papel. **Clique em qualquer lugar e escreva.** Markdow
 - **Ctrl + setas** viram para a face vizinha
 - **Ctrl + roda**, ou o gesto de pinça, entra no dado que repousa sob a folha — e volta a sair
 - **Alt + roda** é uma lupa para as letras miúdas; a roda sozinha desloca a vista
-- toque: um dedo desloca a vista, dois giram e aproximam; um dedo pousado numa nota agarra-a; um toque aproxima a letra miúda
+- toque: um dedo desloca a vista, dois giram e aproximam; um dedo pousado numa nota agarra-a, numa ferramenta mostra o nome; um toque aproxima a letra miúda
 - o que foi escrito numa janela mais larga aparece inteiro numa estreita, e menor
 - **início** volta a endireitar a folha; num telemóvel mostra a folha inteira",
         wells: "## Um dado por folha
@@ -324,11 +334,11 @@ O que o TeX escreve entre `begin` e `end` também funciona: `pmatrix`, `bmatrix`
         arrows: "## Setas que se seguram
 Trace uma linha de uma nota a outra e segure a caneta parada no fim: ela vira uma seta que se segura nas duas. Mova qualquer uma das notas, e a seta vai junto; tire uma delas, e a seta vai embora com ela. A desta folha vem da nota sobre a caneta.",
         lock_note: "## A fechadura
-**⋯ → trancar** pede uma senha, duas vezes. Daí em diante o arquivo é escrito cifrado — as notas, suas versões anteriores, os arquivos que elas carregam — e pede a senha ao ser aberto; o rascunho que o navegador guarda também fica selado. Uma senha vazia, duas vezes, tira a fechadura. Ninguém mais guarda a senha: se for esquecida, as notas se perdem. O programa e seu código-fonte continuam legíveis — não são segredo.",
+**⋯ → arquivo → trancar** pede uma senha, duas vezes. Daí em diante o arquivo é escrito cifrado — as notas, suas versões anteriores, os arquivos que elas carregam — e pede a senha ao ser aberto; o rascunho que o navegador guarda também fica selado. Uma senha vazia, duas vezes, tira a fechadura. Ninguém mais guarda a senha: se for esquecida, as notas se perdem. O programa e seu código-fonte continuam legíveis — não são segredo.",
         markdown: "## Markdown, na ida e na volta
-**⋯ → importar Markdown** recebe arquivos Markdown — ou uma pasta inteira, compactada em zip — e faz de cada um uma nota, num dado só deles. As imagens escolhidas com eles vêm junto, e os links de arquivo para arquivo viram links de nota para nota. **exportar como Markdown** escreve as notas do dado à vista como arquivos assim, reunidos em um só, com os arquivos que elas mostram. Os desenhos ficam.",
+**⋯ → adicionar → importar Markdown** recebe arquivos Markdown — ou uma pasta inteira, compactada em zip — e faz de cada um uma nota, num dado só deles. As imagens escolhidas com eles vêm junto, e os links de arquivo para arquivo viram links de nota para nota. **exportar como Markdown** escreve as notas do dado à vista como arquivos assim, reunidos em um só, com os arquivos que elas mostram. Os desenhos ficam.",
         readers: "## Uma cópia para leitores
-**⋯ → cópia para leitores** escreve o dado à vista como um caderno que se pode ler, girar, pesquisar e apresentar, mas não alterar. É uma cortesia, não uma fechadura: quem abrir o arquivo num editor ainda pode alterá-lo.",
+**⋯ → arquivo → cópia para leitores** escreve o dado à vista como um caderno que se pode ler, girar, pesquisar e apresentar, mas não alterar. É uma cortesia, não uma fechadura: quem abrir o arquivo num editor ainda pode alterá-lo.",
         together: "## Dois computadores
 Um caderno guardado numa pasta compartilhada ou num servidor pode ser salvo em outro lugar enquanto está aberto aqui. De tempos em tempos ele olha o seu arquivo e acolhe o que o outro salvou, nota por nota — assim que se deixa a nota que está sendo escrita. Se aqui não havia nada por salvar, o caderno passa a ser o que o arquivo é; senão, **salvar** escreve os dois juntos. O programa próprio do Kubushka, no computador ou no telefone, pode salvar por si só um instante depois que se para de escrever, se for ajustado assim: então cada um dos dois aparelhos acompanha o outro de perto. E o que ainda não foi salvo não se perde com a janela: o navegador guarda um rascunho, com os arquivos acrescentados desde então.",
         day_form: "Um dia se escreve com o ano na frente — `@2030-01-05` — do mesmo jeito em todas as línguas; ao sair da nota ele aparece como esta língua o escreve, e também pode ser digitado assim.",
@@ -362,9 +372,9 @@ O que um bloco faz, outro pode usar: `kubushka.provide(name, what)` oferece fun�
         mirror_note: "## Palavras para cada leitor
 A folha à vista existe também como texto simples, sob a imagem: um leitor de ecrã lê as notas pela sua ordem, com títulos, listas, ligações e caixas para assinalar; a pesquisa do navegador encontra o que está escrito, e a sua tradução põe a folha noutra língua.",
         plain_note: "## Fora da vista
-**⋯ → ocultar as explicações** arruma o modo como o caderno funciona: estas primeiras notas, o seu código-fonte, cada nota com a etiqueta `#workings` e tudo o que está numa folha etiquetada `workings`. Nada se perde: fica no ficheiro, e o que contém de programa continua a correr. Um dado que não continha mais nada fica fechado entretanto: não se entra, nada se sobrescreve. **⋯ → mostrar as explicações** traz tudo de volta, e **?** também.",
+**⋯ → ver → ocultar as explicações** arruma o modo como o caderno funciona: estas primeiras notas, o seu código-fonte, cada nota com a etiqueta `#workings` e tudo o que está numa folha etiquetada `workings`. Nada se perde: fica no ficheiro, e o que contém de programa continua a correr. Um dado que não continha mais nada fica fechado entretanto: não se entra, nada se sobrescreve. **⋯ → ver → mostrar as explicações** traz tudo de volta, e **?** também.",
         chance_note: "## O acaso
-**⋯ → lançar o dado** (X) cai numa nota qualquer, esteja onde estiver. `{{roll: #tag}}` é um botão para uma das coisas que um filtro encontra, e `sort:random` põe uma lista noutra ordem todos os dias.
+**⋯ → ir para → lançar o dado** (X) cai numa nota qualquer, esteja onde estiver. `{{roll: #tag}}` é um botão para uma das coisas que um filtro encontra, e `sort:random` põe uma lista noutra ordem todos os dias.
 
 {{roll}}",
         board_note: "## Um quadro
@@ -376,11 +386,11 @@ A folha à vista existe também como texto simples, sob a imagem: um leitor de e
 
 {{board: todo doing done sheet:here}}",
         film_note: "## As versões como um filme
-Enquanto se olha uma versão anterior (**⋯ → histórico**), ‹ e › recuam e avançam uma versão, ▶ mostra-as uma após outra, e por baixo há uma marca para cada uma: toque numa, ou deslize por elas. A folha fica onde está, e assim vê-se uma nota como era então, e depois. **restaurar** recupera a que está à vista.",
+Enquanto se olha uma versão anterior (**⋯ → arquivo → histórico**), ‹ e › recuam e avançam uma versão, ▶ mostra-as uma após outra, e por baixo há uma marca para cada uma: toque numa, ou deslize por elas. A folha fica onde está, e assim vê-se uma nota como era então, e depois. **restaurar** recupera a que está à vista.",
         mod_block: "## Blocos desenhados
 `kubushka.block(name, draw, click)` dá um rosto a um bloco cercado: o que está entre as cercas é entregue a `draw`, e o que `click` devolve é escrito ali em seu lugar. Este desenha filas de `#` e `.` como quadrados; um clique vira um deles.",
         mod_leave: "## Licença, bloco a bloco
-Programa que veio de outro lado espera. Até lá, uma nota mostra *⋯ → executar os módulos* onde quer que chame um bloco assim. **⋯ → executar os módulos** lista o que espera: tocar num bloco mostra-o, **executar** deixa correr esse, **todos** todos. Para levar um módulo para outro caderno, escolha a sua nota e **⋯ → exportar como Markdown**; lá, **⋯ → importar Markdown** pousa-o na folha à vista, onde espera licença.",
+Programa que veio de outro lado espera. Até lá, uma nota mostra *⋯ → executar os módulos* onde quer que chame um bloco assim. **⋯ → executar os módulos** lista o que espera: tocar num bloco mostra-o, **executar** deixa correr esse, **todos** todos. Para levar um módulo para outro caderno, escolha a sua nota e **⋯ → arquivo → exportar como Markdown**; lá, **⋯ → adicionar → importar Markdown** pousa-o na folha à vista, onde espera licença.",
         meta_note: "## O que uma folha sabe de si mesma\nCada folha guarda quando foi **criada** e quando foi **alterada** pela última vez — e por quem, assim que você disser quem é. Clique nas pintas do canto de uma folha, ou pressione **#**: sob as etiquetas está o que se sabe dela, e ali se pergunta por **seu nome**. O nome fica neste navegador; vai para as folhas que você altera e para nenhum outro lugar.\n\nUma lista pode perguntar por tudo isso: `modified:today`, `modified:week`, `created:<2027-01-01`, `created:>=-30`, `creator:me`, `modifier:ada` — e `sort:modified` põe na frente o que foi alterado por último. `{{sheet}}` numa nota diz isso da folha em que ela está (um traço enquanto nada se sabe):\n\n{{sheet}}\n\nAlteradas nesta semana:\n{{list: is:sheet modified:week sort:modified limit:5}}",
         sheet_tag: "noite",
         links: "# Links
@@ -405,7 +415,7 @@ Toda folha tem um dado sob o seu meio. Aparece quando se entra nele.",
         spin: "**Ctrl + arrastar** gira o dado que estiver sob o ponteiro: aquele em que se está, ou o pequeno, no meio, enquanto se vê. As faces dele sempre param aprumadas.",
         zoom_out: "*Afaste-se*, e este dado também repousa sob uma folha.",
         levels: "## Níveis
-O dado com que um caderno começa é o **nível 0**: cada passo para dentro conta um a mais, cada passo para fora um a menos. O número está numa pequena moldura no canto de cada folha. Prima-o para ver os níveis no caminho que atravessa essa folha — e para passar o dado um nível para dentro ou para fora: nunca é posto sobre outro dado, fica por baixo dele.",
+O dado com que um caderno começa é o **nível 0**: cada passo para dentro conta um a mais, cada passo para fora um a menos. O número está numa pequena moldura no canto de cada folha. Prima-o para ver as seis folhas deste dado, o mapa em **2D** e **3D**, e os níveis no caminho que atravessa essa folha. Um dado move-se no mapa: o seu menu — **⋮**, ou em 3D o círculo por cima dele — mostra em imagens para onde pode ir: para cima de outro, para baixo dele, sob uma folha, um nível para dentro ou para fora.",
         inside: "# Dentro
 Você está num dado que repousa sob uma folha do dado de onde veio. Sob as seis folhas dele também há dados.
 

@@ -605,13 +605,10 @@ impl App {
         if self.press_field(x, y) {
             return;
         }
-        self.lang_menu = false;
-        self.more = false;
-        self.levels = false;
-        self.leave_list = false;
-        self.versions = None;
-        self.backs = None;
-        self.several = None;
+        // (a press beside a list that has come up puts it away, and does no more than that)
+        if self.close_lists() {
+            return;
+        }
         if self.map {
             self.map = false;
             return;
@@ -1163,6 +1160,7 @@ impl App {
             return;
         }
         if let Drag::Map { t, v, on, moved, .. } = drag {
+            let named = on.is_some_and(|b| self.only_named(b, ptype));
             self.pressed = None;
             if cancel {
                 return;
@@ -1173,16 +1171,12 @@ impl App {
                     self.map_glide = Some((v.clamp(-6.0, 6.0), self.now));
                 }
             } else if let Some(b) = on.filter(|b| self.ui.iter().any(|u| u.id == *b)) {
-                self.activate(b);
+                if !named {
+                    self.activate(b);
+                }
             } else {
                 // (a tap beside everything: a list that is open is closed, and that is all)
-                self.lang_menu = false;
-                self.more = false;
-                self.levels = false;
-                self.leave_list = false;
-                self.versions = None;
-                self.backs = None;
-                self.several = None;
+                self.close_lists();
                 if self.prompt.is_some() {
                     self.close_prompt();
                 }
@@ -1227,7 +1221,7 @@ impl App {
                     Some(b) => Some(b.id),
                     None => was.filter(|p| self.ui.iter().any(|b| b.id == *p && inside(b))),
                 };
-                if let Some(id) = hit {
+                if let Some(id) = hit.filter(|id| !self.only_named(*id, ptype)) {
                     self.activate(id);
                 }
             }
@@ -2668,14 +2662,13 @@ impl App {
             }
             return true;
         }
-        if key == "Escape" && (self.connect.is_some() || self.lang_menu || self.map || self.backs.is_some() || self.more || self.levels || self.leave_list || self.versions.is_some()) {
-            self.more = false;
-            self.levels = false;
-            self.leave_list = false;
-            self.versions = None;
-            self.backs = None;
+        // (a list that has come up goes first, and what it lies over stays)
+        if key == "Escape" && self.several.is_none() && self.close_lists() {
             self.connect = None;
-            self.lang_menu = false;
+            return true;
+        }
+        if key == "Escape" && (self.connect.is_some() || self.map) {
+            self.connect = None;
             self.map = false;
             return true;
         }
@@ -3671,10 +3664,16 @@ impl App {
         }
         // (a copy for readers is looked at: what would change it is not done)
         if self.store.ro && matches!(id, BtnId::Tool(_) | BtnId::Today | BtnId::Save | BtnId::Attach | BtnId::Record | BtnId::History | BtnId::Merge | BtnId::Lock | BtnId::ImportMd | BtnId::ReaderCopy) {
-            self.more = false;
+            self.close_lists();
             self.toast(self.t().read_only);
             return;
         }
+        // (what is chosen in a list puts it away - but for what leads from one list to another)
+        if !matches!(id, BtnId::More | BtnId::Group(_) | BtnId::MenuPaper) {
+            self.more = false;
+        }
+        self.tools &= matches!(id, BtnId::Tools | BtnId::MenuPaper);
+        self.levels &= matches!(id, BtnId::Level | BtnId::MenuPaper);
         if id != BtnId::SheetField(true) && id != BtnId::SheetField(false) {
             self.keep_names();
         }
@@ -3704,7 +3703,6 @@ impl App {
             BtnId::MenuDo(act) => self.menu_do(act),
             BtnId::MenuPaper => {}
             BtnId::Room => {
-                self.levels = false;
                 self.map = true;
                 self.map_glide = None;
                 self.space_open();
@@ -3732,19 +3730,22 @@ impl App {
             BtnId::Undo => self.undo(),
             BtnId::Redo => self.redo(),
             BtnId::More => {
-                self.more = !self.more;
+                (self.more, self.more_in) = (!self.more, None);
                 self.leave_list = false;
                 self.lang_menu = false;
                 self.versions = None;
             }
+            BtnId::Group(g) => (self.more, self.more_in, self.lang_menu) = (true, g, false),
+            BtnId::Tools => {
+                self.tools = !self.tools;
+                (self.lang_menu, self.leave_list, self.versions) = (false, false, None);
+            }
             BtnId::History => {
-                self.more = false;
                 if self.versions.take().is_none() && self.looking.is_none() {
                     host::versions();
                 }
             }
             BtnId::Version(i) => {
-                self.more = false;
                 if let Some(v) = self.versions.take().filter(|v| i < v.len()) {
                     // (all of them are kept at hand, the earliest first: from here on they can be gone through)
                     let (id, label) = v[i].clone();
@@ -3781,7 +3782,6 @@ impl App {
             BtnId::Restore => self.look_end(true),
             BtnId::LookEnd => self.look_end(false),
             BtnId::Merge => {
-                self.more = false;
                 if self.looking.is_some() {
                     self.toast(self.t().looking_back);
                 } else {
@@ -3789,37 +3789,29 @@ impl App {
                 }
             }
             BtnId::ExportDie => {
-                self.more = false;
                 self.export_die(false);
             }
             BtnId::ReaderCopy => {
-                self.more = false;
                 self.export_die(true);
             }
             BtnId::Lock => {
-                self.more = false;
                 host::lock();
             }
             BtnId::Paper => {
-                self.more = false;
                 host::paper();
             }
             BtnId::Share => {
-                self.more = false;
                 host::share();
             }
             BtnId::Module(i) => {
-                self.more = false;
                 host::module_command(i as u32);
             }
             BtnId::RunModules => {
                 // (which of them? the list says what waits, and each can be looked at first)
-                self.more = false;
                 self.versions = None;
                 self.leave_list = !self.leave_list;
             }
             BtnId::Roll => {
-                self.more = false;
                 self.roll("");
             }
             BtnId::ColumnGo(c) => {
@@ -3832,24 +3824,16 @@ impl App {
             BtnId::Level => {
                 self.blur();
                 self.levels = !self.levels;
-                self.more = false;
             }
             BtnId::LevelGo(d, f) => {
-                self.levels = false;
                 if d < self.store.dice.len() && (d != self.here || f != Self::facing(&self.frame_of(d).m).0) {
                     self.go_face(d, f);
                 }
             }
-            BtnId::LevelMove(up) => {
-                self.levels = false;
-                self.move_level(up);
-            }
             BtnId::Beneath | BtnId::Above => {
-                self.more = false;
                 self.go_column(id == BtnId::Beneath);
             }
             BtnId::Paste => {
-                self.more = false;
                 if let Some(text) = self.clip.as_ref().map(|c| c.text.clone()) {
                     self.pasted(&text, None);
                 }
@@ -3875,7 +3859,6 @@ impl App {
                 host::frame();
             }
             BtnId::Workings => {
-                self.more = false;
                 let on = !self.store.plain;
                 self.set_plain(on);
             }
@@ -3893,7 +3876,6 @@ impl App {
                 }
             }
             BtnId::ImportMd => {
-                self.more = false;
                 if self.looking.is_some() {
                     self.toast(self.t().looking_back);
                 } else {
@@ -3901,11 +3883,9 @@ impl App {
                 }
             }
             BtnId::ExportMd => {
-                self.more = false;
                 self.export_md();
             }
             BtnId::Print => {
-                self.more = false;
                 self.print_talk();
             }
             BtnId::Help => {
@@ -3938,7 +3918,6 @@ impl App {
             BtnId::Step(by) => self.talk_step(by),
             BtnId::Map => {
                 self.map = !self.map;
-                self.levels = false;
                 self.map_glide = None;
                 if self.map {
                     self.blur();
@@ -3947,7 +3926,6 @@ impl App {
             }
             BtnId::Face(d, f) => {
                 self.map = false;
-                self.levels = false;
                 self.blur();
                 self.go_face(d, f);
             }

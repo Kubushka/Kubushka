@@ -134,9 +134,9 @@ async function launch(url, { width = 1280, height = 800, phone = false, scheme =
   // holds every touch back for a second, so that a swipe reaches the page as a finger that rests. Before
   // a finger comes down the page is asked whether it still gets frames, and if not it is brought to the front)
   const frames = async () => (await send('Runtime.evaluate', { expression: 'new Promise((r) => { requestAnimationFrame(() => r(1)); setTimeout(() => r(0), 150); })', awaitPromise: true, returnByValue: true })).result.value;
-  const fingers = async (type, pts) => {
+  const fingers = async (type, pts, at = 0) => {
     if (type === 'touchStart' && !(await frames())) await send('Page.bringToFront');
-    return send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 6, radiusY: 6, force: 0.5 })) });
+    return send('Input.dispatchTouchEvent', { type, ...(at ? { timestamp: at } : {}), touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 6, radiusY: 6, force: 0.5 })) });
   };
   const p = {
     logs,
@@ -171,10 +171,13 @@ async function launch(url, { width = 1280, height = 800, phone = false, scheme =
     click: (x, y) => p.drag([[x, y]]),
     // one finger: down, perhaps at rest for a while, along its way, and up
     async swipe(pts, rest = 0) {
-      await fingers('touchStart', [pts[0]]);
+      // (a tap says when it was made, as the glass of a phone does: this browser hands on a finger up to a second late
+      // after one that rested, and a tap whose end waited for word of its beginning would be a finger that rests)
+      const at = pts.length === 1 && !rest ? Date.now() / 1000 : 0;
+      await fingers('touchStart', [pts[0]], at);
       if (rest) { await sleep(rest); await p.tick(2); }
       for (const q of pts.slice(1)) { await fingers('touchMove', [q]); await sleep(12); }
-      await fingers('touchEnd', []);
+      await fingers('touchEnd', [], at && at + 0.04);
       await sleep(80);
       await p.tick(2);
     },
@@ -186,6 +189,22 @@ async function launch(url, { width = 1280, height = 800, phone = false, scheme =
       await p[how](...(await where()));
       await p.settle();
       if (Math.abs((await p.probe()).k / k - 1) > 1e-6) { await p[how](...(await where())); await p.tick(2); }
+    },
+    // what is under the three dots: a wide window shows all of it at once, a narrow one the groups - then one after the
+    // other is opened, until `find` has found what it looks for. (Nothing is pressed yet: it says where it is.)
+    async under(find, how = 'click') {
+      const open = await p.probe();
+      if (open.groups_btn) await p[how](...open.groups_btn); else if (!open.more) await p[how](...open.more_btn);
+      await p.tick(3);
+      let at = await find();
+      const n = at ? 0 : (await p.probe()).groups.length;
+      for (let i = 0; i < n && !at; i++) {
+        await p[how](...(await p.probe()).groups[i]);
+        await p.tick(3);
+        at = await find();
+        if (!at) { await p[how](...(await p.probe()).groups_btn); await p.tick(3); }
+      }
+      return at;
     },
     // two fingers, each from one place to another
     async pinch(a, b) {
@@ -1377,7 +1396,7 @@ try {
     const framed = await p.eval('kubushka.htmlPicture("<b>bold</b> words", 200, 80, 1).then((c) => c ? c.width + "x" + c.height : "none")');
     check('a talk is printed, a slide a page', printed === 2 && sheets === 2 && pdf.length > 20000 && new Set(pictures).size === 2 && !after.talk && after.buttons === first.buttons && !(await p.eval('!!document.getElementById("print")')), `${printed} pictures (${pictures.join(' ')}), ${sheets} pages of PDF (${pdf.length} bytes), ${after.buttons} buttons, talk ${JSON.stringify(after.talk)}`);
     check('HTML in a note can be drawn for the print', framed === '200x80', framed);
-    check('what is done less often is on a menu of its own', menu.buttons === first.buttons + 13 && !!menu.beneath_btn && !menu.above_btn && !!menu.history_btn && !!menu.lock_btn && !!menu.paper_btn && !menu.share_btn, `${menu.buttons} buttons`);
+    check('what is done less often is on a menu of its own', menu.more && !menu.compact && menu.groups.length === 0 && menu.buttons === first.buttons + 14 && !!menu.beneath_btn && !menu.above_btn && !!menu.history_btn && !!menu.lock_btn && !!menu.paper_btn && !menu.share_btn, `${menu.buttons} buttons`);
     await p.close();
   }
   // what a notebook does besides: days that come again and the month they fall in, a chart,
@@ -1607,7 +1626,7 @@ try {
     const where = async (name) => JSON.stringify(JSON.parse(await p.eval('kubushka.notes()')).dice[0].f[0].b.find((b) => b[5].includes(name)).slice(0, 5));
     let pr = await p.probe();
     const high = pr.undo_btn && pr.redo_btn ? pr.redo_btn[0] - pr.undo_btn[0] : 0;
-    check('on a phone the buttons are made for fingers, and the steps back and on are among them', pr.fingers && high > 30 && pr.bar_h > 100 && pr.bar_h < 170 && p.logs.length === 0, `${JSON.stringify([pr.fingers, high, pr.bar_h])} ${p.logs.join(' | ')}`);
+    check('on a phone the buttons are made for fingers and stand in one row, and the steps back and on are among them', pr.fingers && pr.compact && high > 38 && pr.bar_h > 48 && pr.bar_h < 70 && p.logs.length === 0, `${JSON.stringify([pr.fingers, high, pr.bar_h])} ${p.logs.join(' | ')}`);
 
     // what links to the note in hand is listed beside it - and where a narrow window leaves no room
     // there, below it or above it: never upon what is being written. With a keyboard on the screen,
@@ -1725,11 +1744,10 @@ try {
     await p.close();
     p = await launch(origin + '/kubushka.html?lang=de', { width: PH, height: PW, phone: true });
     pr = await p.probe();
-    await p.tap(...pr.more_btn);
-    pr = await p.probe();
-    const top = Math.min(...['record_btn', 'history_btn', 'lock_btn', 'import_btn', 'export_md_btn', 'reader_btn', 'export_btn'].map((b) => pr[b][1]));
-    check('on its side, the things done less often still fit the window', top > 20 && pr.lock_btn[1] < PW, `${top} ${JSON.stringify(pr.lock_btn)}`);
-    await p.tap(...pr.lock_btn);
+    const rows = [];
+    for (const b of ['record_btn', 'history_btn', 'import_btn', 'export_md_btn', 'reader_btn', 'export_btn', 'lock_btn']) rows.push(await p.under(async () => (await p.probe())[b], 'tap'));
+    check('on its side, the things done less often still fit the window', rows.every((b) => b && b[0] > 20 && b[0] < PH - 20 && b[1] > 20 && b[1] < PW - 40), JSON.stringify(rows));
+    await p.tap(...rows[6]);
     for (let i = 0; i < 40 && !(await p.eval('!!document.getElementById("lock")')); i++) await sleep(50);
     const asks = JSON.parse(await p.eval('JSON.stringify([...document.querySelectorAll("#lock input")].map((i) => i.placeholder).concat([...document.querySelectorAll("#lock button")].map((b) => b.textContent)))'));
     check('the lock asks for a password in the words of the language', asks.length === 4 && asks[0] === 'Passwort' && asks[1].length > 8 && asks[2].length > 3 && !/undefined|[{"]/.test(asks.join(' ')), JSON.stringify(asks));
@@ -1783,7 +1801,7 @@ try {
       JSON.stringify([!!tapped.edit, !!tapped2.edit, tapped.pens.length, !!held.edit, held.field, held.sel, heldQuill.slice(4, 6)]));
     check('… a tap on the chosen note writes in it: the view comes close to it, and the device\'s own text field lies over it - seen, as wide as the note, in letters large enough to read',
       !!pr.edit && pr.k > small * 1.5 && f[4] >= 15 && near(q[0], f[0], 1) && near(q[1], f[1], 1) && near(q[2], f[2], 1) && q[4] === '1' && q[5] === 'auto' && q[6] && q[7] === pr.edit.text
-        && f[0] >= 0 && f[1] >= 0 && f[1] < PH * 0.6 && near(box[3], f[3], 2) && p.logs.length === 0,
+        && f[0] >= 0 && f[1] >= 0 && f[1] + f[3] < PH - pr.bar_h && near(box[3], f[3], 2) && p.logs.length === 0,
       JSON.stringify([!!pr.edit, small, pr.k, f, q.slice(0, 7), box, p.logs]));
 
     // the notebook paints none of the words under the field; what is typed in the field, and words chosen there, reach the notebook
@@ -1801,11 +1819,11 @@ try {
 
     // one finger dragged on the field slides the view; the note is written in still
     const f0 = (await p.probe()).field;
-    await p.swipe([[200, f0[1] + 20], [200, f0[1] + 40], [200, f0[1] + 70], [200, f0[1] + 100]]);
+    await p.swipe([[200, f0[1] + 20], [200, f0[1] + 40], [200, f0[1] + 60], [200, f0[1] + 80]]);
     await p.tick(3);
     pr = await p.probe();
     q = await quill();
-    check('… one finger dragged on the field slides the view, and the field goes with the note, which is written in still', !!pr.edit && !!pr.field && near(pr.field[1], f0[1] + 80, 3) && near(q[1], pr.field[1], 1), JSON.stringify([f0, pr.field, q.slice(0, 2), !!pr.edit]));
+    check('… one finger dragged on the field slides the view, and the field goes with the note, which is written in still', !!pr.edit && !!pr.field && near(pr.field[1], f0[1] + 60, 3) && near(q[1], pr.field[1], 1), JSON.stringify([f0, pr.field, q.slice(0, 2), !!pr.edit]));
 
     // a tap beside the field leaves the note: the field is hidden, and the notebook paints the note again
     const f1 = pr.field;
@@ -2102,15 +2120,12 @@ try {
     const held = await p.loc('Carried');
     await p.swipe([[held[0] + 40, held[1] + 40]], 700);
     await p.tick(3);
-    let ph = await p.probe();
+    const ph = await p.probe();
     const row = [ph.sel.blocks, ph.copy_btn, ph.cut_btn, ph.delete_btn, ph.pin_btn];
     if (ph.cut_btn) await p.tap(...ph.cut_btn);
     await p.tick(3);
     const taken = (await p.probe()).blocks;
-    await p.tap(...(await p.probe()).more_btn);
-    await p.tick(3);
-    ph = await p.probe();
-    const offered = ph.paste_btn;
+    const offered = await p.under(async () => (await p.probe()).paste_btn, 'tap');
     if (offered) await p.tap(...offered);
     await p.tick(3);
     const down = (await lie())[0];
@@ -2312,11 +2327,113 @@ try {
     await p.close();
   }
 
+  // what is done less often stands in groups, one list opening from another; a narrow window has the tools as signs, in
+  // one row, and says the name of the one a finger rests on
+  {
+    pages.set('/signs.html', Buffer.from(String(pages.get('/kubushka.html'))));
+    p = await launch(origin + '/signs.html?lang=en', { width: 390, height: 844, phone: true });
+    await p.settle();
+    // (what can be pressed, as whoever cannot see it is told: its name, and where it is)
+    const said = () => p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent.trim(), r.x, r.y, r.width, r.height]; }); })()`);
+    const names = async () => (await said()).map((b) => b[0]);
+    const press = async (name) => { const b = (await said()).filter((b) => b[0] === name).pop(); if (!b) throw new Error('nothing is called ' + name); await p.tap(b[1] + b[3] / 2, b[2] + b[4] / 2); await p.tick(3); };
+    const bar = (await said()).filter((b) => b[2] > 780);
+    const rest = await p.probe();
+    check('in a narrow window the tools are signs in one row, each large enough for a finger, and each has its name',
+      rest.compact && bar.map((b) => b[0]).join() === 'write,back,find,home,map,undo,redo,save,⋯' && bar.every((b) => b[2] === bar[0][2] && b[3] >= 36 && b[4] >= 40 && b[1] >= 0 && b[1] + b[3] <= 390) && bar.slice(1).every((b, i) => b[1] >= bar[i][1] + bar[i][3]) && p.logs.length === 0,
+      JSON.stringify(bar) + p.logs.join(' | '));
+
+    // a finger rests on a sign: it is told what it is, and nothing is done when it is lifted; a tap does it
+    const touch = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 6, radiusY: 6, force: 0.5 })) });
+    await touch('touchStart', [rest.map_btn]);
+    await sleep(60);
+    await p.tick(2);
+    const soon = (await p.probe()).named;
+    await sleep(700);
+    await p.tick(2);
+    const named = (await p.probe()).named;
+    await touch('touchEnd', []);
+    await sleep(80);
+    await p.tick(3);
+    const lifted = await p.probe();
+    await p.tap(...rest.map_btn);
+    await p.tick(3);
+    const tapped = await p.probe();
+    await p.tap(...rest.map_btn);
+    await p.settle();
+    check('a finger that rests on a sign is told its name, and does nothing when it is lifted; a tap does what the sign stands for',
+      soon === '' && named === 'map' && lifted.named === '' && !lifted.map && tapped.map && !(await p.probe()).map && p.logs.length === 0, JSON.stringify([soon, named, lifted.named, lifted.map, tapped.map]) + p.logs.join(' | '));
+    // (a page that is busy all the while a finger is there never comes to show the name: then the finger has pressed the sign)
+    await p.eval(`(() => { const c = document.getElementById('paper'), [x, y] = ${JSON.stringify(rest.map_btn)};
+      const say = (type) => c.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', clientX: x, clientY: y, isPrimary: true, buttons: type === 'pointerup' ? 0 : 1, pressure: 0.5, bubbles: true, cancelable: true }));
+      say('pointerdown'); for (const t = performance.now(); performance.now() - t < 700;); say('pointerup'); })()`);
+    await p.tick(3);
+    const busy = (await p.probe()).map;
+    await p.tap(...rest.map_btn);
+    await p.settle();
+    check('… a finger that was never told the name, for the page was busy, has pressed the sign', busy && !(await p.probe()).map && p.logs.length === 0, JSON.stringify(busy) + p.logs.join(' | '));
+
+    // behind the first sign are the tools to write with
+    await p.tap(...rest.tools_btn);
+    await p.tick(3);
+    const tools = (await names()).slice(-3);
+    await press('lasso');
+    const lasso = (await said()).filter((b) => b[2] > 780)[0][0];
+    await p.tap(...rest.tools_btn);
+    await p.tick(3);
+    await press('write');
+    check('behind the first sign are the tools to write with, and it shows the one that is on', tools.join() === 'write,draw,lasso' && lasso === 'lasso' && (await said()).filter((b) => b[2] > 780)[0][0] === 'write' && p.logs.length === 0, JSON.stringify([tools, lasso]) + p.logs.join(' | '));
+
+    // under the three dots: the groups, each a list of its own with a head that leads back; a press beside puts the list away and writes nothing
+    const notes = rest.blocks;
+    await p.tap(...rest.more_btn);
+    await p.tick(3);
+    const top = (await names()).slice(bar.length).filter((n) => ['present', 'review', 'go to', 'add', 'view', 'file', 'plugins', 'English', 'help', 'lock', 'history'].includes(n));
+    const opened = {};
+    for (const g of ['go to', 'add', 'view', 'file']) {
+      await press(g);
+      const all = await said(), head = all.findIndex((b) => b[0] === '‹ ' + g);
+      opened[g] = head < 0 ? null : all.slice(head + 1).map((b) => b[0]);
+      if (!all.slice(head).every((b) => b[1] >= 0 && b[1] + b[3] <= 390 && b[2] >= 0 && b[2] + b[4] <= 844)) opened[g] = 'beyond the window';
+      await press('‹ ' + g);
+    }
+    await press('English');
+    const langs = await names();
+    await press('‹ ' + 'language');
+    const again = (await p.probe()).groups.length;
+    await p.tap(200, 60);
+    await p.tick(3);
+    const shut = await p.probe();
+    check('under the three dots are groups, each opens a list of its own and its head leads back; a tap beside puts the list away, and does no more',
+      top.join() === 'present,review,go to,add,view,file,plugins,English,help' && opened['go to'].join() === 'today,the die beneath,roll the die' && opened.add.join() === 'attach,record,take in Markdown' && opened.view.includes('hide how it works') && opened.view.includes('hide the threads')
+      && ['history', 'merge a copy', 'lock', 'export as Markdown', 'copy for readers', 'export this die', 'print the talk'].every((n) => opened.file.includes(n)) && langs.includes('Deutsch') && langs.includes('日本語') && again >= 4 && !shut.more && shut.blocks === notes && !shut.edit && p.logs.length === 0,
+      JSON.stringify([top, opened, langs.length, again, shut.more, shut.blocks, notes]) + p.logs.join(' | '));
+    await p.close();
+
+    // a window with room for words has them; under the three dots all the groups are open at once, and the pointer is told what a sign is
+    p = await launch(origin + '/signs.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    const wide = await p.probe();
+    await p.click(...wide.more_btn);
+    await p.tick(3);
+    const all = await p.probe();
+    const list = ['today_btn', 'beneath_btn', 'roll_btn', 'record_btn', 'import_btn', 'paper_btn', 'workings_btn', 'history_btn', 'lock_btn', 'export_md_btn', 'reader_btn', 'export_btn'].filter((b) => !all[b]);
+    await p.key('Escape');
+    await p.tick(2);
+    const gone = await p.probe();
+    if (gone.threads_btn) await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: gone.threads_btn[0], y: gone.threads_btn[1] });
+    await p.tick(3);
+    const over = (await p.probe()).named;
+    check('a window with room for the tools in words has them in words; its three dots show every group at once, Escape puts them away, and a sign the pointer is over says its name',
+      !wide.compact && !wide.tools_btn && all.more && all.groups.length === 0 && list.length === 0 && !gone.more && !gone.lock_btn && over === 'hide the threads' && p.logs.length === 0, JSON.stringify([wide.compact, all.groups, list, gone.more, over]) + p.logs.join(' | '));
+    await p.close();
+  }
+
   // a tap on a row under the three dots does what the row says, whatever lies under the row on the paper
   {
     p = await launch(origin + '/kubushka.html?lang=de', { width: 412, height: 915, phone: true });
     await p.settle();
-    await p.tap(...(await p.probe()).more_btn);
+    await p.under(async () => (await p.probe()).lock_btn, 'tap');
     const rows = await p.probe();
     await p.tap(...rows.lock_btn);
     for (let i = 0; i < 40 && !(await p.eval('!!document.getElementById("lock")')); i++) await sleep(50);
@@ -2405,14 +2522,12 @@ try {
     // by touch alone: the rows under the three dots, and the squares
     p = await launch(origin + '/column2.html?lang=en', { width: 412, height: 915, phone: true });
     await settle();
-    await p.tap(...(await p.probe()).more_btn);
-    await p.tick(3);
+    await p.under(async () => (await p.probe()).beneath_btn, 'tap');
     const rows = await p.probe();
     if (rows.beneath_btn) await p.tap(...rows.beneath_btn);
     await settle();
     const down = await now();
-    await p.tap(...(await p.probe()).more_btn);
-    await p.tick(3);
+    await p.under(async () => (await p.probe()).above_btn, 'tap');
     const rows2 = await p.probe();
     if (rows2.above_btn) await p.tap(...rows2.above_btn);
     await settle();
@@ -2436,7 +2551,8 @@ try {
     const hit = async (x, y) => { if (phone) await p.tap(x, y); else await p.click(x, y); await p.tick(3); };
     const button = (said) => p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === ${JSON.stringify(said)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height]; })()`);
     const press = async (said) => { const b = await button(said); if (!b) throw new Error('no button ' + said); await hit(b[0], b[1]); return b; };
-    const pick = async (said) => { const r = (await p.probe()).menu.find((m) => m[0].startsWith(said)); if (!r) throw new Error(`no ${said} in ${JSON.stringify((await p.probe()).menu)}`); await hit(r[1], r[2]); return settle(); };
+    // (what is a picture is on a page of its own: a new die, or another place for this one)
+    const pick = async (said, page) => { if (page) await pick(page); const r = (await p.probe()).menu.find((m) => m[0].startsWith(said)); if (!r) throw new Error(`no ${said} in ${JSON.stringify((await p.probe()).menu)}`); await hit(r[1], r[2]); return settle(); };
     const carry = async (from, to) => {
       const way = Array.from({ length: 9 }, (_, i) => [from[0] + (to[0] - from[0]) * i / 8, from[1] + (to[1] - from[1]) * i / 8]);
       if (!phone) await p.drag(way);
@@ -2481,13 +2597,22 @@ try {
     await press('⋮ Cellar');
     const menu = (await p.probe()).menu.map((m) => m[0]);
     await shot('menu');
+    await pick('new die');
+    const places = (await p.probe()).menu.map((m) => m[0]);
+    await shot('menu-new');
+    // (the arrow at the head leads back)
+    await pick('‹ new die');
+    await pick('move');
+    const moves = (await p.probe()).menu.map((m) => m[0]);
+    await shot('menu-move');
+    await pick('‹ move');
     await pick('rename');
     await p.type('Wine');
     await p.key('Enter');
     await settle();
     const renamed = await lies();
     await press('⋮ Wine');
-    await pick('new die beneath');
+    await pick('new die beneath', 'new die');
     const asks = (await p.probe()).asks;
     await p.type('Coal');
     await p.key('Enter');
@@ -2495,10 +2620,10 @@ try {
     const made = await lies();
     await shot('made');
     await press('⋮ Coal');
-    await pick('move up');
+    await pick('move up', 'move');
     const up = await lies();
     await press('⋮ Coal');
-    await pick('move to sheet 2');
+    await pick('move to sheet 2', 'move');
     const over = await lies();
     await press('⋮ Roof');
     await pick('delete');
@@ -2512,12 +2637,12 @@ try {
     await press('⋮ Cellar');
     if (phone) await hit(200, 700); else await p.key('Escape');
     closed.push((await p.probe()).menu.length, (await p.probe()).map);
-    check(`${phone ? 'by touch: ' : ''}the menu of a die gives it a name, makes a new die above it, beneath it or on the sheet beside it, moves it there, and takes it away - asked once more if there is something on it -, and undo brings everything back`,
-      JSON.stringify(began) === '["Cellar House/1","House","Roof House/2"]' && menu.length === 10 && menu.includes('new die on sheet 6') && menu.includes('move to sheet 2')
+    check(`${phone ? 'by touch: ' : ''}the menu of a die gives it a name, shows where a new die can come to be - above it, beneath it, on its six sheets or on those of the die it lies in - and where it can go itself, does either, and takes it away - asked once more if there is something on it -, and undo brings everything back`,
+      JSON.stringify(began) === '["Cellar House/1","House","Roof House/2"]' && JSON.stringify(menu) === '["rename","new die","move","delete"]' && places.length === 15 && places.filter((m) => m === 'new die on sheet 6').length === 2 && places.includes('new die above') && moves.length === 8 && moves.includes('move to sheet 2') && !moves.includes('move to sheet 1') && moves.includes('move the die to level 2')
       && JSON.stringify(renamed) === '["House","Roof House/2","Wine House/1"]' && asks === 'new die' && JSON.stringify(made) === '["Coal <Wine","House","Roof House/2","Wine House/1"]'
       && JSON.stringify(up) === '["Coal House/1","House","Roof House/2","Wine <Coal"]' && JSON.stringify(over) === '["Coal <Roof","House","Roof House/2","Wine House/1"]' && JSON.stringify(still) === JSON.stringify(over)
       && JSON.stringify(gone) === '["Coal House/2","House","Wine House/1"]' && JSON.stringify(back) === JSON.stringify(began) && closed[0] === 0 && closed[1] === true && p.logs.length === 0,
-      JSON.stringify([began, menu, renamed, asks, made, up, over, sure, still, gone, back, closed]) + p.logs.join(' | '));
+      JSON.stringify([began, menu, places, moves, renamed, asks, made, up, over, sure, still, gone, back, closed]) + p.logs.join(' | '));
 
     // carried by the handle of its row: under a sheet, beneath a die; a sheet changes places with another
     const grip = async (said, d, f = -1) => { const g = await button('≡ ' + said), r = await row(d, f); return [g[0], r[2] + r[3] / 2]; };
@@ -2544,7 +2669,7 @@ try {
     // in the room the circle over a die is its menu, and the handle it is carried by
     // (a die as large as the first one, so that both are to be seen: moved out, it lies beneath it)
     await press('⋮ Cellar');
-    await pick('move the die to level 0');
+    await pick('move the die to level 0', 'move');
     await press('3D');
     await settle();
     const whole = !!(await button('the die'));
@@ -2575,7 +2700,7 @@ try {
     await press('2D');
     const left = await p.probe();
     check(`${phone ? 'by touch: ' : ''}in the overview in space the circle over a die opens the same menu, a die is carried by it onto a sheet, and 2D leads back`,
-      wayBack && whole && circles.length >= 2 && inRoom[0] === 'rename' && inRoom.length >= 6 && JSON.stringify(named) === '["Attic <House"]' && !!dropped && dropped.some((l) => /^Attic (House|Roof)\/\d$/.test(l)) && left.map === true && left.space === null && p.logs.length === 0,
+      wayBack && whole && circles.length >= 2 && inRoom[0] === 'rename' && inRoom.length >= 3 && JSON.stringify(named) === '["Attic <House"]' && !!dropped && dropped.some((l) => /^Attic (House|Roof)\/\d$/.test(l)) && left.map === true && left.space === null && p.logs.length === 0,
       JSON.stringify([wayBack, whole, circles, inRoom, named, handle, target.length, dropped, left.map, !!left.space]) + p.logs.join(' | '));
     await p.close();
   }
@@ -2626,12 +2751,31 @@ try {
     check('a press on the level lists the levels on the way through the sheet - the one the view is on among them, and none for a die with nothing on it at the end of the way -, and a press on one goes there; Escape puts the list away',
       JSON.stringify(listed.map((l) => l[0])) === '[-1,0,1,2]' && deep.level === 2 && deep.front[0] === 2 && shut === 0 && JSON.stringify(again.map((l) => l[0])) === '[0,1,2]' && escaped === 0 && p.logs.length === 0,
       JSON.stringify([listed, deep, shut, again, escaped]) + p.logs.join(' | '));
-    // the die in view, moved a level out: it comes to lie beneath the die it lay in, which stays as it is
+    // the list leads somewhere and moves nothing: that is done in the overview, with the menu of the die - and the view stays
+    // on it. A level out it comes to lie beneath the die it lay in, which stays as it is
     await p.click(...(await p.probe()).level_btn);
     await p.tick(3);
-    const offer = await p.probe();
-    await p.click(...offer.level_out_btn);
-    await settle();
+    const offer = await p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].map((b) => b.textContent.trim()).filter((t) => /move|sheet|·|^[23]D$/.test(t)); })()`);
+    await p.key('Escape');
+    const pages1 = [];
+    const move = async (which) => {
+      await p.key('m');
+      await settle();
+      const dots = await p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.trim() === '⋮ Two in'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      await p.click(...dots);
+      await p.tick(3);
+      const row = (await p.probe()).menu.find((m) => m[0] === 'move');
+      await p.click(row[1], row[2]);
+      await p.tick(3);
+      const to = (await p.probe()).menu.filter((m) => m[0].startsWith('move the die to level'));
+      pages1.push(to.map((m) => m[0].slice(22)).join());
+      await p.click(to[which][1], to[which][2]);
+      await settle();
+      await p.key('Escape');
+      await settle();
+    };
+    const [IN, OUT] = [0, 1];
+    await move(OUT);
     const out = await now();
     await p.key('PageUp');
     await settle();
@@ -2639,26 +2783,17 @@ try {
     // and in again: into the die it lies beneath, where it lay
     await p.key('PageDown');
     await settle();
-    await p.click(...(await p.probe()).level_btn);
-    await p.tick(3);
-    await p.click(...(await p.probe()).level_in_btn);
-    await settle();
+    await move(IN);
     const back = await now();
     // a die that lies beneath none, moved in: a die comes to be in its place
-    await p.click(...(await p.probe()).level_btn);
-    await p.tick(3);
-    await p.click(...(await p.probe()).level_in_btn);
-    await settle();
+    await move(IN);
     const wrapped = await now();
     const dice = (await p.probe()).dice;
     // a step back takes the move back; and saved and opened, every die is on its level
     await p.key('z', CTRL);
     await settle();
     const undone = await now();
-    await p.click(...(await p.probe()).level_btn);
-    await p.tick(3);
-    await p.click(...(await p.probe()).level_out_btn);
-    await settle();
+    await move(OUT);
     const html = await p.eval('kubushka.serialize().html');
     await p.close();
     pages.set('/levels2.html', Buffer.from(html));
@@ -2668,11 +2803,11 @@ try {
     await p.key('PageUp');
     await settle();
     const opened2 = await now();
-    check('a die is moved a level out - it comes to lie beneath the die it lay in - and in again, into the die it lies beneath; one that lies beneath none goes into a die that comes to be in its place; Ctrl+Z takes a move back; and a notebook that is saved keeps every die on its level',
-      !!offer.level_in_btn && !!offer.level_out_btn && out.level === 1 && out.front[0] === 2 && JSON.stringify(out.column) === '[1,2]' && above.level === 1 && above.front[0] === 1
+    check('the list on a sheet moves nothing; with its menu in the overview a die is moved a level out - it comes to lie beneath the die it lay in - and in again, into the die it lies beneath; one that lies beneath none goes into a die that comes to be in its place; Ctrl+Z takes a move back; and a notebook that is saved keeps every die on its level',
+      JSON.stringify(offer.slice(0, 11)) === '["1  ·  Two in","sheet 2","sheet 3","sheet 4","sheet 5","sheet 6","2D","3D","0  ·  Where it began","1  ·  One in","2  ·  Two in"]' && !offer.some((t) => t.includes('move')) && pages1[0] === '3,1' && out.level === 1 && out.front[0] === 2 && JSON.stringify(out.column) === '[1,2]' && above.level === 1 && above.front[0] === 1
       && back.level === 2 && back.front[0] === 2 && JSON.stringify(back.column) === '[0,1]' && wrapped.level === 3 && wrapped.front[0] === 2 && dice > 3
       && undone.level === 2 && undone.front[0] === 2 && opened.level === 1 && JSON.stringify(opened.column) === '[1,2]' && opened2.level === 1 && JSON.stringify(opened2.column) === '[0,2]' && p.logs.length === 0,
-      JSON.stringify([offer.level_in_btn, offer.level_out_btn, out, above, back, wrapped, dice, undone, opened, opened2]) + p.logs.join(' | '));
+      JSON.stringify([offer, pages1, out, above, back, wrapped, dice, undone, opened, opened2]) + p.logs.join(' | '));
     await p.close();
     // by touch alone, and a copy for readers: its levels are gone to, its dice are not moved
     const ro = JSON.parse(JSON.stringify(store));
@@ -2687,8 +2822,8 @@ try {
     if (one) await p.tap(one[2], one[3]);
     await settle();
     const tapped = await now();
-    check('on a phone a tap on the level lists the levels and a tap on one goes there; a copy for readers offers no move',
-      rows.levels.length === 3 && !rows.level_in_btn && !rows.level_out_btn && tapped.level === 1 && tapped.front[0] === 1 && p.logs.length === 0, JSON.stringify([rows.levels, rows.level_in_btn, tapped]) + p.logs.join(' | '));
+    check('on a phone a tap on the level lists the levels and a tap on one goes there, in a copy for readers too',
+      rows.levels.length === 3 && tapped.level === 1 && tapped.front[0] === 1 && p.logs.length === 0, JSON.stringify([rows.levels, tapped]) + p.logs.join(' | '));
     await p.close();
   }
 
@@ -2828,8 +2963,8 @@ try {
     const view = async () => { const q = await p.probe(); return { here: q.here, base: q.base, x: q.view[1], y: q.view[2], sel: q.sel.blocks }; };
     const link = (name) => p.eval(`(() => { kubushka.mirror(); const a = [...document.querySelectorAll('#mirror a')].find((a) => a.textContent.trim() === ${JSON.stringify(name)}); if (!a) return null; const r = a.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     // (each way and back: by how much the view went)
-    const slides = async () => { const out = []; for (const [dx, dy] of [[-100, 0], [100, 0], [0, -100], [0, 100]]) { const a = await view(); await swipe(180, 400, dx, dy); await settle(); const b = await view(); out.push([Math.round(b.x - a.x), Math.round(b.y - a.y)]); } return out; };
-    const asEver = (v) => JSON.stringify(v) === JSON.stringify([[-100, 0], [100, 0], [0, 100], [0, -100]]);
+    const slides = async () => { const out = []; for (const [dx, dy] of [[-60, 0], [60, 0], [0, -60], [0, 60]]) { const a = await view(); await swipe(180, 400, dx, dy); await settle(); const b = await view(); out.push([Math.round(b.x - a.x), Math.round(b.y - a.y)]); } return out; };
+    const asEver = (v) => JSON.stringify(v) === JSON.stringify([[-60, 0], [60, 0], [0, 60], [0, -60]]);
     const first = await slides();
     for (const name of ['Inner', 'Outer']) { const at = await link(name); await touch([['pointerdown', 5, at[0], at[1], 0], ['pointerup', 5, at[0], at[1], 30]]); await settle(); }
     const back = await view();
@@ -2939,7 +3074,7 @@ try {
       p = await launch(origin + '/deck.html?lang=en', phone ? { width: 412, height: 915, phone: true } : { width: 1280, height: 800 });
       await p.settle();
       const counted = await p.eval(`(() => { kubushka.mirror(); return document.getElementById('mirror').textContent; })()`);
-      if (phone) await p.tap(...(await p.probe()).review_btn); else await p.key('r');
+      if (phone) await p.tap(...await p.under(async () => (await p.probe()).review_btn, 'tap')); else await p.key('r');
       for (let i = 0; i < 20; i++) { await sleep(50); await p.tick(); }
       const asked = (await p.probe()).review, askedSaid = await card();
       await p.key('Enter');
@@ -3114,11 +3249,9 @@ try {
     })()`);
     await p.eval('kubushka.ex.unsaved()');
     await p.tick(2);
-    pr = await p.probe();
-    await p.tap(...pr.more_btn);
-    pr = await p.probe();
-    const offered = !!pr.share_btn;
-    if (offered) await p.tap(...pr.share_btn);
+    const share = await p.under(async () => (await p.probe()).share_btn, 'tap');
+    const offered = !!share;
+    if (offered) await p.tap(...share);
     for (let i = 0; i < 60 && !(await p.eval('!!window.handed')); i++) await sleep(50);
     await p.tick(2);
     const handed = JSON.parse(await p.eval('JSON.stringify(window.handed ? { name: handed.name, type: handed.type, title: handed.title, size: handed.text.length, whole: /^<!doctype html>/i.test(handed.text) && handed.text.includes("Far right") && handed.text.includes(\'id="wasm"\') } : null)'));
@@ -3343,8 +3476,7 @@ try {
     w = await widget('meter');
     await p.tap(w.at[0] + (w.at[2] - w.at[0]) * 0.5, (w.at[1] + w.at[3]) / 2);
     const tapped = await until(async () => (await noteWith('kubushka.widget(\'meter\''))[1].includes('{{meter: 4/8}}'));
-    await p.tap(...(await p.probe()).more_btn);
-    await settle();
+    await p.under(async () => (await p.probe()).module_btn, 'tap');
     pr = await p.probe();
     const inSight = !!pr.module_btn && pr.module_btn[0] > 0 && pr.module_btn[0] < 412 && pr.module_btn[1] > 0 && pr.module_btn[1] + 2 * 44 < 915;
     check('on a phone a widget answers to a tap, and what plugins put among the buttons is within reach', tapped && inSight && p.logs.length === 0, JSON.stringify([w, tapped, pr.module_btn, pr.buttons]) + p.logs.join(' | '));
@@ -4074,7 +4206,7 @@ try {
     // -- on a phone: all of it by touch alone
     p = await launch(origin + '/more.html?lang=en', { width: 412, height: 915, phone: true });
     await p.settle();
-    const tapMenu = async (which) => { await p.tap(...(await p.probe()).more_btn); await settle(); const b = (await p.probe())[which]; if (b) { await p.tap(...b); await settle(); } return b; };
+    const tapMenu = async (which) => { const b = await p.under(async () => (await p.probe())[which], 'tap'); if (b) { await p.tap(...b); await settle(); } return b; };
     const leave = await tapMenu('run_modules_btn');
     pr = await p.probe();
     const reach = [pr.run_all_btn, pr.run_one_btn, pr.see_module_btn].every((b) => !!b && b[0] > 0 && b[0] < 412 && b[1] > 0 && b[1] < 915);
@@ -4142,7 +4274,7 @@ try {
     const widget = async (name, args = '') => { await p.eval('kubushka.ex.layers(0)'); await p.tick(2); const w = (await p.eval('kubushka.widgets()')).filter((x) => x.name === name && x.args.startsWith(args)).pop(); await p.eval('kubushka.ex.layers(1)'); await p.tick(); return w; };
     // a button by what it says - as a screen reader finds it
     const button = (label) => p.eval(`(() => { kubushka.mirror(); const b = [...document.querySelectorAll('#mirror button')].find((b) => b.textContent.includes(${JSON.stringify(label)})); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-    const press = async (label, tap) => { await (tap ? p.tap : p.click)(...(await p.probe()).more_btn); await settle(); const b = await button(label); if (b) { await (tap ? p.tap : p.click)(...b); await settle(); } return !!b; };
+    const press = async (label, tap) => { const b = await p.under(() => button(label), tap ? 'tap' : 'click'); if (b) { await (tap ? p.tap : p.click)(...b); await settle(); } return !!b; };
     // (the list of what is quick, as it is said to a reader who cannot see it)
     const quick = () => p.eval(`(kubushka.mirror(), [...document.querySelectorAll('#mirror article')].map((a) => a.textContent).find((t) => t.includes('half an hour')) || '')`);
     // back to the first sheet, from wherever a link has led
@@ -5164,7 +5296,12 @@ kubushka.macro('yonder', async () => 'yonder it is ' + /lamp: (\\w+)/.exec((awai
     const swiped = await rest();
     await p.pinch([[150, 400], [60, 330]], [[260, 480], [350, 560]]);
     const pinched = await rest();
-    const tapped = pinched.seen.find((l) => l[4] && !l[5] && l[6] && l[2] > 30 && l[2] < 382 && l[3] > 150 && l[3] < 700);
+    // (so close, a thread runs over the middle of every sheet, and a finger takes hold of it: under the three dots they
+    // are taken out of sight)
+    const strings = await p.under(async () => (await p.probe()).threads_btn, 'tap');
+    if (strings) await p.tap(...strings);
+    const bare = await rest();
+    const tapped = bare.seen.find((l) => l[4] && !l[5] && l[6] && l[2] > 30 && l[2] < 382 && l[3] > 150 && l[3] < 700);
     await p.tap(tapped[2], tapped[3]);
     s = await rest();
     const held = s.focus;
@@ -5173,8 +5310,8 @@ kubushka.macro('yonder', async () => 'yonder it is ' + /lamp: (\\w+)/.exec((awai
     await p.tap(...head);
     await p.settle();
     pr = await p.probe();
-    check('under fingers, and from the right: the button is in the other corner; one finger turns the room, two that part come closer, a tap flies to a sheet, and a tap on its name opens it',
-      b3[0] < 140 && !!t0 && t0.sheets >= 12 && turn(swiped.yaw, t0.yaw) > 0.5 && pinched.r < swiped.r * 0.6 && JSON.stringify(held) === JSON.stringify([tapped[0], tapped[1]]) && pr.space === null && pr.map === false && JSON.stringify(pr.front) === JSON.stringify(held),
+    check('under fingers, and from the right: the button is in the other corner; one finger turns the room, two that part come closer, the three dots take the threads out of sight, a tap flies to a sheet, and a tap on its name opens it',
+      b3[0] < 140 && !!t0 && t0.sheets >= 12 && turn(swiped.yaw, t0.yaw) > 0.5 && pinched.r < swiped.r * 0.6 && pinched.threads > 0 && bare.lines.length === 0 && JSON.stringify(held) === JSON.stringify([tapped[0], tapped[1]]) && pr.space === null && pr.map === false && JSON.stringify(pr.front) === JSON.stringify(held),
       JSON.stringify([b3, t0 && t0.yaw, swiped.yaw, swiped.r, pinched.r, tapped, held, pr.front, pr.map]));
     await p.close();
     p = null;
