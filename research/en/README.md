@@ -4,7 +4,7 @@ A network of investigations into questions such as *What is light?*, *Why do we 
 
 ![The programme's notebooks in the launcher](images/launcher.png)
 
-There are **41 notebooks**, to be had in one file: **[Kubushka-research-en.zip](https://github.com/Kubushka/Kubushka/releases/download/v0.3.9/Kubushka-research-en.zip)**. Each is a single [Kubushka](../../README.md) file that carries its program, its source and its notes, and needs no server, no account and no network. The same set in German is described in [`../de`](../de/README.md). The how-tos are also a guide to print: [HOW_TO.pdf](HOW_TO.pdf).
+There are **41 notebooks**, to be had in one file: **[Kubushka-research-en.zip](https://github.com/Kubushka/Kubushka/releases/download/v0.5.0/Kubushka-research-en.zip)**. Each is a single [Kubushka](../../README.md) file that carries its program, its source and its notes, and needs no server, no account and no network. The same set in German is described in [`../de`](../de/README.md). The how-tos are also a guide to print: [HOW_TO.pdf](HOW_TO.pdf).
 
 - [Quick start](#quick-start)
 - [What the programme is](#what-the-programme-is)
@@ -22,7 +22,7 @@ There are **41 notebooks**, to be had in one file: **[Kubushka-research-en.zip](
 ## Quick start
 
 1. **Install the launcher** (Windows, macOS, Linux) or the Android app from the [releases page](https://github.com/Kubushka/Kubushka/releases/latest), version 0.3.6 or later. Earlier versions do not follow links between notebooks.
-2. **Download [the 41 notebooks](https://github.com/Kubushka/Kubushka/releases/download/v0.3.9/Kubushka-research-en.zip), unpack them into one folder** and choose it in the launcher: **⋯ → folder of the notebooks → choose another…** They must lie together, because they link to each other.
+2. **Download [the 41 notebooks](https://github.com/Kubushka/Kubushka/releases/download/v0.5.0/Kubushka-research-en.zip), unpack them into one folder** and choose it in the launcher: **⋯ → folder of the notebooks → choose another…** They must lie together, because they link to each other.
 3. **Open *Independent Intellectual Research Programme***. It is the map. From there, one click leads to any question.
 4. **Pick the question that draws you**, and write your own first guess on its second sheet before you read on.
 
@@ -35,12 +35,13 @@ A notebook is a die: six sheets, and under every sheet another die.
 | To do this | With mouse and keys | By touch |
 |---|---|---|
 | turn to the neighbouring sheet | **Ctrl + arrow keys**, or **Ctrl + drag** | two fingers moving together |
-| go into the die under a sheet | **Ctrl + wheel** | pinch open |
-| come out again | **Ctrl + wheel** the other way | pinch closed |
+| go into the die under a sheet | **I**, or **Ctrl + wheel** | pinch open |
+| come out again | **O**, or **Ctrl + wheel** the other way | pinch closed |
 | see every die at once | **map** (**M**) | **map** |
 | follow a link | click it | tap it |
 | go back | **back** (**B**) | **back** |
 | find something in this notebook | **find** (**F**) | **find** |
+| read how a notebook works, on one card | **?** | **⋯ → help** |
 
 ## What the programme is
 
@@ -370,6 +371,7 @@ Install the `.apk` from the [releases page](https://github.com/Kubushka/Kubushka
 - One finger slides, two fingers moving together turn the die, a pinch goes in and out.
 - **To write a new note**, hold a finger still on free paper.
 - **To change a note**, rest a finger on it until it is chosen, then tap it; or tap the small pen beside it.
+- The tools along the edge are signs. Hold a finger on one, and it says what it does.
 - **home** shows the whole sheet, small. Tap a place to bring it close.
 
 <img src="images/phone.png" alt="An investigation on a phone" width="300">
@@ -409,7 +411,7 @@ Save with **save** (**Ctrl + S**), or let the launcher do it: **⋯ → saving �
 
 ## How the notebooks were checked
 
-By machine, on 2026-12-23, for these very files:
+By machine, on 2026-12-23. The sheets, the room for the notes and the paths were checked again on 2026-12-26, with the program these files carry now (version 0.5.0):
 
 - every link was looked up: 5,299 within the notebooks and 2,299 between them, none leading nowhere;
 - every sheet of every notebook was opened, at desk and at phone size, without an error;

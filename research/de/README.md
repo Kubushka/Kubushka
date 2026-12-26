@@ -4,7 +4,7 @@ Ein Netz von Untersuchungen zu Fragen wie *Was ist Licht?*, *Warum altern wir?* 
 
 ![Die Notizbücher des Programms im Launcher](images/launcher.png)
 
-Es sind **41 Notizbücher**, alle in einer Datei zum Herunterladen: **[Kubushka-research-de.zip](https://github.com/Kubushka/Kubushka/releases/download/v0.3.9/Kubushka-research-de.zip)**. Jedes ist eine einzelne [Kubushka](../../README.md)-Datei, die ihr Programm, dessen Quelltext und ihre Notizen bei sich trägt. Sie braucht keinen Server, kein Konto und kein Netz. Dieselben Notizbücher auf Englisch beschreibt [`../en`](../en/README.md). Die Anleitungen gibt es auch als Heft zum Ausdrucken: [HOW_TO.pdf](HOW_TO.pdf).
+Es sind **41 Notizbücher**, alle in einer Datei zum Herunterladen: **[Kubushka-research-de.zip](https://github.com/Kubushka/Kubushka/releases/download/v0.5.0/Kubushka-research-de.zip)**. Jedes ist eine einzelne [Kubushka](../../README.md)-Datei, die ihr Programm, dessen Quelltext und ihre Notizen bei sich trägt. Sie braucht keinen Server, kein Konto und kein Netz. Dieselben Notizbücher auf Englisch beschreibt [`../en`](../en/README.md). Die Anleitungen gibt es auch als Heft zum Ausdrucken: [HOW_TO.pdf](HOW_TO.pdf).
 
 - [Schnell anfangen](#schnell-anfangen)
 - [Was das Programm ist](#was-das-programm-ist)
@@ -22,7 +22,7 @@ Es sind **41 Notizbücher**, alle in einer Datei zum Herunterladen: **[Kubushka-
 ## Schnell anfangen
 
 1. **Installiere den Launcher** (Windows, macOS, Linux) oder die Android-App von der [Seite der Veröffentlichungen](https://github.com/Kubushka/Kubushka/releases/latest), Version 0.3.6 oder neuer. Frühere Versionen folgen den Links zwischen Notizbüchern nicht.
-2. **Lade [die 41 Notizbücher](https://github.com/Kubushka/Kubushka/releases/download/v0.3.9/Kubushka-research-de.zip) herunter, entpacke sie in einen Ordner** und wähle ihn im Launcher: **⋯ → Ordner der Notizbücher → anderen wählen …** Sie müssen beieinander liegen, denn sie verweisen aufeinander.
+2. **Lade [die 41 Notizbücher](https://github.com/Kubushka/Kubushka/releases/download/v0.5.0/Kubushka-research-de.zip) herunter, entpacke sie in einen Ordner** und wähle ihn im Launcher: **⋯ → Ordner der Notizbücher → anderen wählen …** Sie müssen beieinander liegen, denn sie verweisen aufeinander.
 3. **Öffne *Unabhängiges intellektuelles Forschungsprogramm***. Das ist die Karte. Von dort führt ein Klick zu jeder Frage.
 4. **Nimm die Frage, die dich anzieht**, und schreib auf ihr zweites Blatt, was du selbst vermutest, bevor du weiterliest.
 
@@ -35,12 +35,13 @@ Ein Notizbuch ist ein Würfel: sechs Blätter, und unter jedem Blatt ein weitere
 | Was du willst | Mit Maus und Tasten | Mit dem Finger |
 |---|---|---|
 | zum Nachbarblatt drehen | **Strg + Pfeiltasten** oder **Strg + Ziehen** | zwei Finger zusammen bewegen |
-| in den Würfel unter einem Blatt hinein | **Strg + Mausrad** | zwei Finger auseinanderziehen |
-| wieder heraus | **Strg + Mausrad** in die andere Richtung | zwei Finger zusammenziehen |
+| in den Würfel unter einem Blatt hinein | **I** oder **Strg + Mausrad** | zwei Finger auseinanderziehen |
+| wieder heraus | **O** oder **Strg + Mausrad** in die andere Richtung | zwei Finger zusammenziehen |
 | alle Würfel auf einmal sehen | **Übersicht** (**M**) | **Übersicht** |
 | einem Link folgen | anklicken | antippen |
 | zurückgehen | **zurück** (**B**) | **zurück** |
 | in diesem Notizbuch etwas finden | **suchen** (**F**) | **suchen** |
+| auf einer Karte lesen, wie ein Notizbuch funktioniert | **?** | **⋯ → Hilfe** |
 
 ## Was das Programm ist
 
@@ -370,6 +371,7 @@ Installiere die `.apk` von der [Seite der Veröffentlichungen](https://github.co
 - Ein Finger schiebt, zwei Finger zusammen drehen den Würfel, Auseinanderziehen und Zusammenziehen führt hinein und heraus.
 - **Eine neue Notiz schreiben:** Halt einen Finger still auf freies Papier.
 - **Eine Notiz ändern:** Lass einen Finger auf ihr ruhen, bis sie gewählt ist, dann tipp sie an; oder tipp auf den kleinen Stift daneben.
+- Die Werkzeuge am Rand sind Zeichen. Halt einen Finger auf eines, und es sagt, was es tut.
 - **ausrichten** zeigt das ganze Blatt, klein. Tipp auf eine Stelle, um sie heranzuholen.
 
 <img src="images/phone.png" alt="Eine Untersuchung auf dem Telefon" width="300">
@@ -409,7 +411,7 @@ Speichere mit **speichern** (**Strg + S**) oder lass es den Launcher tun: **⋯ 
 
 ## Wie die Notizbücher geprüft wurden
 
-Maschinell, am 23.12.2026, an genau diesen Dateien:
+Maschinell, am 23.12.2026. Die Blätter, der Platz für die Notizen und die Wege wurden am 26.12.2026 noch einmal geprüft, mit dem Programm, das diese Dateien jetzt tragen (Version 0.5.0):
 
 - Jeder Link wurde nachgeschlagen: 5.299 innerhalb der Notizbücher und 2.299 zwischen ihnen, keiner führt ins Leere.
 - Jedes Blatt jedes Notizbuchs wurde geöffnet, in der Größe eines Schreibtischs und eines Telefons, ohne Fehler.
