@@ -1,6 +1,6 @@
 //! English.
 
-use crate::i18n::{Lang, Seed, Ui};
+use crate::i18n::{Help, Lang, Seed, Ui};
 
 pub static LANG: Lang = Lang {
     code: "en",
@@ -104,6 +104,8 @@ pub static LANG: Lang = Lang {
         file: "file",
         plugins: "plugins",
         help_me: "help",
+        die_into: "into the die under this sheet",
+        die_out: "out of this die",
         new_die: "new die",
         move_to: "move",
         above: "above",
@@ -159,29 +161,130 @@ pub static LANG: Lang = Lang {
         aria: "Kubushka: a notebook on a die",
         file_kind: "Kubushka notebook",
     },
+    help: Help {
+        title: "How a notebook works",
+        idea: "The idea",
+        about: "Getting about",
+        writing: "Writing",
+        sheet: "A sheet",
+        sheet_is: "is a page. Write and draw on it wherever you like.",
+        die: "A die",
+        die_is: "holds six sheets, as a folder holds pages.",
+        under: "A die under a sheet",
+        under_is: "lies under the middle of each: a folder in the folder. So there is always more room.",
+        beneath: "A die beneath a die",
+        beneath_is: "is as large as it, and holds six more sheets.",
+        level: "The number in the corner",
+        level_is: "is the level: how many dice deep you are.",
+        six: "another sheet of this die",
+        six_how: "press the number in the corner of the sheet",
+        next: "the sheet next door",
+        next_m: "Ctrl + arrow, or Ctrl + drag",
+        next_t: "move two fingers together across the glass",
+        wheel_in: "Ctrl + wheel, forward",
+        into_t: "spread two fingers in the middle of the sheet, until the die fills the window",
+        wheel_out: "Ctrl + wheel, back",
+        out_t: "pinch two fingers together on a whole sheet",
+        small: "small print",
+        small_m: "Alt + wheel brings it close, the wheel alone slides",
+        small_t: "spread two fingers; one finger slides",
+        new_note: "a new note",
+        new_m: "click on free paper and write",
+        new_t: "tap on free paper and write",
+        new_a: "hold a finger still on free paper",
+        change: "change a note",
+        change_m: "click into it, or on the small pen beside it",
+        change_t: "tap on it, or on the small pen beside it",
+        change_a: "tap on the small pen beside it",
+        shape: "heading, list, box to tick, bold",
+        link: "a link to another note",
+        link_how: "write [[ and choose a name",
+        menu: "what can be done with a note",
+        menu_m: "the right mouse button on it",
+        menu_t: "hold a finger on it",
+        moving: "move a note, a picture, ink",
+        moving_m: "drag it",
+        moving_t: "hold a finger on it, then move",
+        several: "choose several",
+        several_m: "drag around them on free paper",
+        several_t: "take the lasso and draw around them",
+        undo_m: "Ctrl + Z, as often as you like",
+        undo_t: "as often as you like",
+        rest_m: "Rest the pointer on a button, and it tells what it does.",
+        rest_t: "Hold a finger on a button, and it tells what it does.",
+        more: "more, in the first notes",
+        t_write: "click on free paper, and write there",
+        t_draw: "the pointer is a pen",
+        t_lasso: "draw around notes and ink to choose them together",
+        t_back: "to where you were before",
+        t_find: "notes and sheets, by the words in them",
+        t_today: "the note of this day; it begins if there is none",
+        t_home: "sets the sheet straight and shows all of it",
+        t_map: "all dice and their sheets at a glance",
+        t_present: "a talk: one sheet after the other, without the tools",
+        t_review: "asks the cards that are due - lines like question :: answer",
+        t_attach: "puts a picture, a sound, a film or a file into the notebook",
+        t_save: "writes everything into the notebook's own file",
+        t_help: "how a notebook works",
+        t_level: "the six sheets of this die, and the way to the others",
+        t_threads: "the lines that lead from link to note",
+        t_into: "the smaller die under the middle of this sheet, with six sheets of its own",
+        t_out: "back to the sheet this die lies under",
+        t_beneath: "a die as large as this one, with six more sheets",
+        t_above: "back up to the die above this one",
+        t_roll: "goes to some note, as chance has it",
+        t_room: "the overview in space: turn it, and fly to a sheet",
+        t_tree: "the overview as a list of names, like folders",
+        t_record: "keeps what is said into the microphone, as a note",
+        t_import_md: "makes a note of each Markdown file",
+        t_workings: "puts the first notes and the program out of sight; nothing is lost",
+        t_share: "hands the notebook to another app",
+        t_history: "every save is kept: look at an earlier one, or take it back",
+        t_merge: "takes in what was changed in another copy of this notebook",
+        t_lock: "writes the file in cipher, and asks for a password",
+        t_export_md: "the notes of this die as Markdown files",
+        t_reader_copy: "a notebook that can be read, but not changed",
+        t_export_die: "this die as a notebook of its own",
+        t_print: "one slide to a page",
+        t_run_modules: "lets the small programs of this notebook run",
+        t_extract: "moves the words into a note of their own",
+        t_connect: "then click what this should lead to",
+        t_name: "a name for this drawing, so that links find it",
+        t_reference: "copies a pointer to this very place",
+        t_send_to: "moves it to another sheet",
+        t_plugins: "what the small programs of this notebook offer",
+        t_die_menu: "name it, move it, delete it, or make a new one near it",
+    },
     seed: Seed {
         home: "Kubushka",
         motto: "Motto",
         spiral: "spiral",
         scale: 1.0,
         kubushka: "# Kubushka
-*a notebook on a die — and a quine*
+*a notebook on a die*
 
-Each side is a sheet of paper. **Click anywhere and write.** Markdown works, and so do [[Links]], backlinks and transclusion. Pick **draw** below and the pointer is a pen, with the same ink. Everything here — these words, the die, the program that draws it — lives in one file, and **save** writes that file out again, itself included.",
-        turning: "## Turning and zooming
-- **Ctrl + drag** turns the die; let go and the next side settles, upright, filling the window
-- **Ctrl + arrows** turn to the side next door
-- **Ctrl + wheel**, or a pinch, goes into the die under the sheet — and back out
-- **Alt + wheel** is a magnifying glass for small print; the wheel alone slides the view
-- touch: one finger slides the view, two turn and zoom; a finger that rests on a note takes hold of it, on a tool it shows its name; a tap brings small print close
-- what was written in a wider window is shown whole in a narrow one, and smaller for it
-- **home** sets the sheet straight again; on a phone it shows the whole sheet",
-        wells: "## One die to a sheet
-Under the middle of every sheet lies a smaller die, with six sheets of its own. It shows only on the way in: **Ctrl + wheel**, and you are on it. Zoom out and this die turns out to lie under a sheet itself. It goes on in both directions. And **PageDown** goes to a die *beneath* this one — as large as it, six sheets more — and **PageUp** back up (for fingers: under **⋯**).",
-        where_to: "## Where to go
-The pips in the corner count the sheets. [[Writing]] is on two, [[Links]] on three, [[Drawing]] on four, [[Dice within dice]] on five, and the [[Colophon]] — with the program's own source — on six. Click a name, or the thread that leaves it; **map** shows every die at once — and, with **3D**, in space: drag to turn, click a sheet or a thread to fly there. The tags of a sheet are written on it there. **C** brings the die the pointer is on into the middle, and the room then turns about it. The circle over a die opens its menu: rename it, move it, delete it.
+This is a sheet of paper. **Click on a free place and write** — on Android, hold a finger there. With **draw** the pointer is a pen, and **save** keeps it all in this one file.
 
-![[Motto]]",
+**?** shows how everything is done, with a mouse or with fingers. On a phone it stands under **⋯**.",
+        turning: "## Getting about
+- **Another sheet**: press the number in the corner, and choose. Or **Ctrl + arrow**; or move two fingers together.
+- **Into the die under a sheet**: **Ctrl + wheel**, or **I**; or spread two fingers in the middle of the sheet.
+- **Out again**: the other way, or **O**; or pinch two fingers together.
+- **A die beneath this one**, with six more sheets: **PageDown**, and **PageUp** back.
+- **Small print** comes close with **Alt + wheel**, or with two fingers. The wheel alone, or one finger, slides the view.
+
+Lost? **map** shows all there is, **back** leads to where you were, **home** sets the sheet straight.",
+        wells: "## How it is built
+- A **sheet** is a page, like this one.
+- A **die** holds six sheets, as a folder holds pages.
+- Under the middle of every sheet lies another die: a folder in the folder. So there is always more room.
+- The number in the corner is the **level**: how many dice deep you are. This die is level 0.",
+        where_to: "## What to look at next
+- [[Writing]]: notes, lists, choosing and moving
+- [[Links]]: from note to note — and tables, cards, charts
+- [[Drawing]]: the pen
+- [[Dice within dice]]: more room, and the levels
+- [[Colophon]]: how all this is made; the file holds its own source",
         writing: "# Writing
 Click on empty paper and write. Click into a note to change it: while the caret is in it the markup shows, when you leave it turns into type. The small pen beside a note does the same — also where a click on the note itself would follow a link or tick a box.
 
@@ -192,14 +295,17 @@ Click on empty paper and write. Click into a note to change it: while the caret 
   - **Tab** moves a line in, and an outline grows
 
 Letters are as large as they looked when you began the note. Zoom in and you write small — in the margin of a word, if you like.",
-        selecting: "## Selecting
-Drag across words to select them. A second click takes the word, a third the whole note. Or start on empty paper and throw a **lasso** around words and ink; the *lasso* tool does that everywhere, and so does the right mouse button.
+        selecting: "## Choosing and moving
+- **Words**: drag across them. A second click takes the word, a third the whole note.
+- **A note**: the right mouse button, or a finger resting on it.
+- **Several**: drag around them on empty paper, or take the **lasso**.
+- **Moving**: drag a note, a picture, a drawing. While you write in a note, the two handles at its sides move it and set its width.
+- **Taking along**: **Ctrl + C** copies, **Ctrl + X** cuts out, **Ctrl + V** puts down, on another sheet too. Words marked on a web page can be dragged onto the paper.
+- **Taking back**: **Ctrl + Z**.
 
-A row of tools appears. **B** *I* ~~S~~ ==H== `code` do what they say, **[[ ]]** makes the words a link, **connect** asks you to click what they should point to, **extract** moves them into a note of their own.
+What is chosen has a row of tools: **[[ ]]** makes the words a link, **connect** asks what they should lead to, **extract** moves them into a note of their own, **send to** moves a note to another sheet.
 
-On Android, hold a finger still on empty paper and a note begins there. A finger that rests on a note chooses it; a tap on the chosen note — or on its pen — writes in it. The note then opens in the phone's own text field, close enough to read: the phone's handles choose words in it, and its menu cuts, copies and pastes. A tap beside the note leaves it.
-
-Drag a note, a picture or a drawing and it moves. In the note you are writing in, dragging selects words; the two handles at its sides move it and set its width. **Ctrl + Z** takes it back. **Ctrl + C** copies what is selected, **Ctrl + X** cuts it out, and **Ctrl + V** puts it down where the pointer is — on another sheet, too. Words marked on a web page can be dragged onto the paper: they become a note.",
+On Android, hold a finger on empty paper and a note begins there. A tap on a chosen note, or on its pen, writes in it — in the phone's own text field, with the phone's own menu. A tap beside it leaves the note.",
         media_hint: "Pictures, sound and film can be put on paper too — see [[Pictures, sound, film]], on the die under this sheet.",
         styles: "## Styles
 A block fenced with three backticks and `css` is a style sheet for the whole notebook. It reaches notes by their tags (`data-tag`), their headings (`data-title`), or all of them (`.note`):
@@ -396,7 +502,7 @@ Program that came from elsewhere waits. As long as it waits, a note shows *⋯ �
         links: "# Links
 `[[Name]]` leads to the note whose heading is *Name*. If there is none yet, following the link begins it. `[[Name|other words]]` shows other words, `#tag` is short for `[[tag]]`, and `((b7))` points at one single block — **ref** copies such a pointer. While you write a link the names it could lead to are offered under the caret: **↑ ↓** choose, **Enter** or **Tab** writes one out, and so does a click or a tap; **Esc** sends them away.
 
-Every link is also a **thread**, drawn from the word to its note — or setting off towards it, when the note is out of sight. Click a thread to travel along it; **back** returns. The square with a thread, in the corner, hides all threads, and shows them again. On a phone, the square beside it takes the whole screen.",
+Every link is also a **thread**, drawn from the word to its note — or setting off towards it, when the note is out of sight. Click a thread to travel along it; **back** returns. The square with a thread, in the corner, hides all threads, and shows them again; on a phone it stands under **⋯ → view**.",
         backlinks: "## Backlinks
 Put the caret into a note: the notes that link *to* it are listed at its top right corner, each with the line its link stands on. [[Kubushka]] is linked from nearly everywhere.",
         transclusion: "## Transclusion
@@ -415,7 +521,9 @@ Every sheet has a die under its middle. It shows on the way into it.",
         spin: "**Ctrl + drag** turns whichever die is under the pointer: the one you are on, or the little one in the middle while it shows. Its sides always come to rest upright.",
         zoom_out: "Zoom *out*, and this die lies under a sheet too.",
         levels: "## Levels
-The die a notebook begins with is **level 0**: every step in counts one up, every step out one down. The number stands in a small frame in the corner of each sheet. Press it for the six sheets of this die, for the overview in **2D** and **3D**, and for the levels on the way through that sheet. A die is moved in the overview: its menu — **⋮**, or in 3D the circle over it — shows in pictures where it can go, above another, beneath it, under a sheet, a level in or out.",
+The die a notebook begins with is **level 0**: every step in counts one up, every step out one down. The number stands in a small frame in the corner of each sheet. Press it for the six sheets of this die, for the overview in **2D** and **3D**, and for the levels on the way through that sheet. A die is moved in the overview: its menu — **⋮**, or in 3D the circle over it — shows in pictures where it can go, above another, beneath it, under a sheet, a level in or out.
+
+**3D**: drag to turn, click a sheet or a thread to fly there. The tags of a sheet are written on it there. **C** brings the die the pointer is on into the middle, and the room then turns about it. The circle over a die opens its menu: rename it, move it, delete it.",
         inside: "# Inside
 You are on a die that lies under a sheet of the die you came from. Under its own six sheets lie dice too.
 

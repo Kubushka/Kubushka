@@ -11,13 +11,13 @@ import re, sys, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def fields(code):
-    """The texts of a language: those of the interface, and those of the first notes."""
+    """The texts of a language: those of the interface, those that tell how it works, and those of the first notes."""
     src = open(os.path.join(ROOT, 'src', 'lang', code + '.rs'), encoding='utf-8').read()
-    cut = src.find('seed: Seed {')
-    if cut < 0:
-        sys.exit(f'{code}: no `seed: Seed {{` in the file')
+    card, cut = src.find('help: Help {'), src.find('seed: Seed {')
+    if not 0 < card < cut:
+        sys.exit(f'{code}: no `help: Help {{`, or no `seed: Seed {{` after it')
     parts = []
-    for part in (src[:cut], src[cut:]):
+    for part in (src[:card], src[card:cut], src[cut:]):
         out = {}
         # a field: eight blanks, a name, a colon, then a string or a number up to `,\n`
         for m in re.finditer(r'\n        (\w+): ("(?:[^"\\]|\\.)*"|[0-9.]+),', part):
@@ -26,7 +26,7 @@ def fields(code):
             out[m.group(1)] = m.group(2)
         parts.append(out)
     head = re.search(r'code: "(\w+)",\s*name: "([^"]+)",\s*rtl: (true|false)', src)
-    return parts[0], parts[1], head
+    return parts[0], parts[1], parts[2], head
 
 def text(lit):
     return lit[1:-1].replace('\\"', '"').replace('\\\\', '\\')
@@ -37,12 +37,12 @@ def prose(t):
     return re.sub(r'`[^`\n]*`', '', t)
 
 def main(code):
-    en_ui, en_seed, _ = fields('en')
-    ui, seed, head = fields(code)
+    en_ui, en_help, en_seed, _ = fields('en')
+    ui, told, seed, head = fields(code)
     bad = []
     if not head or head.group(1) != code:
         bad.append(f'the file must say code: "{code}", then name, then rtl')
-    for mine, theirs, what in ((ui, en_ui, 'ui'), (seed, en_seed, 'seed')):
+    for mine, theirs, what in ((ui, en_ui, 'ui'), (told, en_help, 'help'), (seed, en_seed, 'seed')):
         for k in theirs:
             if k not in mine:
                 bad.append(f'missing in {what}: {k}')
@@ -51,8 +51,7 @@ def main(code):
                 bad.append(f'not in the English {what}: {k}')
     if bad:
         print('\n'.join(bad)); sys.exit(1)
-    for k in en_ui:
-        a, b = text(en_ui[k]), text(ui[k])
+    for k, a, b in [(k, text(e[k]), text(t[k])) for e, t in ((en_ui, ui), (en_help, told)) for k in e]:
         if not b.strip():
             bad.append(f'{k}: empty')
         if a.count('{}') != b.count('{}'):

@@ -376,15 +376,11 @@ impl App {
             carries(&self.store, d, &mut keep);
         }
         // a die is called by the name it was given; or after the first thing with a name on it - or after what its first note says
-        let mut named: Vec<Option<(usize, f64, String)>> = vec![None; nd];
+        let mut named: Vec<Option<(usize, f64, f64, String)>> = vec![None; nd];
         for (name, t) in &self.index.titles {
-            let (die, face, y) = match *t {
-                Target::Block { die, face, id, .. } => (die, face, self.store.block(die, face, id).map(|b| b.y).unwrap_or(0.0)),
-                Target::Sketch { die, face, g } => (die, face, self.store.sketch_bbox(die, face, g).map(|b| b.1).unwrap_or(0.0)),
-                Target::Source(_) | Target::Face { .. } => continue,
-            };
-            if die < nd && named[die].as_ref().map(|n| (face, y) < (n.0, n.1)).unwrap_or(true) {
-                named[die] = Some((face, y, name.clone()));
+            let Some((die, face, y, x)) = self.read_at(t) else { continue };
+            if die < nd && named[die].as_ref().is_none_or(|n| (face, y, x) < (n.0, n.1, n.2)) {
+                named[die] = Some((face, y, x, name.clone()));
             }
         }
         sp.knots.clear();
@@ -414,7 +410,7 @@ impl App {
             let bare = die.is_empty() && (die.name.is_empty() || self.store.closed(d));
             let name = match &named[d] {
                 _ if !die.name.is_empty() => short(&die.name, 34),
-                Some(n) => short(&n.2, 34),
+                Some(n) => short(&n.3, 34),
                 None => die.faces.iter().flat_map(|f| f.blocks.iter()).next().map(|b| short(&b.text, 34)).unwrap_or_default(),
             };
             sp.knots.push(Knot { d, c, s, stem, name, bare });
@@ -1260,6 +1256,9 @@ impl App {
                                         label = format!("{}…", label.chars().take(keep.clamp(3, label.chars().count() - 1) - 1).collect::<String>().trim_end());
                                     }
                                     let tw = self.meas.width(bits, EM, &label);
+                                    // (where reading begins at the right, the mark is in that corner, and they go on from it to the left)
+                                    let turned = self.rtl().then(|| l.point(sx1 - mx - ms * 1.4 - tw * unit, b0));
+                                    let (s0, s1, s2) = turned.and_then(|o| Some((eye.spot(o)?, eye.spot(o + ex * high)?, eye.spot(o + ey * high)?))).unwrap_or((s0, s1, s2));
                                     host::xf(&Aff { a: (s1.0 - s0.0) / EM, b: (s1.1 - s0.1) / EM, c: (s2.0 - s0.0) / EM, d: (s2.1 - s0.1) / EM, e: s0.0, f: s0.1 });
                                     rrect(-EM * 0.3, -EM * 0.08, tw + EM * 0.6, EM * 1.3, EM * 0.3);
                                     host::fill(ground(0.78));

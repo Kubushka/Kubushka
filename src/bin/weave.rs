@@ -30,6 +30,7 @@ const SOURCES: &[&str] = &[
     "src/space.rs",
     "src/tree.rs",
     "src/menus.rs",
+    "src/help.rs",
     "src/mark.rs",
     "src/model.rs",
     "src/query.rs",

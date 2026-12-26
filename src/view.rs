@@ -364,13 +364,15 @@ pub const FRAME_HEAD: f64 = 20.0;
 ///
 /// Between the two, the level of the die (what it says, and how wide that is written at
 /// the size of the tags): a number in a small frame, which is pressed for the other levels.
-fn draw_mark(title: (&str, f64), tags: &str, styled: &[(String, f64, f64, u32, u32)], level: Option<(&str, f64)>, f: usize, aff: &Aff, k: f64) {
+///
+/// It stands in the corner where reading begins, and goes on the way writing goes there: `rtl`.
+fn draw_mark(title: (&str, f64), tags: (&str, f64), styled: &[(String, f64, f64, u32, u32)], level: Option<(&str, f64)>, f: usize, aff: &Aff, k: f64, rtl: bool) {
     let (mx, my, ms) = MARK_AT;
     if ms * k < 5.0 {
         return;
     }
-    let (x0, y0, _, _) = sheet();
-    host::xf(&aff.at(x0 + mx, y0 + my, ms));
+    let y0 = sheet().1;
+    host::xf(&aff.at(from_side(rtl, mx, ms), y0 + my, ms));
     host::begin();
     for &(a, b) in marks(f) {
         host::circle(a, b, 0.11);
@@ -381,7 +383,7 @@ fn draw_mark(title: (&str, f64), tags: &str, styled: &[(String, f64, f64, u32, u
         let (bx, by, bw, bh) = level_frame(wide);
         // (in units of which sixteen are the height of the writing)
         let u = EM / TAG_SIZE;
-        host::xf(&aff.at(x0 + bx, y0 + by, 1.0 / u));
+        host::xf(&aff.at(from_side(rtl, bx, bw), y0 + by, 1.0 / u));
         rrect(0.0, 0.0, bw * u, bh * u, bh * u * 0.3);
         host::stroke(ink(0.38), EM * 0.07);
         host::font(0, EM);
@@ -389,14 +391,14 @@ fn draw_mark(title: (&str, f64), tags: &str, styled: &[(String, f64, f64, u32, u
         after = bx - mx + bw + ms * 0.3;
     }
     if !title.0.is_empty() && TAG_SIZE * k >= 4.5 {
-        host::xf(&aff.at(x0 + mx + after, y0 + my + (ms - TAG_SIZE * 1.1) / 2.0, TAG_SIZE / EM));
+        host::xf(&aff.at(from_side(rtl, mx + after, title.1), y0 + my + (ms - TAG_SIZE * 1.1) / 2.0, TAG_SIZE / EM));
         host::font(BOLD | if mark::reads_rtl(title.0).unwrap_or(false) { RTL } else { 0 }, EM);
         host::text(title.0, 0.0, EM * 0.85, ink(0.85));
         after += title.1 + ms * 0.4;
     }
-    if !tags.is_empty() && TAG_SIZE * k >= 4.5 {
-        let label = tag_label(tags);
-        host::xf(&aff.at(x0 + mx + after, y0 + my + (ms - TAG_SIZE * 1.1) / 2.0, TAG_SIZE / EM));
+    if !tags.0.is_empty() && TAG_SIZE * k >= 4.5 {
+        let label = tag_label(tags.0);
+        host::xf(&aff.at(from_side(rtl, mx + after, tags.1), y0 + my + (ms - TAG_SIZE * 1.1) / 2.0, TAG_SIZE / EM));
         if styled.is_empty() {
             host::font(ITAL | if mark::reads_rtl(&label).unwrap_or(false) { RTL } else { 0 }, EM);
             host::text(&label, 0.0, EM * 0.85, ink(0.62));
@@ -423,6 +425,12 @@ fn level_frame(wide: f64) -> (f64, f64, f64, f64) {
     let (mx, my, ms) = MARK_AT;
     let h = TAG_SIZE * 1.6;
     (mx + ms * 1.25, my + (ms - h) / 2.0, (wide + TAG_SIZE * 0.9).max(h), h)
+}
+
+/// Where on a sheet something lies that is `a` from the edge where reading begins, and `w` wide.
+fn from_side(rtl: bool, a: f64, w: f64) -> f64 {
+    let (x0, _, x1, _) = sheet();
+    if rtl { x1 - a - w } else { x0 + a }
 }
 
 impl App {
@@ -461,9 +469,10 @@ impl App {
     }
     /// The frame of the level on a sheet of a die, as a box on the paper.
     pub fn level_box(&mut self, d: usize) -> (f64, f64, f64, f64) {
-        let (x0, y0, _, _) = sheet();
+        let y0 = sheet().1;
         let (bx, by, bw, bh) = level_frame(self.level_mark(d).1);
-        (x0 + bx, y0 + by, x0 + bx + bw, y0 + by + bh)
+        let x = from_side(self.rtl(), bx, bw);
+        (x, y0 + by, x + bw, y0 + by + bh)
     }
 
     pub fn draw(&mut self) {
@@ -837,7 +846,9 @@ impl App {
             Some(d) if !mini => self.mark_styles(d, f, &tags),
             _ => Vec::new(),
         };
-        draw_mark((&title, title_w), &tags, &styled, level.as_ref().map(|l| (l.0.as_str(), l.1)), f, aff, if mini { k * 1.6 } else { k });
+        let tags_w = if tags.is_empty() { 0.0 } else { self.tags_width(&tags, &styled) };
+        let rtl = self.rtl();
+        draw_mark((&title, title_w), (&tags, tags_w), &styled, level.as_ref().map(|l| (l.0.as_str(), l.1)), f, aff, if mini { k * 1.6 } else { k }, rtl);
         if let Some(d) = real {
             self.draw_content(d, f, aff, vb);
         }
@@ -1079,31 +1090,35 @@ impl App {
         if title.is_empty() { 0.0 } else { self.meas.width(BOLD, EM, title) * TAG_SIZE / EM }
     }
 
-    /// Where the tags of a sheet begin in its corner, after its title: a click from there on
-    /// is for them. (A sheet without tags: nowhere.)
-    pub fn tags_from(&mut self, d: usize, f: usize) -> f64 {
+    /// How wide the tags of a sheet are written there. (Tags in boxes of their own stand further apart.)
+    fn tags_width(&mut self, tags: &str, styled: &[(String, f64, f64, u32, u32)]) -> f64 {
+        let plain = self.meas.width(ITAL, EM, &tag_label(tags));
+        styled.last().map_or(plain, |last| plain.max(last.1 + last.2 + (last.4 >> 8) as f64 / 20.0)) * TAG_SIZE / EM
+    }
+
+    /// Is this place in the corner of a sheet on its tags, or beyond where they begin - after its title? A click
+    /// there is for them. (A sheet without tags: nowhere.)
+    pub fn over_tags(&mut self, d: usize, f: usize, a: f64) -> bool {
         if self.store.dice[d].faces[f].tags.is_empty() {
-            return f64::INFINITY;
+            return false;
         }
         let (mx, _, ms) = MARK_AT;
         let (bx, _, bw, _) = level_frame(self.level_mark(d).1);
         let title = self.store.dice[d].faces[f].title.clone();
         let tw = self.title_width(&title);
-        sheet().0 + bx.max(mx) + bw + ms * 0.15 + if tw > 0.0 { tw + ms * 0.4 } else { 0.0 }
+        let (x0, _, x1, _) = sheet();
+        let along = if self.rtl() { x1 - a } else { a - x0 };
+        along >= bx.max(mx) + bw + ms * 0.15 + if tw > 0.0 { tw + ms * 0.4 } else { 0.0 }
     }
 
     /// The corner mark of a sheet with its title and its tags, as a box on the paper: a click
     /// there asks for them.
     pub fn mark_box(&mut self, d: usize, f: usize) -> (f64, f64, f64, f64) {
         let (mx, my, ms) = MARK_AT;
-        let (x0, y0, _, _) = sheet();
-        let tags = tag_label(&self.store.dice[d].faces[f].tags);
-        let mut tw = if tags.is_empty() { 0.0 } else { ms * 0.3 + self.meas.width(ITAL, EM, &tags) * TAG_SIZE / EM };
-        // (tags in boxes of their own stand further apart)
-        let own = self.store.dice[d].faces[f].tags.clone();
-        if let Some(last) = self.mark_styles(d, f, &own).last() {
-            tw = tw.max(ms * 0.3 + (last.1 + last.2 + (last.4 >> 8) as f64 / 20.0) * TAG_SIZE / EM);
-        }
+        let y0 = sheet().1;
+        let tags = self.store.dice[d].faces[f].tags.clone();
+        let styled = self.mark_styles(d, f, &tags);
+        let mut tw = if tags.is_empty() { 0.0 } else { ms * 0.3 + self.tags_width(&tags, &styled) };
         // (the title stands before them)
         let title = self.store.dice[d].faces[f].title.clone();
         if !title.is_empty() {
@@ -1111,7 +1126,9 @@ impl App {
         }
         // (between the pips and the tags stands the level of the die, in its frame)
         let (bx, _, bw, _) = level_frame(self.level_mark(d).1);
-        (x0 + mx - ms * 0.2, y0 + my - ms * 0.2, x0 + bx + bw + tw.max(ms * 0.1), y0 + my + ms * 1.2)
+        let (from, wide) = (mx - ms * 0.2, bx + bw + tw.max(ms * 0.1) - (mx - ms * 0.2));
+        let x = from_side(self.rtl(), from, wide);
+        (x, y0 + my - ms * 0.2, x + wide, y0 + my + ms * 1.2)
     }
 
     /// The line the pen is drawing, as it will be: an arrow, once it has rested between two notes.
@@ -1992,6 +2009,20 @@ impl App {
         }
     }
 
+    /// Would a short thread that sets off from the word of a link, down or up, run across the next line of its note?
+    fn crossed(&mut self, l: &LinkRec, up: bool) -> bool {
+        let Origin::Block { id, s, e } = l.from else { return false };
+        let Some(bi) = self.store.block_at(l.die, l.face, id) else { return false };
+        let lay = self.layout_for(l.die, l.face, bi, self.is_editing(id));
+        let Some(i) = lay.items.iter().position(|it| it.depth == 0 && it.s >= s && it.e <= e) else { return false };
+        let Some(own) = lay.lines.iter().find(|n| (n.i0 as usize..n.i1 as usize).contains(&i)) else { return false };
+        let (from, to) = (lay.items[i].x - EM, lay.items[i].x + lay.items[i].w + EM);
+        lay.lines.iter().any(|n| {
+            let away = if up { own.top - n.top } else { n.top - own.top };
+            away > own.h * 0.5 && away < own.h * 1.9 && lay.items.get(n.i0 as usize..n.i1 as usize).unwrap_or(&[]).iter().any(|it| it.x < to && it.x + it.w > from)
+        })
+    }
+
     /// Seen from sheet `fc` of the drawn die `d` at `fr`, standing at `p`: which
     /// way (in view space) does one set off to get to sheet `face` of die `die`?
     /// Towards the edge behind which that sheet lies; towards the die in the
@@ -2150,6 +2181,7 @@ impl App {
             let mut boxes: Vec<Sim> = Vec::new();
             let ends: (bool, bool);
             let mut back = false;
+            let mut calm = false;
             match (sa, sb) {
                 (Some((fa, da, fca, a1, a2)), Some((fb, db, fcb, b1, b2))) if va && vb => {
                     if da == db && fca == fcb && (a1 - b1).hypot(a2 - b2) < 1e-9 {
@@ -2208,7 +2240,15 @@ impl App {
                     let (mut ux, mut uy) = (v.x * sx, -v.y * sy);
                     let n = ux.hypot(uy).max(1e-9);
                     (ux, uy) = (ux / n, uy / n);
-                    let len = (0.03 * fr.k).clamp(13.0, 24.0);
+                    let mut len = (0.03 * fr.k).clamp(13.0, 24.0);
+                    // (where it would run across the writing of its note it is no more than a tail under the word, that
+                    // points to the side it goes to; the pointer on it or on the word draws it out)
+                    calm = from_here && self.hot != Some(li) && self.crossed(&l, uy < -0.3);
+                    if calm {
+                        let n = 1.0f64.hypot(0.42);
+                        (ux, uy) = (if ux < 0.0 { -1.0 } else { 1.0 } / n, 0.42 / n);
+                        len = len.min(9.0);
+                    }
                     let (from, to_pt) = if from_here {
                         // it leaves the word through the gap between the lines; upwards, from the top of the word
                         let mut start = p;
@@ -2324,7 +2364,7 @@ impl App {
                     host::line_to(pts[last].0, pts[last].1);
                     host::line_to(pts[last].0 - ux * 8.0 + uy * 3.4, pts[last].1 - uy * 8.0 - ux * 3.4);
                     host::stroke(col, if loud { 2.0 } else { 1.2 });
-                } else {
+                } else if !calm {
                     host::begin();
                     host::circle(pts[last].0, pts[last].1, 2.6);
                     host::stroke(col, 1.2);
@@ -3319,17 +3359,9 @@ impl App {
         let on = self.die_in_view();
         let here = (on, Self::facing(&self.frame_of(on).m).0);
         // names of the notes, by die and sheet, from the top of the sheet down
-        // (die, sheet, how far down, which name)
-        let mut names: Vec<(usize, usize, f64, usize)> = Vec::new();
-        for (ti, (_, t)) in self.index.titles.iter().enumerate() {
-            let (die, face, y) = match *t {
-                Target::Block { die, face, id, .. } => (die, face, self.store.block(die, face, id).map(|b| b.y).unwrap_or(0.0)),
-                Target::Sketch { die, face, g } => (die, face, self.store.sketch_bbox(die, face, g).map(|b| b.1).unwrap_or(0.0)),
-                Target::Source(_) | Target::Face { .. } => continue,
-            };
-            names.push((die, face, y, ti));
-        }
-        names.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.total_cmp(&b.2)));
+        // (die, sheet, how far down and in, which name)
+        let mut names: Vec<(usize, usize, f64, f64, usize)> = self.index.titles.iter().enumerate().filter_map(|(ti, (_, t))| self.read_at(t).map(|(d, f, y, x)| (d, f, y, x, ti))).collect();
+        names.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.total_cmp(&b.2)).then(a.3.total_cmp(&b.3)));
         let titles = &self.index.titles;
         let called = self.die_names();
         let die_name = |d: usize| called[d].clone();
@@ -3361,7 +3393,7 @@ impl App {
                 let mut tallest = 0;
                 for (i, &f) in row.iter().enumerate() {
                     let from = names.partition_point(|n| (n.0, n.1) < (d, f));
-                    let mine: Vec<(String, Target)> = names[from..].iter().take_while(|n| n.0 == d && n.1 == f).take(4).map(|n| titles[n.3].clone()).collect();
+                    let mine: Vec<(String, Target)> = names[from..].iter().take_while(|n| n.0 == d && n.1 == f).take(4).map(|n| titles[n.4].clone()).collect();
                     let tags = tag_label(&self.store.dice[d].faces[f].tags);
                     let title = self.store.dice[d].faces[f].title.clone();
                     tallest = tallest.max(mine.len() + usize::from(!tags.is_empty()) + usize::from(!title.is_empty()));
@@ -3476,7 +3508,7 @@ impl App {
     }
 
     /// Words set in lines no wider than `width` - `most` lines of them, the last ending in dots.
-    fn fold(&mut self, text: &str, bits: u8, px: f64, width: f64, most: usize) -> Vec<String> {
+    pub(crate) fn fold(&mut self, text: &str, bits: u8, px: f64, width: f64, most: usize) -> Vec<String> {
         let mut lines: Vec<String> = Vec::new();
         'all: for para in text.lines() {
             let mut line = String::new();
@@ -3956,6 +3988,16 @@ impl App {
                 let said = fill(u.level_n, &self.level_said(d));
                 self.ui.push(Btn { x: ax - side, y: ay - grow, w: bx - ax + 2.0 * side, h: by - ay + 2.0 * grow, id: BtnId::Level, label: said, on: self.levels });
                 sheets = self.levels.then_some((d, f, (ax - side, ay - grow, by + grow)));
+                // (a small corner on the frame: there is more behind it)
+                let c = ((by - ay) * 0.24).clamp(3.0, 6.0);
+                let (cx, cy, c, up) = if self.rtl() { (ax + (by - ay) * 0.11, by - (by - ay) * 0.11, -c, c) } else { (bx - (by - ay) * 0.11, by - (by - ay) * 0.11, c, c) };
+                host::xf_id();
+                host::begin();
+                host::move_to(cx, cy - up);
+                host::line_to(cx, cy);
+                host::line_to(cx - c, cy);
+                host::close();
+                host::fill(ink(0.5));
             }
         } else {
             self.levels = false;
@@ -4363,6 +4405,7 @@ impl App {
         if self.talk.is_none() {
             self.draw_lists();
         }
+        self.draw_help();
         self.draw_preview();
         self.draw_review();
         // the microphone is on: said plainly, and a click ends it

@@ -664,6 +664,12 @@ pub enum BtnId {
     Home,
     Save,
     Help,
+    /// Of the card that tells how a notebook works, one of its parts; and the notes that tell more.
+    HelpPage(usize),
+    HelpNotes,
+    /// Into the die under the sheet in view, and out of the die it is a sheet of.
+    Into,
+    Out,
     Attach,
     /// Open or close the overview of all dice.
     Map,
@@ -1050,6 +1056,11 @@ pub struct App {
     pub tools: bool,
     pub compact: bool,
     pub more_in: Option<crate::menus::Group>,
+    /// The card that tells how a notebook works; and the button the pointer rests on, since when.
+    pub helping: Option<crate::help::Helping>,
+    pub rest_on: Option<(BtnId, f64)>,
+    /// What that button is said to do, as long as it is shown.
+    pub telling: &'static str,
     /// The name that stands beside a sign just now, while a finger rests on it or the pointer is over it.
     pub named: String,
     /// While painting: may live frames (pages, PDFs) be laid onto the paper, and
@@ -1275,6 +1286,9 @@ impl App {
             tools: false,
             compact: false,
             more_in: None,
+            helping: None,
+            rest_on: None,
+            telling: "",
             named: String::new(),
             frames_ok: false,
             here: 0,
@@ -1422,16 +1436,18 @@ impl App {
     /// The numbers of the notes, and of the lines of ink, that a notebook begins with -
     /// in whatever language: what is the notebook's own account of itself.
     pub fn first_keys(&self) -> (std::collections::HashSet<u64>, std::collections::HashSet<u64>) {
-        let (mut notes, mut ink) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+        let (mut notes, mut ink) = (crate::seed::EARLIER.iter().copied().collect::<std::collections::HashSet<u64>>(), std::collections::HashSet::new());
         for l in LANGS.iter() {
             let mut s = Store::new();
             s.sources = self.store.sources.clone();
-            crate::seed::plant(&mut s, &l.seed);
+            crate::seed::plant(&mut s, l);
             for f in s.dice.iter().flat_map(|d| d.faces.iter()) {
                 notes.extend(f.blocks.iter().map(|b| text_key(&b.text)));
                 ink.extend(f.strokes.iter().filter(|st| st.a == 0).map(|st| st.key()));
             }
         }
+        // (and its source, in the lines an earlier version showed it in)
+        notes.extend(self.store.all_blocks().filter(|b| crate::seed::shows_source(&b.text, &self.store.sources)).map(|b| text_key(&b.text)));
         (notes, ink)
     }
 
@@ -1464,7 +1480,7 @@ impl App {
             self.store.sources = sources;
             self.store.book = book;
             self.store.beside = beside;
-            crate::seed::plant(&mut self.store, &LANGS[i].seed);
+            crate::seed::plant(&mut self.store, &LANGS[i]);
             self.store.rev = rev;
             self.store.epoch = epoch;
             self.undo.clear();
@@ -1500,7 +1516,7 @@ impl App {
         std::iter::once(likely).chain(rest).find(|&i| {
             let mut s = Store::new();
             s.sources = self.store.sources.clone();
-            crate::seed::plant(&mut s, &LANGS[i].seed);
+            crate::seed::plant(&mut s, &LANGS[i]);
             s.same_notes(&self.store)
         })
     }
@@ -2047,7 +2063,7 @@ impl App {
                 self.store = Store::new();
                 self.store.sources = sources;
                 self.choose_lang();
-                crate::seed::plant(&mut self.store, &LANGS[self.lang].seed);
+                crate::seed::plant(&mut self.store, &LANGS[self.lang]);
                 // (a notebook that was made to begin without its account of itself)
                 if parsed.as_ref().is_some_and(|j| j.get("plain").num() != 0.0) {
                     self.hide_now();
@@ -2873,6 +2889,64 @@ impl App {
                 a >= x0 - e && a <= x1 + e && b >= y0 - e && b <= y1 + e
             })
         })
+    }
+
+    /// Is there a way into the die under the sheet in view, and one out of the die it is a sheet of? (The dice go on
+    /// without end - but not in a copy for readers: there it goes as far as there is something to read.)
+    pub fn can_into(&mut self) -> bool {
+        let d = self.die_in_view();
+        if !self.map_off() || d >= self.store.dice.len() || self.store.closed(d) {
+            return false;
+        }
+        match self.store.kid(d, slot_of(Self::facing(&self.frame_of(d).m).0, 0)) {
+            Some(k) => !self.store.closed(k) && !(self.store.ro && self.store.hollow(k)),
+            None => !self.store.ro,
+        }
+    }
+    pub fn can_out(&mut self) -> bool {
+        let d = self.die_in_view();
+        if !self.map_off() || d >= self.store.dice.len() {
+            return false;
+        }
+        let mut up = self.store.dice[d].parent;
+        while let Some((p, _)) = up.filter(|_| self.store.ro) {
+            if !self.store.dice[p].bare() {
+                return true;
+            }
+            up = self.store.dice[p].parent;
+        }
+        !self.store.ro
+    }
+
+    /// Into the die under the sheet in view: onto the sheet of it that is to be seen on the way there.
+    pub fn go_into(&mut self) -> bool {
+        if self.anim.is_some() || !self.can_into() {
+            return false;
+        }
+        self.blur();
+        let d = self.die_in_view();
+        let slot = slot_of(Self::facing(&self.frame_of(d).m).0, 0);
+        let k = self.store.ensure_child(d, slot);
+        let k = self.shown(k);
+        let f = Self::facing(&self.frame_of(k).m).0;
+        self.go_face(k, f);
+        true
+    }
+
+    /// Out of the die in view: onto the sheet it lies under.
+    pub fn go_out(&mut self) -> bool {
+        if self.anim.is_some() || !self.can_out() {
+            return false;
+        }
+        self.blur();
+        let d = self.die_in_view();
+        let turned = Quat::from_m3(&self.frame_of(d).m);
+        self.store.ensure_parent(d, turned);
+        match self.store.dice[d].parent {
+            Some((p, slot)) => self.go_face(p, slot_face(slot).0),
+            None => return false,
+        }
+        true
     }
 
     /// Down the column of the die in view, or up: to the die that lies beneath it - which
@@ -4056,6 +4130,12 @@ impl App {
         let groups: Vec<String> = self.ui.iter().filter(|b| matches!(b.id, BtnId::Group(Some(_)))).map(|b| format!("[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0)).collect();
         o.push_str(&format!(",\"compact\":{},\"more\":{},\"named\":\"{}\",\"groups\":[{}]", self.compact, self.more, self.named, groups.join(",")));
         // (and the buttons of what is done less often, by what they do)
+        o.push_str(",\"telling\":");
+        crate::json::esc(self.telling, &mut o);
+        if let Some(h) = self.helping {
+            let tabs: Vec<String> = self.ui.iter().filter(|b| matches!(b.id, BtnId::HelpPage(_))).map(|b| format!("[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0)).collect();
+            o.push_str(&format!(",\"helping\":{},\"help_pages\":[{}]", h.page, tabs.join(",")));
+        }
         let mut at = |name: &str, id: BtnId| {
             if let Some(b) = self.ui.iter().find(|b| b.id == id) {
                 o.push_str(&format!(",\"{name}\":[{},{}]", b.x + b.w / 2.0, b.y + b.h / 2.0));
@@ -4074,6 +4154,9 @@ impl App {
         at("attach_btn", BtnId::Attach);
         at("lang_btn", BtnId::Lang);
         at("help_btn", BtnId::Help);
+        at("notes_btn", BtnId::HelpNotes);
+        at("into_btn", BtnId::Into);
+        at("out_btn", BtnId::Out);
         at("above_btn", BtnId::Above);
         at("version_btn", BtnId::Version(0));
         at("restore_btn", BtnId::Restore);
@@ -4222,7 +4305,7 @@ impl App {
         crate::json::esc(&self.me, &mut o);
         // (the pips of the mark: beside them stands the level, which is pressed for something else)
         let mb = self.mark_box(d, f);
-        let (mx, my) = aff.apply(mb.0 + MARK_AT.2 * 0.7, (mb.1 + mb.3) / 2.0);
+        let (mx, my) = aff.apply(if self.rtl() { mb.2 - MARK_AT.2 * 0.7 } else { mb.0 + MARK_AT.2 * 0.7 }, (mb.1 + mb.3) / 2.0);
         let (map, sheet_style) = (self.map, self.sheet_style(d, f));
         o.push_str(&format!(",\"mark\":[{mx},{my}],\"map\":{map},\"map_scroll\":{:.1},\"sheet_style\":{sheet_style}", self.map_scroll));
         let sought = self.sought();
@@ -4330,6 +4413,10 @@ impl App {
             }
             o.push_str(&format!("{{\"x\":{:.1},\"y\":{:.1},\"w\":{:.1},\"h\":{:.1},\"on\":{},\"label\":", b.x, b.y, b.w, b.h, b.on));
             crate::json::esc(&b.label, &mut o);
+            if let Some(tell) = self.told(b.id) {
+                o.push_str(",\"tell\":");
+                crate::json::esc(tell, &mut o);
+            }
             o.push('}');
         }
         o.push_str("],\"notes\":[");

@@ -1,6 +1,6 @@
 //! Français.
 
-use crate::i18n::{Lang, Seed, Ui};
+use crate::i18n::{Help, Lang, Seed, Ui};
 
 pub static LANG: Lang = Lang {
     code: "fr",
@@ -104,6 +104,8 @@ pub static LANG: Lang = Lang {
         file: "fichier",
         plugins: "plugins",
         help_me: "aide",
+        die_into: "dans le dé sous cette feuille",
+        die_out: "hors de ce dé",
         new_die: "nouveau dé",
         move_to: "déplacer",
         above: "au-dessus",
@@ -159,29 +161,130 @@ pub static LANG: Lang = Lang {
         aria: "Kubushka : un carnet sur un dé",
         file_kind: "Carnet Kubushka",
     },
+    help: Help {
+        title: "Comment marche un carnet",
+        idea: "L’idée",
+        about: "Se déplacer",
+        writing: "Écrire",
+        sheet: "Une feuille",
+        sheet_is: "est une page. Écrivez et dessinez où vous voulez.",
+        die: "Un dé",
+        die_is: "porte six feuilles, comme un dossier contient des pages.",
+        under: "Un dé sous une feuille",
+        under_is: "se trouve sous le milieu de chacune : un dossier dans le dossier. Il y a donc toujours de la place.",
+        beneath: "Un dé au-dessous d’un dé",
+        beneath_is: "est aussi grand que lui et porte six feuilles de plus.",
+        level: "Le nombre dans le coin",
+        level_is: "est le niveau : de combien de dés vous êtes descendu.",
+        six: "une autre feuille de ce dé",
+        six_how: "appuyez sur le nombre dans le coin de la feuille",
+        next: "la feuille d’à côté",
+        next_m: "Ctrl + flèche, ou Ctrl + glisser",
+        next_t: "déplacez deux doigts ensemble sur le verre",
+        wheel_in: "Ctrl + molette, vers l’avant",
+        into_t: "écartez deux doigts au milieu de la feuille, jusqu’à ce que le dé remplisse la fenêtre",
+        wheel_out: "Ctrl + molette, vers l’arrière",
+        out_t: "rapprochez deux doigts sur une feuille entière",
+        small: "petits caractères",
+        small_m: "Alt + molette les rapproche, la molette seule fait glisser",
+        small_t: "écartez deux doigts ; un doigt fait glisser",
+        new_note: "une nouvelle note",
+        new_m: "cliquez sur le papier libre et écrivez",
+        new_t: "touchez le papier libre et écrivez",
+        new_a: "gardez un doigt immobile sur le papier libre",
+        change: "modifier une note",
+        change_m: "cliquez dedans, ou sur le petit crayon à côté",
+        change_t: "touchez-la, ou le petit crayon à côté",
+        change_a: "touchez le petit crayon à côté",
+        shape: "titre, liste, case à cocher, gras",
+        link: "un lien vers une autre note",
+        link_how: "écrivez [[ et choisissez un nom",
+        menu: "ce qu’on peut faire d’une note",
+        menu_m: "le bouton droit de la souris dessus",
+        menu_t: "gardez un doigt dessus",
+        moving: "déplacer une note, une image, de l’encre",
+        moving_m: "faites-la glisser",
+        moving_t: "gardez un doigt dessus, puis déplacez-le",
+        several: "en choisir plusieurs",
+        several_m: "tracez un tour autour d’elles sur le papier libre",
+        several_t: "prenez le lasso et tracez un tour autour d’elles",
+        undo_m: "Ctrl + Z, autant de fois que vous voulez",
+        undo_t: "autant de fois que vous voulez",
+        rest_m: "Laissez le pointeur sur un bouton : il dit ce qu’il fait.",
+        rest_t: "Gardez un doigt sur un bouton : il dit ce qu’il fait.",
+        more: "la suite, dans les premières notes",
+        t_write: "cliquez sur le papier libre et écrivez là",
+        t_draw: "le pointeur est une plume",
+        t_lasso: "tracez un tour autour de notes et d’encre pour les choisir ensemble",
+        t_back: "là où vous étiez avant",
+        t_find: "notes et feuilles, d’après les mots qu’elles portent",
+        t_today: "la note du jour ; elle commence s’il n’y en a pas",
+        t_home: "remet la feuille droite et la montre en entier",
+        t_map: "tous les dés et leurs feuilles d’un coup d’œil",
+        t_present: "un exposé : une feuille après l’autre, sans les outils",
+        t_review: "interroge les cartes du jour – des lignes comme question :: réponse",
+        t_attach: "met une image, un son, un film ou un fichier dans le carnet",
+        t_save: "écrit tout dans le fichier du carnet",
+        t_help: "comment marche un carnet",
+        t_level: "les six feuilles de ce dé, et le chemin vers les autres",
+        t_threads: "les lignes qui vont du lien à la note",
+        t_into: "le dé plus petit sous le milieu de cette feuille, avec ses six feuilles",
+        t_out: "retour à la feuille sous laquelle se trouve ce dé",
+        t_beneath: "un dé aussi grand que celui-ci, avec six feuilles de plus",
+        t_above: "remonte au dé au-dessus de celui-ci",
+        t_roll: "va à une note, au hasard",
+        t_room: "le plan dans l’espace : tournez-le et volez vers une feuille",
+        t_tree: "le plan en liste de noms, comme des dossiers",
+        t_record: "garde en note ce qui est dit au micro",
+        t_import_md: "fait une note de chaque fichier Markdown",
+        t_workings: "retire de la vue les premières notes et le programme ; rien n’est perdu",
+        t_share: "passe le carnet à une autre application",
+        t_history: "chaque enregistrement est gardé : regardez-en un ancien, ou reprenez-le",
+        t_merge: "reprend ce qui a été changé dans une autre copie de ce carnet",
+        t_lock: "chiffre le fichier et demande un mot de passe",
+        t_export_md: "les notes de ce dé en fichiers Markdown",
+        t_reader_copy: "un carnet qu’on peut lire, mais pas modifier",
+        t_export_die: "ce dé en carnet à part",
+        t_print: "une diapositive par page",
+        t_run_modules: "laisse tourner les petits programmes de ce carnet",
+        t_extract: "déplace les mots dans une note à eux",
+        t_connect: "cliquez ensuite sur ce vers quoi cela doit mener",
+        t_name: "un nom pour ce dessin, afin que les liens le trouvent",
+        t_reference: "copie un renvoi à cet endroit précis",
+        t_send_to: "le déplace sur une autre feuille",
+        t_plugins: "ce que proposent les petits programmes de ce carnet",
+        t_die_menu: "le renommer, le déplacer, le supprimer, ou en créer un à côté",
+    },
     seed: Seed {
         home: "Kubushka",
         motto: "Devise",
         spiral: "spirale",
         scale: 0.92,
         kubushka: "# Kubushka
-*un carnet sur un dé — et un quine*
+*un carnet sur un dé*
 
-Chaque face est une feuille de papier. **Cliquez n’importe où et écrivez.** Le Markdown fonctionne, tout comme les [[Liens]], les rétroliens et la transclusion. Choisissez **dessiner** ci-dessous et le pointeur devient une plume, de la même encre. Tout ce qui est ici — ces mots, le dé, le programme qui le dessine — tient dans un seul fichier, et **enregistrer** réécrit ce fichier, lui-même compris.",
-        turning: "## Tourner et zoomer
-- **Ctrl + glisser** tourne le dé ; relâchez, et la face suivante se pose, à l’endroit, sur toute la fenêtre
-- **Ctrl + flèches** passent à la face voisine
-- **Ctrl + molette**, ou un pincement, entre dans le dé posé sous la feuille — et en ressort
-- **Alt + molette** est une loupe pour les petits caractères ; la molette seule déplace la vue
-- au toucher : un doigt déplace la vue, deux tournent et zooment ; un doigt posé sur une note la saisit, sur un outil il en montre le nom ; un appui bref rapproche les petits caractères
-- ce qui a été écrit dans une fenêtre plus large se voit en entier dans une étroite, en plus petit
-- **recadrer** remet la feuille d’aplomb ; sur un téléphone, il montre la feuille entière",
-        wells: "## Un dé par feuille
-Sous le milieu de chaque feuille se trouve un dé plus petit, avec six feuilles à lui. Il ne se montre qu’en chemin : **Ctrl + molette**, et vous êtes dessus. Dézoomez, et ce dé-ci se révèle posé sous une feuille lui aussi. Cela continue dans les deux sens. Et **Page suivante** mène à un dé *sous* celui-ci — aussi grand que lui, six feuilles de plus — et **Page précédente** en remonte (au doigt : sous **⋯**).",
-        where_to: "## Où aller
-Les points dans le coin comptent les feuilles. [[Écrire]] est sur le deux, [[Liens]] sur le trois, [[Dessiner]] sur le quatre, [[Des dés dans les dés]] sur le cinq, et le [[Colophon]] — avec le code source du programme — sur le six. Cliquez sur un nom, ou sur le fil qui en part ; le **plan** montre tous les dés d’un coup — et, avec **3D**, dans l’espace : glissez pour tourner, cliquez sur une feuille ou un fil pour y voler. Les étiquettes d’une feuille y sont écrites sur la feuille. **C** amène au milieu le dé sous le pointeur, et l’espace tourne alors autour de lui. Le cercle au-dessus d’un dé ouvre son menu : le renommer, le déplacer, le supprimer.
+Ceci est une feuille de papier. **Cliquez à un endroit libre et écrivez** — sur Android, gardez-y un doigt. Avec **dessiner**, le pointeur est une plume, et **enregistrer** garde le tout dans ce seul fichier.
 
-![[Devise]]",
+**?** montre comment tout se fait, à la souris ou aux doigts. Sur un téléphone, c’est sous **⋯**.",
+        turning: "## Se déplacer
+- **Une autre feuille** : appuyez sur le nombre dans le coin et choisissez. Ou **Ctrl + flèche** ; ou déplacez deux doigts ensemble.
+- **Dans le dé sous une feuille** : **Ctrl + molette**, ou **I** ; ou écartez deux doigts au milieu de la feuille.
+- **En ressortir** : dans l’autre sens, ou **O** ; ou rapprochez deux doigts.
+- **Un dé au-dessous de celui-ci**, avec six feuilles de plus : **Page suivante**, et **Page précédente** pour remonter.
+- **Les petits caractères** se rapprochent avec **Alt + molette**, ou avec deux doigts. La molette seule, ou un doigt, fait glisser la vue.
+
+Perdu ? Le **plan** montre tout ce qu’il y a, **retour** mène là où vous étiez, **recadrer** remet la feuille droite.",
+        wells: "## Comment c’est fait
+- Une **feuille** est une page, comme celle-ci.
+- Un **dé** porte six feuilles, comme un dossier contient des pages.
+- Sous le milieu de chaque feuille se trouve un autre dé : un dossier dans le dossier. Il y a donc toujours de la place.
+- Le nombre dans le coin est le **niveau** : de combien de dés vous êtes descendu. Ce dé est au niveau 0.",
+        where_to: "## Que regarder ensuite
+- [[Écrire]] : notes, listes, choisir et déplacer
+- [[Liens]] : de note en note — et tableaux, cartes, graphiques
+- [[Dessiner]] : la plume
+- [[Des dés dans les dés]] : plus de place, et les niveaux
+- [[Colophon]] : comment tout cela est fait ; le fichier contient son propre code source",
         writing: "# Écrire
 Cliquez sur du papier vide et écrivez. Cliquez dans une note pour la modifier : tant que le curseur s’y trouve, le balisage est visible ; quand vous la quittez, il devient typographie. Le petit crayon à côté d’une note fait de même — même là où un clic dans la note suivrait un lien ou cocherait une case.
 
@@ -192,14 +295,17 @@ Cliquez sur du papier vide et écrivez. Cliquez dans une note pour la modifier :
   - **Tab** décale une ligne, et un plan se dessine
 
 Les lettres ont la taille qu’elles avaient à l’écran quand vous avez commencé la note. Zoomez et vous écrivez petit — dans la marge d’un mot, si le cœur vous en dit.",
-        selecting: "## Sélectionner
-Glissez sur des mots pour les sélectionner. Un double clic prend le mot, un troisième clic toute la note. Ou partez du papier vide et lancez un **lasso** autour de mots et d’encre ; l’outil *lasso* le fait partout, le bouton droit de la souris aussi.
+        selecting: "## Choisir et déplacer
+- **Des mots** : glissez dessus. Un deuxième clic prend le mot, un troisième toute la note.
+- **Une note** : le bouton droit de la souris, ou un doigt qui reste dessus.
+- **Plusieurs** : tracez un tour autour d’elles sur le papier vide, ou prenez le **lasso**.
+- **Déplacer** : faites glisser une note, une image, un dessin. Pendant que vous écrivez dans une note, les deux poignées à ses côtés la déplacent et règlent sa largeur.
+- **Emporter** : **Ctrl + C** copie, **Ctrl + X** coupe, **Ctrl + V** dépose, sur une autre feuille aussi. Des mots marqués sur une page web se glissent sur le papier.
+- **Revenir en arrière** : **Ctrl + Z**.
 
-Une rangée d’outils apparaît. **G** *I* ~~B~~ ==S== `code` font ce qu’ils disent, **[[ ]]** fait des mots un lien, **relier** demande vers quoi ils doivent pointer, **extraire** les déplace dans une note à eux.
+Ce qui est choisi a une rangée d’outils : **[[ ]]** fait des mots un lien, **relier** demande où ils doivent mener, **extraire** les met dans une note à eux, **envoyer vers** envoie une note sur une autre feuille.
 
-Sous Android, garde un doigt immobile sur du papier vide : une note y commence. Un doigt posé sur une note la sélectionne ; un appui bref sur la note sélectionnée — ou sur son crayon — y écrit. La note s’ouvre alors dans le champ de texte du téléphone lui-même, assez près pour être lue : les poignées du téléphone y sélectionnent des mots, et son menu coupe, copie et colle. Un appui bref à côté de la note la quitte.
-
-Fais glisser une note, une image ou un dessin : ils se déplacent. Dans la note où tu écris, glisser sélectionne des mots ; les deux poignées sur ses côtés la déplacent et règlent sa largeur. **Ctrl + Z** annule. **Ctrl + C** copie la sélection, **Ctrl + X** la coupe, et **Ctrl + V** la dépose là où se trouve le pointeur — sur une autre feuille aussi. Des mots sélectionnés sur une page web se glissent sur le papier : ils deviennent une note.",
+Sur Android, gardez un doigt sur le papier vide : une note y commence. Touchez une note choisie, ou son crayon, pour y écrire — dans le champ de texte du téléphone, avec le menu du téléphone. Touchez à côté pour la quitter.",
         media_hint: "Images, son et film se posent aussi sur le papier — voir [[Images, son, film]], sur le dé posé sous cette feuille.",
         styles: "## Styles
 Un bloc entre trois accents graves suivi de `css` est une feuille de style pour tout le carnet. Elle atteint les notes par leurs étiquettes (`data-tag`), leurs titres (`data-title`), ou toutes à la fois (`.note`) :
@@ -396,7 +502,7 @@ Un programme venu d'ailleurs attend. D'ici là, une note affiche *⋯ → lancer
         links: "# Liens
 `[[Nom]]` mène à la note dont le titre est *Nom*. S’il n’y en a pas encore, suivre le lien la commence. `[[Nom|d’autres mots]]` affiche d’autres mots, `#étiquette` abrège `[[étiquette]]`, et `((b7))` désigne un seul bloc — **réf** copie un tel pointeur. Pendant que vous écrivez un lien, les noms vers lesquels il pourrait mener sont proposés sous le curseur : **↑ ↓** choisissent, **Entrée** ou **Tab** en écrit un, un clic ou un toucher aussi ; **Échap** les renvoie.
 
-Chaque lien est aussi un **fil**, tendu du mot à sa note — ou qui part vers elle, quand elle est hors de vue. Cliquez sur un fil pour le suivre ; **retour** vous ramène. Le carré au fil, dans le coin, masque tous les fils, puis les montre de nouveau. Sur un téléphone, le carré d’à côté prend tout l’écran.",
+Chaque lien est aussi un **fil**, tendu du mot à sa note — ou qui part vers elle, quand elle est hors de vue. Cliquez sur un fil pour le suivre ; **retour** vous ramène. Le carré au fil, dans le coin, masque tous les fils, puis les montre de nouveau ; sur un téléphone, il est sous **⋯ → affichage**.",
         backlinks: "## Rétroliens
 Placez le curseur dans une note : les notes qui pointent *vers* elle s’affichent à son coin supérieur droit, chacune avec la ligne où se trouve son lien. Presque tout pointe vers [[Kubushka]].",
         transclusion: "## Transclusion
@@ -415,7 +521,9 @@ Chaque feuille a un dé sous son milieu. Il se montre quand on y entre.",
         spin: "**Ctrl + glisser** tourne le dé qui se trouve sous le pointeur : celui où vous êtes, ou le petit au milieu, tant qu’il est visible. Ses faces se posent toujours à l’endroit.",
         zoom_out: "*Dézoomez*, et ce dé repose lui aussi sous une feuille.",
         levels: "## Niveaux
-Le dé par lequel un carnet commence est le **niveau 0** : chaque pas vers l’intérieur compte un de plus, chaque pas vers l’extérieur un de moins. Le nombre figure dans un petit cadre, dans le coin de chaque feuille. Appuyez dessus pour voir les six feuilles de ce dé, le plan en **2D** et en **3D**, et les niveaux sur le chemin qui traverse cette feuille. Un dé se déplace dans le plan : son menu — **⋮**, ou en 3D le cercle au-dessus de lui — montre en images où il peut aller : au-dessus d’un autre, en dessous, sous une feuille, d’un niveau vers l’intérieur ou l’extérieur.",
+Le dé par lequel un carnet commence est le **niveau 0** : chaque pas vers l’intérieur compte un de plus, chaque pas vers l’extérieur un de moins. Le nombre figure dans un petit cadre, dans le coin de chaque feuille. Appuyez dessus pour voir les six feuilles de ce dé, le plan en **2D** et en **3D**, et les niveaux sur le chemin qui traverse cette feuille. Un dé se déplace dans le plan : son menu — **⋮**, ou en 3D le cercle au-dessus de lui — montre en images où il peut aller : au-dessus d’un autre, en dessous, sous une feuille, d’un niveau vers l’intérieur ou l’extérieur.
+
+**3D** : glissez pour tourner, cliquez sur une feuille ou un fil pour y voler. Les étiquettes d’une feuille y sont écrites sur la feuille. **C** amène au milieu le dé sous le pointeur, et l’espace tourne alors autour de lui. Le cercle au-dessus d’un dé ouvre son menu : le renommer, le déplacer, le supprimer.",
         inside: "# Dedans
 Vous êtes sur un dé posé sous une feuille du dé d’où vous venez. Sous ses six feuilles reposent aussi des dés.
 

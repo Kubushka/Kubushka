@@ -3,7 +3,7 @@
 //! on the dice in the six wells of the last face.
 
 use crate::geom::*;
-use crate::i18n::Seed;
+use crate::i18n::{Lang, Seed};
 use crate::model::*;
 
 /// The pieces of program a fresh notebook carries, as examples (see `plant`): a module
@@ -114,6 +114,26 @@ pub const CODE: [(&str, &str); 12] = [
     ("module", PIXELS),
 ];
 
+/// The notes a notebook began with up to 0.4.0 and that say it otherwise now (as `text_key` numbers them, a line for
+/// each language): a notebook made then still knows them for its own account of itself, and can put them out of sight.
+#[rustfmt::skip]
+pub const EARLIER: [u64; 98] = [
+    0xf4698e561333fbb4, 0xefc8635a2e5c4957, 0x2226f0108501caa9, 0x18335c9c99c5394c, 0x5ce70e626eb85250, 0xb52d7fddfe4b4b2b, 0xea187d7661c3edc4,
+    0x9539d6307e3d60aa, 0x867ccebaae35ef90, 0x2d8d927e8d395840, 0x6173e246b3157a22, 0xdb731d59c60847aa, 0x27f0f763515fa451, 0x1d11d2cdf705401c,
+    0x75888cae9da38c59, 0x8d66d1393fcf466e, 0x374d2d42c75f0862, 0xdc602f42c5d68319, 0xacf59df685b40594, 0x012bc34c8e89d75c, 0x67873223dec5563c,
+    0xf7ee57695616c78f, 0xc0e0aef06658dfaf, 0x8614046e58c8a417, 0x7ebe00a42c6f219b, 0x88f3f791d4265fed, 0x690438566d40e3fe, 0x923a3e8a91b91a6f,
+    0xf5d3b6c061ce4a85, 0x6ee3567678bebd82, 0x2f2a5b59a6dacda2, 0xec0db64f68f8d52f, 0x8afbe0fb417243af, 0x58d741fe51ee4760, 0xfb5635a6eb24a5c8,
+    0x70361feda9cb3173, 0xde61afebafb7510f, 0xbc7f74e83bf870ee, 0xa02bc4b3b5e2bd7c, 0x6bed519bc343daa8, 0x9003c0b3ae4c9c96, 0x95cebf870090a527,
+    0x8dbf3a9b7f6e81d7, 0xad6e93bf797cb5fe, 0x4d20aa418159e30f, 0x43286441a0ae6c22, 0x12c59ab73b187436, 0x4b4639d70d396c3c, 0x835b8df4d125edd4,
+    0x774de99b48edd3ec, 0xf991a57d5d064a73, 0xadcc9858932155da, 0x757d56b21c725f1c, 0x356c881725ddea5f, 0x3e6b3c40847f9c33, 0x35be8f49c52feef0,
+    0x41e8e3dc504d341a, 0x6798f35988de7455, 0x9385ad78db116e1b, 0xe7aef09fc0a2903e, 0x8e83146156be06b9, 0xaed4150d06528ee5, 0x1b957af3f4e9871b,
+    0x8eb334248927d7c1, 0x299d2a9f2849fd53, 0x5ea5d49243de1d50, 0xabbbbc0d42e30737, 0x88e8f0e0fc8f280c, 0x55c0a686496e8ef5, 0x794441b8866af216,
+    0x58c42af8bbdb8f32, 0xd1406caee386ef40, 0x8aab727d2f58e926, 0x9ba45258888f749b, 0xe805b602a4792ef8, 0xc75b90a39b4292f6, 0xcc3cf97db21c799c,
+    0xe7e2479079efaaa0, 0x3ff9737a33f73266, 0x72394d9c3fb90b08, 0x1694d308b32a4304, 0x65ddd1a9b02306e1, 0x6f9aff447e22de29, 0x9005d811eca52b35,
+    0x5212018cbd68c8e5, 0x96333eb8e78e3988, 0x5ecee4f54446ea24, 0x3a838f6adab494a1, 0x6bb19423a518bf69, 0xcb90463fb1053bc3, 0x6c36674cd5360fe4,
+    0x3ec782e1f23fbae6, 0xa499e3f297ebdce9, 0x18e7b6e049a066af, 0x47f708e1e8ff4615, 0x6abe787188b0ad2f, 0xc6d45b44a6907dc8, 0xaa91bdf10f71a824,
+];
+
 /// A piece of program with the words of a language in it.
 fn worded(src: &str, t: &Seed) -> String {
     src.replace("{sort}", t.mod_sort).replace("{ics}", t.mod_ics).replace("{csv}", t.mod_csv)
@@ -131,33 +151,36 @@ pub fn own_code(src: &str) -> bool {
 }
 
 #[inline(never)]
-pub fn plant(s: &mut Store, t: &Seed) {
+pub fn plant(s: &mut Store, lang: &Lang) {
+    let t = &lang.seed;
     let r = 0;
     let z = t.scale;
-    // Every sheet has its well in the middle and its mark in the top corner;
-    // the notes are set around them.
+    // Every sheet has its well in the middle and its mark in the top corner; the notes are set around
+    // them, in two columns: a wide window shows both, and a phone the one or the other, whole. (Placed as they are
+    // for a reader who begins at the left; where reading begins at the right, all of it is turned about below.)
+    let (l, c, w) = (0.04, 0.585, 0.375);
     // one
-    s.add_block(r, 0, 0.08, 0.07, 0.84, 0.0205 * z, t.kubushka);
-    s.add_block(r, 0, 0.045, 0.325, 0.365, 0.0155 * z, t.turning);
-    s.add_block(r, 0, 0.615, 0.325, 0.325, 0.0178 * z, t.wells);
-    s.add_block(r, 0, 0.08, 0.705, 0.84, 0.0178 * z, t.where_to);
+    s.add_block(r, 0, l, 0.07, w, 0.0205 * z, t.kubushka);
+    s.add_block(r, 0, l, 0.55, w, 0.0178 * z, t.where_to);
+    s.add_block(r, 0, c, 0.07, w, 0.0172 * z, t.wells);
+    s.add_block(r, 0, c, 0.43, w, 0.0162 * z, t.turning);
     // two
-    s.add_block(r, 1, 0.08, 0.07, 0.84, 0.0182 * z, t.writing);
-    s.add_block(r, 1, 0.07, 0.445, 0.325, 0.0178 * z, t.media_hint);
-    s.add_block(r, 1, 0.615, 0.435, 0.325, 0.0132 * z, t.keys);
-    s.add_block(r, 1, 0.08, 0.635, 0.84, 0.0182 * z, t.selecting);
+    s.add_block(r, 1, l, 0.07, w, 0.0172 * z, t.writing);
+    s.add_block(r, 1, l, 0.585, w, 0.0172 * z, t.media_hint);
+    s.add_block(r, 1, l, 0.7, w, 0.0145 * z, t.keys);
+    s.add_block(r, 1, c, 0.07, w, 0.0162 * z, t.selecting);
     let album = s.ensure_child(r, 1);
     let (words, picture) = t.media.rsplit_once('\n').unwrap_or((t.media, ""));
-    s.add_block(album, 0, 0.08, 0.07, 0.84, 0.019 * z, words);
-    s.add_block(album, 0, 0.10, 0.60, 0.22, 0.03, picture);
+    s.add_block(album, 0, l, 0.08, w, 0.0178 * z, words);
+    s.add_block(album, 0, 0.66, 0.12, 0.22, 0.03, picture);
     // (the note on styles says where sheets are told about)
     let heading = |note: &str| note.lines().next().unwrap_or("").trim_start_matches('#').trim().to_string();
     s.add_block(album, 1, 0.06, 0.08, 0.34, 0.021 * z, &format!("{}\n\n→ [[{}]] · [[{}]] · [[{}]]", t.styles, heading(t.sheets), heading(t.sheet_ways), heading(t.talks)));
     // a talk to try: the note on talks lists the sheets of the first die, and one single note
     let tour: Vec<String> = [t.home.to_string(), heading(t.writing), heading(t.links), t.motto.to_string(), heading(t.drawing), heading(t.dice)].iter().enumerate().map(|(i, n)| format!("{}. [[{}]]", i + 1, n)).collect();
     let (told, invite) = t.talks.rsplit_once("\n\n").unwrap_or((t.talks, ""));
-    s.add_block(album, 4, 0.08, 0.07, 0.84, 0.0185 * z, told);
-    s.add_block(album, 4, 0.08, 0.62, 0.5, 0.0185 * z, &format!("{}\n\n{}", invite, tour.join("\n")));
+    s.add_block(album, 4, l, 0.08, w, 0.0185 * z, told);
+    s.add_block(album, 4, c, 0.08, w, 0.0185 * z, &format!("{}\n\n{}", invite, tour.join("\n")));
     s.add_block(album, 1, 0.61, 0.2, 0.3, 0.024 * z, t.styled);
     s.add_block(album, 2, 0.06, 0.08, 0.36, 0.0205 * z, t.lists);
     // beside it, lists at work: each filter as it is written, and under it what it finds here
@@ -189,10 +212,10 @@ pub fn plant(s: &mut Store, t: &Seed) {
     );
     s.add_block(album, 3, 0.6, 0.1, 0.37, 0.0175 * z, &ways);
     // three
-    s.add_block(r, 2, 0.08, 0.07, 0.84, 0.019 * z, t.links);
-    s.add_block(r, 2, 0.07, 0.385, 0.325, 0.0178 * z, t.backlinks);
-    s.add_block(r, 2, 0.615, 0.385, 0.315, 0.0178 * z, t.transclusion);
-    s.add_block(r, 2, 0.08, 0.74, 0.6, 0.0195 * z, t.motto_note);
+    s.add_block(r, 2, l, 0.07, w, 0.0172 * z, t.links);
+    s.add_block(r, 2, c, 0.07, w, 0.0178 * z, t.backlinks);
+    s.add_block(r, 2, c, 0.33, w, 0.0178 * z, t.transclusion);
+    s.add_block(r, 2, l, 0.79, w, 0.0195 * z, t.motto_note);
     // on the die in its well: what a notebook is put to work with, each with something to try
     let work = s.ensure_child(r, 2);
     // (each says where what goes further is told)
@@ -276,29 +299,52 @@ pub fn plant(s: &mut Store, t: &Seed) {
     s.add_block(safe, 5, 0.05, 0.07, 0.36, size, &format!("{}\n\n```pixels\n.#.#.\n#####\n.###.\n..#..\n```\n\n{}", t.mod_block, fence(11)));
     // (and from the sheet of links, the way there)
     let ways: Vec<String> = [t.tables, t.templates, t.formulas, t.pen, t.mod_intro].iter().map(|n| format!("[[{}]]", heading(n))).collect();
-    s.add_block(r, 2, 0.72, 0.76, 0.23, 0.0165 * z, &format!("→ {}", ways.join(" · ")));
+    s.add_block(r, 2, c, 0.79, w, 0.0178 * z, &format!("→ {}", ways.join(" · ")));
     // four
-    s.add_block(r, 3, 0.08, 0.07, 0.56, 0.0185 * z, t.drawing);
-    s.add_block(r, 3, 0.07, 0.27, 0.325, 0.0178 * z, t.sketches);
-    s.add_block(r, 3, 0.50, 0.72, 0.42, 0.0185 * z, t.inklink);
-    spiral(s, r, 3, 0.775, 0.37, 0.085, t);
-    arrow(s, r, 3, (0.69, 0.705), (0.77, 0.475));
+    s.add_block(r, 3, l, 0.07, w, 0.0185 * z, t.drawing);
+    s.add_block(r, 3, l, 0.34, 0.34, 0.0178 * z, t.sketches);
+    s.add_block(r, 3, c, 0.72, w, 0.0185 * z, t.inklink);
+    spiral(s, r, 3, if lang.rtl { 1.0 - 0.775 } else { 0.775 }, 0.37, 0.085, t);
+    arrow(s, r, 3, (0.69, 0.705), (0.77, 0.475), lang.rtl);
     // five
-    s.add_block(r, 4, 0.08, 0.07, 0.6, 0.0185 * z, t.dice);
-    s.add_block(r, 4, 0.07, 0.33, 0.325, 0.0185 * z, t.zoom_in);
-    s.add_block(r, 4, 0.615, 0.33, 0.315, 0.0185 * z, t.spin);
-    s.add_block(r, 4, 0.08, 0.70, 0.6, 0.0185 * z, t.zoom_out);
+    s.add_block(r, 4, l, 0.07, w, 0.0185 * z, t.dice);
+    s.add_block(r, 4, l, 0.3, w, 0.0185 * z, t.zoom_in);
+    s.add_block(r, 4, c, 0.3, w, 0.0185 * z, t.spin);
+    s.add_block(r, 4, l, 0.7, w, 0.0185 * z, t.zoom_out);
     let inner = s.ensure_child(r, 4);
-    s.add_block(inner, 0, 0.08, 0.08, 0.84, 0.032 * z, t.inside);
+    s.add_block(inner, 0, l, 0.08, w, 0.024 * z, t.inside);
     // (this die is one level in: here the levels are told of)
-    s.add_block(inner, 0, 0.08, 0.63, 0.84, 0.0185 * z, t.levels);
+    s.add_block(inner, 0, c, 0.08, w, 0.0178 * z, t.levels);
     // six
     let mut colophon = String::from(t.colophon);
     let names: Vec<String> = s.sources.iter().map(|(p, _)| format!("[[{}]]", short(p))).collect();
     colophon.push_str(&names.join(" · "));
-    s.add_block(r, 5, 0.08, 0.07, 0.84, 0.0165 * z, &colophon);
-    s.add_block(r, 5, 0.08, 0.66, 0.84, 0.0175 * z, t.made);
+    s.add_block(r, 5, l, 0.07, w, 0.0162 * z, &colophon);
+    s.add_block(r, 5, c, 0.07, w, 0.0172 * z, t.made);
+    if lang.rtl {
+        for face in s.dice.iter_mut().flat_map(|d| d.faces.iter_mut()) {
+            for b in face.blocks.iter_mut() {
+                b.x = 1.0 - b.x - b.w;
+            }
+        }
+    }
     sources(s, r);
+}
+
+/// Is this a note in which a notebook shows its own source - as this version wrote it, or an earlier one? The lines
+/// a file has, and which files there are, change from version to version; how such a note looks does not: a stretch
+/// of a source file and nothing else, the list of the files on a sheet of the shelf, the colophon with all their names.
+pub fn shows_source(text: &str, sources: &[(String, String)]) -> bool {
+    let name = |link: &str| link.strip_prefix("[[").and_then(|l| l.strip_suffix("]]")).filter(|n| !n.is_empty() && !n.contains(['[', ']', '|'])).map(str::to_string);
+    if let Some((_, lines)) = text.strip_prefix("![[$:/").and_then(|t| t.strip_suffix("]]")).filter(|t| !t.contains(['[', ']', '\n'])).and_then(|t| t.rsplit_once(':')) {
+        return lines.split_once('-').is_some_and(|(a, b)| a.parse::<usize>().is_ok() && b.parse::<usize>().is_ok());
+    }
+    let files = |names: &str, between: &str| {
+        let all: Vec<Option<String>> = names.split(between).map(name).collect();
+        let known = all.iter().flatten().filter(|n| sources.iter().any(|(p, _)| short(p) == n.as_str())).count();
+        all.iter().all(Option::is_some) && known * 2 > all.len()
+    };
+    files(text, "\n") || crate::i18n::LANGS.iter().any(|l| text.strip_prefix(l.seed.colophon).is_some_and(|rest| files(rest, " · ")))
 }
 
 fn short(path: &str) -> &str {
@@ -327,7 +373,7 @@ fn spiral(s: &mut Store, d: usize, f: usize, cx: f64, cy: f64, radius: f64, t: &
 }
 
 /// A small arrow, as one draws it: a bowed shaft and two short strokes for the head.
-fn arrow(s: &mut Store, d: usize, f: usize, from: (f64, f64), to: (f64, f64)) {
+fn arrow(s: &mut Store, d: usize, f: usize, from: (f64, f64), to: (f64, f64), turned: bool) {
     let (dx, dy) = (to.0 - from.0, to.1 - from.1);
     let len = dx.hypot(dy).max(1e-9);
     let (ux, uy) = (dx / len, dy / len);
@@ -349,7 +395,8 @@ fn arrow(s: &mut Store, d: usize, f: usize, from: (f64, f64), to: (f64, f64)) {
     let head = [(b1.0, b1.1, 0.9), (to.0, to.1, 1.2), (b2.0, b2.1, 0.8)];
     for pts in [&shaft[..], &head[..]] {
         let id = s.id();
-        s.dice[d].faces[f].strokes.push(Stroke::from_points(id, pts, 0.0032));
+        let pts: Vec<(f64, f64, f64)> = pts.iter().map(|&(x, y, p)| (if turned { 1.0 - x } else { x }, y, p)).collect();
+        s.dice[d].faces[f].strokes.push(Stroke::from_points(id, &pts, 0.0032));
     }
     s.touch();
 }
@@ -483,13 +530,13 @@ mod tests {
         }
     }
 
-    fn fresh(seed: &Seed) -> Store {
+    fn fresh(l: &Lang) -> Store {
         let mut s = Store::new();
         s.sources.push(("src/demo.rs".into(), (0..400).map(|i| format!("let line_{i} = {i};")).collect::<Vec<_>>().join("\n")));
         for i in 0..27 {
             s.sources.push((format!("src/file{i}.rs"), "fn main() {}\n".into()));
         }
-        plant(&mut s, seed);
+        plant(&mut s, l);
         s
     }
 
@@ -502,7 +549,7 @@ mod tests {
             for i in 0..n {
                 s.sources.push((format!("src/file{i}.rs"), "fn main() {}\n".into()));
             }
-            plant(&mut s, &LANGS[0].seed);
+            plant(&mut s, &LANGS[0]);
             let ix = Index::build(&s);
             let mut heads: Vec<(usize, usize)> = Vec::new();
             for (d, die) in s.dice.iter().enumerate() {
@@ -525,10 +572,34 @@ mod tests {
         }
     }
 
+    /// A notebook made with an earlier version shows files as long as they were then, and one file less: all of that
+    /// is known for the notebook's own source, and nothing a reader writes is.
+    #[test]
+    fn source_shown_by_an_earlier_version_is_known() {
+        let mut then = Store::new();
+        for i in 0..41 {
+            then.sources.push((format!("src/file{i}.rs"), "let a = 1;\n".repeat(100 + 37 * i)));
+        }
+        plant(&mut then, &LANGS[1]);
+        let mut now: Vec<(String, String)> = (0..41).map(|i| (format!("src/file{i}.rs"), "let b = 2;\n".repeat(90 + 41 * i))).collect();
+        now.insert(7, ("src/new.rs".into(), "fn new() {}\n".into()));
+        let mut found = 0;
+        for b in then.dice.iter().flat_map(|d| d.faces.iter()).flat_map(|f| f.blocks.iter()) {
+            if b.text.contains("[[$:/src/") || b.text.contains("[[file7.rs]]") || b.text.lines().all(|l| l.starts_with("[[file")) {
+                assert!(shows_source(&b.text, &now), "{}", b.text);
+                found += 1;
+            }
+        }
+        assert!(found > 50, "{found}");
+        for mine in ["[[Berlin]]\n[[Rome]]", "see ![[$:/src/file1.rs:1-9]]", "![[Motto]]", "![[$:/src/file1.rs]]", "", "[[file1.rs]] is odd", "# file1.rs"] {
+            assert!(!shows_source(mine, &now), "{mine}");
+        }
+    }
+
     #[test]
     fn every_language_has_a_consistent_seed() {
         for l in LANGS {
-            let s = fresh(&l.seed);
+            let s = fresh(l);
             let ix = Index::build(&s);
             // the program it carries is its own, word for word: nobody is asked for leave to run it
             let mut found = 0;
@@ -589,7 +660,7 @@ mod tests {
 
     #[test]
     fn the_source_is_written_out_completely() {
-        let s = fresh(&LANGS[0].seed);
+        let s = fresh(&LANGS[0]);
         let mut next = 1;
         for d in &s.dice {
             for f in &d.faces {

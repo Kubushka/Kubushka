@@ -14,6 +14,7 @@
 pub mod act;
 pub mod app;
 pub mod geom;
+pub mod help;
 pub mod host;
 pub mod i18n;
 pub mod json;

@@ -1,6 +1,6 @@
 //! Español.
 
-use crate::i18n::{Lang, Seed, Ui};
+use crate::i18n::{Help, Lang, Seed, Ui};
 
 pub static LANG: Lang = Lang {
     code: "es",
@@ -104,6 +104,8 @@ pub static LANG: Lang = Lang {
         file: "archivo",
         plugins: "plugins",
         help_me: "ayuda",
+        die_into: "al dado bajo esta hoja",
+        die_out: "fuera de este dado",
         new_die: "nuevo dado",
         move_to: "mover",
         above: "encima",
@@ -159,29 +161,130 @@ pub static LANG: Lang = Lang {
         aria: "Kubushka: un cuaderno sobre un dado",
         file_kind: "Cuaderno Kubushka",
     },
+    help: Help {
+        title: "Cómo funciona un cuaderno",
+        idea: "La idea",
+        about: "Moverse",
+        writing: "Escribir",
+        sheet: "Una hoja",
+        sheet_is: "es una página. Escribe y dibuja donde quieras.",
+        die: "Un dado",
+        die_is: "lleva seis hojas, como una carpeta lleva páginas.",
+        under: "Un dado bajo una hoja",
+        under_is: "está bajo el centro de cada una: una carpeta dentro de la carpeta. Así siempre hay más sitio.",
+        beneath: "Un dado debajo de otro",
+        beneath_is: "es igual de grande y lleva seis hojas más.",
+        level: "El número de la esquina",
+        level_is: "es el nivel: cuántos dados has entrado.",
+        six: "otra hoja de este dado",
+        six_how: "pulsa el número en la esquina de la hoja",
+        next: "la hoja de al lado",
+        next_m: "Ctrl + flecha, o Ctrl + arrastrar",
+        next_t: "mueve dos dedos juntos sobre el cristal",
+        wheel_in: "Ctrl + rueda, hacia delante",
+        into_t: "separa dos dedos en el centro de la hoja, hasta que el dado llene la ventana",
+        wheel_out: "Ctrl + rueda, hacia atrás",
+        out_t: "junta dos dedos sobre una hoja entera",
+        small: "letra pequeña",
+        small_m: "Alt + rueda la acerca, la rueda sola desplaza",
+        small_t: "separa dos dedos; un dedo desplaza",
+        new_note: "una nota nueva",
+        new_m: "haz clic en papel libre y escribe",
+        new_t: "toca el papel libre y escribe",
+        new_a: "deja un dedo quieto sobre el papel libre",
+        change: "cambiar una nota",
+        change_m: "haz clic en ella, o en el lápiz pequeño de al lado",
+        change_t: "tócala, o toca el lápiz pequeño de al lado",
+        change_a: "toca el lápiz pequeño de al lado",
+        shape: "título, lista, casilla, negrita",
+        link: "un enlace a otra nota",
+        link_how: "escribe [[ y elige un nombre",
+        menu: "qué se puede hacer con una nota",
+        menu_m: "el botón derecho del ratón sobre ella",
+        menu_t: "deja un dedo sobre ella",
+        moving: "mover una nota, una imagen, tinta",
+        moving_m: "arrástrala",
+        moving_t: "deja un dedo sobre ella y luego muévelo",
+        several: "elegir varias",
+        several_m: "rodéalas arrastrando sobre papel libre",
+        several_t: "toma el lazo y rodéalas",
+        undo_m: "Ctrl + Z, tantas veces como quieras",
+        undo_t: "tantas veces como quieras",
+        rest_m: "Deja el puntero sobre un botón y te dirá qué hace.",
+        rest_t: "Deja un dedo sobre un botón y te dirá qué hace.",
+        more: "más, en las primeras notas",
+        t_write: "haz clic en papel libre y escribe ahí",
+        t_draw: "el puntero es una pluma",
+        t_lasso: "rodea notas y tinta para elegirlas juntas",
+        t_back: "a donde estabas antes",
+        t_find: "notas y hojas, por las palabras que llevan",
+        t_today: "la nota de este día; si no la hay, empieza",
+        t_home: "endereza la hoja y la muestra entera",
+        t_map: "todos los dados y sus hojas de un vistazo",
+        t_present: "una charla: una hoja tras otra, sin las herramientas",
+        t_review: "pregunta las tarjetas que tocan: líneas como pregunta :: respuesta",
+        t_attach: "mete una imagen, un sonido, una película o un archivo en el cuaderno",
+        t_save: "escribe todo en el archivo del cuaderno",
+        t_help: "cómo funciona un cuaderno",
+        t_level: "las seis hojas de este dado, y el camino a las demás",
+        t_threads: "las líneas que van del enlace a la nota",
+        t_into: "el dado más pequeño bajo el centro de esta hoja, con seis hojas propias",
+        t_out: "de vuelta a la hoja bajo la que está este dado",
+        t_beneath: "un dado igual de grande que este, con seis hojas más",
+        t_above: "de vuelta arriba, al dado que está sobre este",
+        t_roll: "va a una nota cualquiera, al azar",
+        t_room: "el mapa en el espacio: gíralo y vuela a una hoja",
+        t_tree: "el mapa como lista de nombres, como carpetas",
+        t_record: "guarda como nota lo que se dice al micrófono",
+        t_import_md: "hace una nota de cada archivo Markdown",
+        t_workings: "quita de la vista las primeras notas y el programa; nada se pierde",
+        t_share: "pasa el cuaderno a otra aplicación",
+        t_history: "cada guardado se conserva: mira uno anterior o recupéralo",
+        t_merge: "recoge lo que se cambió en otra copia de este cuaderno",
+        t_lock: "cifra el archivo y pide una contraseña",
+        t_export_md: "las notas de este dado como archivos Markdown",
+        t_reader_copy: "un cuaderno que se puede leer, pero no cambiar",
+        t_export_die: "este dado como cuaderno propio",
+        t_print: "una diapositiva por página",
+        t_run_modules: "deja correr los pequeños programas de este cuaderno",
+        t_extract: "lleva las palabras a una nota propia",
+        t_connect: "luego haz clic en aquello a lo que debe llevar",
+        t_name: "un nombre para este dibujo, para que los enlaces lo encuentren",
+        t_reference: "copia una referencia a este mismo lugar",
+        t_send_to: "lo lleva a otra hoja",
+        t_plugins: "lo que ofrecen los pequeños programas de este cuaderno",
+        t_die_menu: "cambiarle el nombre, moverlo, borrarlo o crear otro cerca",
+    },
     seed: Seed {
         home: "Kubushka",
         motto: "Lema",
         spiral: "espiral",
         scale: 0.93,
         kubushka: "# Kubushka
-*un cuaderno sobre un dado — y un quine*
+*un cuaderno en un dado*
 
-Cada cara es una hoja de papel. **Haz clic en cualquier parte y escribe.** Markdown funciona, igual que los [[Enlaces]], los retroenlaces y la transclusión. Elige **dibujar** abajo y el puntero será una pluma, con la misma tinta. Todo lo que hay aquí — estas palabras, el dado, el programa que lo dibuja — vive en un solo archivo, y **guardar** vuelve a escribir ese archivo, él mismo incluido.",
-        turning: "## Girar y acercar
-- **Ctrl + arrastrar** gira el dado; al soltar, la cara siguiente se asienta, derecha, en toda la ventana
-- **Ctrl + flechas** pasan a la cara vecina
-- **Ctrl + rueda**, o un pellizco, entra en el dado que descansa bajo la hoja — y vuelve a salir
-- **Alt + rueda** es una lupa para la letra pequeña; la rueda sola desplaza la vista
-- táctil: un dedo desplaza la vista, dos giran y acercan; un dedo que reposa sobre una nota la agarra, sobre una herramienta muestra su nombre; un toque acerca la letra pequeña
-- lo escrito en una ventana más ancha se ve entero en una estrecha, y más pequeño
-- **encuadrar** vuelve a enderezar la hoja; en un móvil muestra la hoja entera",
-        wells: "## Un dado por hoja
-Bajo el centro de cada hoja descansa un dado más pequeño con seis hojas propias. Solo se ve al entrar: **Ctrl + rueda**, y ya estás en él. Aléjate y resulta que este dado también descansa bajo una hoja. Sigue así en ambas direcciones. Y **Av Pág** lleva a un dado *debajo* de este —igual de grande, seis hojas más— y **Re Pág** vuelve a subir (con los dedos: bajo **⋯**).",
-        where_to: "## Adónde ir
-Los puntos de la esquina cuentan las hojas. [[Escribir]] está en la dos, [[Enlaces]] en la tres, [[Dibujar]] en la cuatro, [[Dados dentro de dados]] en la cinco, y el [[Colofón]] — con el código fuente del programa — en la seis. Haz clic en un nombre, o en el hilo que sale de él; el **mapa** muestra todos los dados a la vez — y, con **3D**, en el espacio: arrastra para girar, haz clic en una hoja o en un hilo para volar hasta allí. Allí las etiquetas de una hoja están escritas sobre la hoja. **C** trae al centro el dado bajo el puntero, y el espacio gira entonces a su alrededor. El círculo sobre un dado abre su menú: cambiarle el nombre, moverlo, borrarlo.
+Esto es una hoja de papel. **Haz clic en un sitio libre y escribe** — en Android, deja un dedo ahí. Con **dibujar** el puntero es una pluma, y **guardar** lo guarda todo en este único archivo.
 
-![[Lema]]",
+**?** muestra cómo se hace todo, con el ratón o con los dedos. En un móvil está bajo **⋯**.",
+        turning: "## Moverse
+- **Otra hoja**: pulsa el número de la esquina y elige. O **Ctrl + flecha**; o mueve dos dedos juntos.
+- **Al dado bajo una hoja**: **Ctrl + rueda**, o **I**; o separa dos dedos en el centro de la hoja.
+- **Salir de nuevo**: al revés, u **O**; o junta dos dedos.
+- **Un dado debajo de este**, con seis hojas más: **Av Pág**, y con **Re Pág** se vuelve.
+- **La letra pequeña** se acerca con **Alt + rueda**, o con dos dedos. La rueda sola, o un dedo, desplaza la vista.
+
+¿Perdido? El **mapa** muestra todo lo que hay, **atrás** lleva a donde estabas, **encuadrar** endereza la hoja.",
+        wells: "## Cómo está hecho
+- Una **hoja** es una página, como esta.
+- Un **dado** lleva seis hojas, como una carpeta lleva páginas.
+- Bajo el centro de cada hoja hay otro dado: una carpeta dentro de la carpeta. Así siempre hay más sitio.
+- El número de la esquina es el **nivel**: cuántos dados has entrado. Este dado es el nivel 0.",
+        where_to: "## Qué mirar después
+- [[Escribir]]: notas, listas, elegir y mover
+- [[Enlaces]]: de nota en nota — y tablas, tarjetas, gráficos
+- [[Dibujar]]: la pluma
+- [[Dados dentro de dados]]: más sitio, y los niveles
+- [[Colofón]]: cómo está hecho todo esto; el archivo lleva su propio código fuente",
         writing: "# Escribir
 Haz clic en papel vacío y escribe. Haz clic en una nota para cambiarla: mientras el cursor está en ella se ve el marcado; al salir se convierte en tipografía. El pequeño lápiz junto a una nota hace lo mismo — también allí donde un clic en la propia nota seguiría un enlace o marcaría una casilla.
 
@@ -192,14 +295,17 @@ Haz clic en papel vacío y escribe. Haz clic en una nota para cambiarla: mientra
   - **Tab** sangra una línea, y crece un esquema
 
 Las letras tienen el tamaño con que se veían cuando empezaste la nota. Acércate y escribirás pequeño — en el margen de una palabra, si quieres.",
-        selecting: "## Seleccionar
-Arrastra sobre las palabras para seleccionarlas. Un doble clic toma la palabra, un tercer clic toda la nota. O empieza en papel vacío y lanza un **lazo** alrededor de palabras y tinta; la herramienta *lazo* lo hace en cualquier parte, y también el botón derecho del ratón.
+        selecting: "## Elegir y mover
+- **Palabras**: arrastra sobre ellas. Un segundo clic toma la palabra, un tercero toda la nota.
+- **Una nota**: el botón derecho del ratón, o un dedo que descansa sobre ella.
+- **Varias**: rodéalas arrastrando sobre papel vacío, o toma el **lazo**.
+- **Mover**: arrastra una nota, una imagen, un dibujo. Mientras escribes en una nota, los dos tiradores de sus lados la mueven y fijan su ancho.
+- **Llevarse**: **Ctrl + C** copia, **Ctrl + X** corta, **Ctrl + V** suelta, también en otra hoja. Las palabras marcadas en una página web se pueden arrastrar al papel.
+- **Deshacer**: **Ctrl + Z**.
 
-Aparece una fila de herramientas. **N** *K* ~~T~~ ==R== `código` hacen lo que dicen, **[[ ]]** convierte las palabras en un enlace, **conectar** pregunta a qué deben apuntar, **extraer** las lleva a una nota propia.
+Lo elegido tiene una fila de herramientas: **[[ ]]** hace de las palabras un enlace, **conectar** pregunta a dónde deben llevar, **extraer** las pasa a una nota propia, **enviar a** lleva una nota a otra hoja.
 
-En Android, deja un dedo quieto sobre papel vacío y allí empieza una nota. Un dedo que reposa sobre una nota la selecciona; un toque en la nota seleccionada — o en su lápiz — escribe en ella. La nota se abre entonces en el propio campo de texto del teléfono, lo bastante cerca para leerla: los tiradores del teléfono seleccionan palabras en ella y su menú corta, copia y pega. Un toque junto a la nota sale de ella.
-
-Arrastra una nota, una imagen o un dibujo y se mueve. En la nota en la que escribes, arrastrar selecciona palabras; los dos tiradores de sus lados la mueven y ajustan su anchura. **Ctrl + Z** lo deshace. **Ctrl + C** copia lo seleccionado, **Ctrl + X** lo corta y **Ctrl + V** lo deja donde está el puntero, también en otra hoja. Las palabras marcadas en una página web se pueden arrastrar al papel: se convierten en una nota.",
+En Android, deja un dedo sobre papel vacío y ahí empieza una nota. Un toque en una nota elegida, o en su lápiz, escribe en ella — en el campo de texto del teléfono, con el menú del teléfono. Un toque al lado la deja.",
         media_hint: "También se pueden poner en el papel imágenes, sonido y vídeo — mira [[Imágenes, sonido, cine]], en el dado que descansa bajo esta hoja.",
         styles: "## Estilos
 Un bloque entre tres acentos graves con `css` es una hoja de estilo para todo el cuaderno. Alcanza las notas por sus etiquetas (`data-tag`), sus títulos (`data-title`) o todas a la vez (`.note`):
@@ -396,7 +502,7 @@ El programa que vino de otra parte espera. Hasta entonces, una nota muestra *⋯
         links: "# Enlaces
 `[[Nombre]]` lleva a la nota cuyo título es *Nombre*. Si aún no existe, seguir el enlace la empieza. `[[Nombre|otras palabras]]` muestra otras palabras, `#etiqueta` abrevia `[[etiqueta]]`, y `((b7))` señala un único bloque — **ref** copia un puntero así. Mientras escribes un enlace, bajo el cursor se ofrecen los nombres a los que podría llevar: **↑ ↓** eligen, **Intro** o **Tab** escribe uno, y también un clic o un toque; **Esc** los despide.
 
-Cada enlace es también un **hilo**, tendido de la palabra a su nota — o que parte hacia ella, cuando la nota no está a la vista. Haz clic en un hilo para recorrerlo; **atrás** te devuelve. El cuadrado con un hilo, en la esquina, oculta todos los hilos y los vuelve a mostrar. En un móvil, el cuadrado de al lado toma toda la pantalla.",
+Cada enlace es también un **hilo**, tendido de la palabra a su nota — o que parte hacia ella, cuando la nota no está a la vista. Haz clic en un hilo para recorrerlo; **atrás** te devuelve. El cuadrado con un hilo, en la esquina, oculta todos los hilos y los vuelve a mostrar; en un móvil está bajo **⋯ → vista**.",
         backlinks: "## Retroenlaces
 Pon el cursor en una nota: las notas que enlazan *hacia* ella aparecen en su esquina superior derecha, cada una con la línea donde está su enlace. Casi todo enlaza a [[Kubushka]].",
         transclusion: "## Transclusión
@@ -415,7 +521,9 @@ Cada hoja tiene un dado bajo su centro. Se deja ver al entrar en él.",
         spin: "**Ctrl + arrastrar** gira el dado que esté bajo el puntero: aquel en el que estás, o el pequeño del centro mientras se ve. Sus caras siempre quedan derechas.",
         zoom_out: "*Aléjate*, y este dado también descansa bajo una hoja.",
         levels: "## Niveles
-El dado con el que empieza un cuaderno es el **nivel 0**: cada paso hacia dentro cuenta uno más, cada paso hacia fuera uno menos. El número está en un pequeño marco en la esquina de cada hoja. Púlsalo para ver las seis hojas de este dado, el mapa en **2D** y **3D**, y los niveles en el camino que atraviesa esa hoja. Un dado se mueve en el mapa: su menú — **⋮**, o en 3D el círculo que tiene encima — muestra en imágenes adónde puede ir: encima de otro, debajo, bajo una hoja, un nivel hacia dentro o hacia fuera.",
+El dado con el que empieza un cuaderno es el **nivel 0**: cada paso hacia dentro cuenta uno más, cada paso hacia fuera uno menos. El número está en un pequeño marco en la esquina de cada hoja. Púlsalo para ver las seis hojas de este dado, el mapa en **2D** y **3D**, y los niveles en el camino que atraviesa esa hoja. Un dado se mueve en el mapa: su menú — **⋮**, o en 3D el círculo que tiene encima — muestra en imágenes adónde puede ir: encima de otro, debajo, bajo una hoja, un nivel hacia dentro o hacia fuera.
+
+**3D**: arrastra para girar, haz clic en una hoja o en un hilo para volar hasta allí. Allí las etiquetas de una hoja están escritas sobre la hoja. **C** trae al centro el dado bajo el puntero, y el espacio gira entonces a su alrededor. El círculo sobre un dado abre su menú: cambiarle el nombre, moverlo, borrarlo.",
         inside: "# Dentro
 Estás en un dado que descansa bajo una hoja del dado del que vienes. Bajo sus seis hojas también hay dados.
 

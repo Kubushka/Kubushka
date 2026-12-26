@@ -756,7 +756,7 @@ impl App {
                     let bb = self.mark_box(p.real, f);
                     if a >= bb.0 && a <= bb.2 && b >= bb.1 && b <= bb.3 {
                         // (a click on the tags is for them; anywhere else in the corner it asks for the title)
-                        if a >= self.tags_from(p.real, f) {
+                        if self.over_tags(p.real, f, a) {
                             self.edit_sheet_tags(p.real, f);
                         } else {
                             self.edit_sheet_name(p.real, f);
@@ -2555,8 +2555,14 @@ impl App {
             host::frame();
             return true;
         }
-        if self.space.is_some() && self.prompt.is_none() && !ctrl && !alt && self.space_key(&low, shift) {
-            return true;
+        if self.space.is_some() && self.prompt.is_none() && !ctrl && !alt {
+            // (a list or a card that has come up over the room goes first)
+            if key == "Escape" && self.several.is_none() && self.close_lists() {
+                return true;
+            }
+            if self.space_key(&low, shift) {
+                return true;
+            }
         }
         if ctrl && !alt {
             match low.as_str() {
@@ -2867,6 +2873,8 @@ impl App {
                     "y" => BtnId::History,
                     "x" => BtnId::Roll,
                     "g" => BtnId::Lang,
+                    "i" => BtnId::Into,
+                    "o" => BtnId::Out,
                     _ => return false,
                 };
                 self.activate(id);
@@ -3672,6 +3680,13 @@ impl App {
         if !matches!(id, BtnId::More | BtnId::Group(_) | BtnId::MenuPaper) {
             self.more = false;
         }
+        if !matches!(id, BtnId::Help | BtnId::HelpPage(_) | BtnId::MenuPaper) {
+            self.helping = None;
+        }
+        // (what has been pressed has been understood: the pointer is told no more of it)
+        if self.rest_on.is_some_and(|r| r.0 == id) {
+            self.rest_on = Some((id, f64::INFINITY));
+        }
         self.tools &= matches!(id, BtnId::Tools | BtnId::MenuPaper);
         self.levels &= matches!(id, BtnId::Level | BtnId::MenuPaper);
         if id != BtnId::SheetField(true) && id != BtnId::SheetField(false) {
@@ -3888,23 +3903,18 @@ impl App {
             BtnId::Print => {
                 self.print_talk();
             }
-            BtnId::Help => {
-                // the first note, whatever language it was written in
-                self.sync_index();
-                let mut homes = vec![self.language().seed.home];
-                homes.extend(crate::i18n::LANGS.iter().map(|l| l.seed.home));
-                // (asked how it works while that is out of sight: it comes back)
-                if self.store.plain && !self.store.ro && !homes.iter().any(|h| self.index.resolve(h).is_some()) {
-                    self.set_plain(false);
-                    self.sync_index();
+            BtnId::Help => self.help_press(),
+            BtnId::HelpPage(i) => {
+                if let Some(h) = self.helping.as_mut() {
+                    h.page = i;
                 }
-                match homes.into_iter().find_map(|h| self.index.resolve(h)) {
-                    Some(t) => {
-                        self.blur();
-                        self.go_to(&t);
-                    }
-                    None => self.toast(self.t().no_such_name),
-                }
+            }
+            BtnId::HelpNotes => self.help_notes(),
+            BtnId::Into => {
+                self.go_into();
+            }
+            BtnId::Out => {
+                self.go_out();
             }
             BtnId::Attach => host::attach(),
             BtnId::Record => host::record(!self.recording),

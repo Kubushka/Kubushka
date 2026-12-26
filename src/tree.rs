@@ -79,19 +79,26 @@ impl App {
         !die.is_empty() || (!die.name.is_empty() && !self.store.closed(d))
     }
 
+    /// Where a thing with a name lies, as it is read: die, sheet, how far down, and how far from the side where writing
+    /// begins - of two at the same height the one there is read first, and is what the sheet and its die are called after.
+    pub(crate) fn read_at(&self, t: &Target) -> Option<(usize, usize, f64, f64)> {
+        let (die, face, y, x) = match *t {
+            Target::Block { die, face, id, .. } => self.store.block(die, face, id).map(|b| (die, face, b.y, b.x)).unwrap_or((die, face, 0.0, 0.0)),
+            Target::Sketch { die, face, g } => self.store.sketch_bbox(die, face, g).map(|b| (die, face, b.1, b.0)).unwrap_or((die, face, 0.0, 0.0)),
+            Target::Source(_) | Target::Face { .. } => return None,
+        };
+        Some((die, face, y, if self.rtl() { -x } else { x }))
+    }
+
     /// What each die is called: the name it was given; or the first thing with a name on it; or
     /// what its first note shows.
     pub fn die_names(&self) -> Vec<String> {
-        let mut first: Vec<Option<(usize, f64, usize)>> = vec![None; self.store.dice.len()];
+        let mut first: Vec<Option<(usize, f64, f64, usize)>> = vec![None; self.store.dice.len()];
         for (ti, (_, t)) in self.index.titles.iter().enumerate() {
-            let (die, face, y) = match *t {
-                Target::Block { die, face, id, .. } => (die, face, self.store.block(die, face, id).map(|b| b.y).unwrap_or(0.0)),
-                Target::Sketch { die, face, g } => (die, face, self.store.sketch_bbox(die, face, g).map(|b| b.1).unwrap_or(0.0)),
-                Target::Source(_) | Target::Face { .. } => continue,
-            };
+            let Some((die, face, y, x)) = self.read_at(t) else { continue };
             if let Some(slot) = first.get_mut(die) {
-                if slot.is_none_or(|s| (face, y) < (s.0, s.1)) {
-                    *slot = Some((face, y, ti));
+                if slot.is_none_or(|s| (face, y, x) < (s.0, s.1, s.2)) {
+                    *slot = Some((face, y, x, ti));
                 }
             }
         }
@@ -109,7 +116,7 @@ impl App {
             .zip(first)
             .map(|(die, n)| match n {
                 _ if !die.name.is_empty() => die.name.clone(),
-                Some((_, _, ti)) => self.index.titles[ti].0.clone(),
+                Some((_, _, _, ti)) => self.index.titles[ti].0.clone(),
                 None => shown(die),
             })
             .collect()

@@ -31,6 +31,7 @@ itself included. An untouched copy saves itself byte for byte.
 | **Ctrl + drag**, or two fingers moving together | turn the die: always squarely, about one axis |
 | **Ctrl + arrow keys** | turn to the neighbouring sheet |
 | **Ctrl + wheel** | zoom straight into the die under the middle of the sheet, or out to the one this die lies under. On the way the die shows, under what is written over it |
+| **I**, **O** (under fingers: **⋯ → go to → into the die under this sheet**, **out of this die**) | the same at one press: into the die under this sheet, and out of it again |
 | **PageDown**, **PageUp** (or **Ctrl + Shift + ↓ ↑**; under fingers: **⋯ → go to → the die beneath**, **the die above**) | down the column of dice: to the die *beneath* this one - as large as it, with six sheets of its own; it comes to be when it is gone to - and up again. See [Dice beneath dice](#dice-beneath-dice) |
 | The number in a small frame beside the pips, in the corner of a sheet | the *level* of the die: a click or a tap lists the six sheets of this die by their pips and their names, **2D** and **3D** - the overview, lying flat or in space -, and under them the levels on the way through this sheet, where there are others. One press goes there. See [Levels](#levels) |
 | **Alt + wheel** | a magnifying glass for small print: it looks at the sheet, however close, and never ends up on the die under it |
@@ -47,6 +48,8 @@ itself included. An untouched copy saves itself byte for byte.
 | **3D**, in the corner of the overview | the same in space, with the threads between the notes: see [The overview in space](#the-overview-in-space) |
 | **Ctrl + F** (or `/`) | the search panel: it lists what it finds - notes, and sheets by their tags (`#song`, `death song`) -, and marks it on the sheet in front. **↑ ↓** go through the list — the notes found, and the new note offered after them —, round and round; the one in full ink is where **Enter** goes: before the arrows are used, the note of exactly that name, or else the first |
 | **today** | opens the daily note |
+| **?** (under fingers: **⋯ → help**) | a card that says how the notebook works; see [Asking the notebook](#asking-the-notebook) |
+| The pointer resting on a button, a finger held on it | says what the button does |
 | **Ctrl + Z** / **Ctrl + Shift + Z** | undo, redo (under fingers: the two arrows among the buttons) |
 | **Ctrl + S** | save the notebook (the whole file), over itself where the browser allows |
 
@@ -111,6 +114,25 @@ field, and the view comes to the note as when a chosen note is tapped). The pens
 would write: not with the drawing pen or the lasso in hand, not in a talk, not
 in a copy for readers, and not beside the note that is being written in or
 beside notes shown too small to read.
+
+### Asking the notebook
+
+**?** — on a phone **⋯ → help** — lays a card over the sheet that says how a
+notebook works, in three parts: the idea (a sheet, a die, the die under a
+sheet, the die beneath a die, the number in the corner), getting about, and
+writing. It speaks of the mouse and the keys where there are some, of fingers
+where the hand is a finger, and on Android of what Android does. A line on a
+tinted ground can be pressed: it does what it speaks of. A wide window shows
+the three parts side by side, a phone one at a time. **?** again, **×**, **Esc**
+or a press beside the card puts it away. The card belongs to the program, so
+every notebook has it, whatever is written in it; where the notebook holds the
+notes it began with, **more, in the first notes** leads to them, also when they
+have been put out of sight. A copy for readers says nothing of writing, for it
+is not written in.
+
+And every button whose name does not say it all tells what it does: rest the
+pointer on it, or hold a finger on it. The finger does nothing when it is
+lifted then; a tap does.
 
 ### Levels
 
@@ -323,7 +345,8 @@ browser says so — the page changes its manners:
   **draw** and **lasso** -, back, find, home (the ring with the cross), the
   overview (the die), undo and redo, save - with a point while there is
   something to save -, and **⋯**. A finger that rests on a sign is told its
-  name, and does nothing when it is lifted. A window with room for all of them
+  name and what it does, and does nothing when it is lifted; so with the rows
+  of the lists. A window with room for all of them
   in words - a tablet on its side - has them in words.
 - Everything else is under **⋯**, in groups that open one from another: **go
   to**, **add**, **view**, **file**, **plugins** (where the notebook has any), the languages;
@@ -576,7 +599,8 @@ opens its own list, whose head leads back.
   list puts it in another order every day.
 - **hide how it works** puts the notebook's account of itself out of sight:
   the notes a fresh notebook begins with (as long as they are word for word
-  what they were), the sheets of its source, every note tagged `#workings` and
+  what they were, in this version or the one before), the sheets of its
+  source, also as an earlier version laid them, every note tagged `#workings` and
   everything on a sheet tagged `workings`. Nothing is taken out of the file:
   it is kept, sheet by sheet, where it belongs, and what it holds of program
   and of styles goes on working. A die that holds nothing else - the dice of
@@ -589,7 +613,7 @@ opens its own list, whose head leads back.
   stays on it when the die under it comes back. (A die you have written on yourself
   is yours, and stays open with whatever holds it. The sheets of the first die
   stay as well: they are the notebook.) **show how it works** brings it back; so does
-  **?** when what it would lead to is out of sight; and either is a change that
+  **more, in the first notes** on the card of **?**; and either is a change that
   **Ctrl + Z** takes back. `./build.sh --plain` builds a notebook that begins
   this way: an empty one, with the explanations a button away.
 - **merge a copy**: choose another copy of this notebook — the one from the
@@ -639,9 +663,10 @@ tool bar has a key, shown beside its name:
 
     W write    D draw     L lasso    (also 1 2 3)
     B back     F find     T today    H straighten the sheet
-    M overview A attach   G language ? the first note
+    M overview A attach   G language ? how a notebook works
       (in it: 3D, see above)
     P present  R review   Y history  ⋯ what is done less often
+    I into the die under the sheet    O out of it again
     #  the tags of the sheet in front
 
 **Alt + W / D / L** change the tool even in the middle of writing. On keyboards
@@ -672,11 +697,13 @@ What is written `==so==` is marked as a marker marks: in yellow that the paper
 shows through, laid under the words, thinner on dark paper.
 
 Every link is also a thread, drawn from the word to its note. If the note is on
-another sheet, a short thread sets off the way it lies. Click a thread, anywhere
-along it, to go where the link leads; **back** returns. A note that is linked to
-from another sheet carries a small mark at its far top corner: click it to go to
-the note that links here — if several do, they are laid out to choose from.
-Put the caret into a note to see what links to it.
+another sheet, a short thread sets off the way it lies — no more than a tail
+under the word where it would run across the lines of the note, until the
+pointer is on it. Click a thread, anywhere along it, to go where the link
+leads; **back** returns. A note that is linked to from another sheet carries a
+small mark at its far top corner: click it to go to the note that links here —
+if several do, they are laid out to choose from. Put the caret into a note to
+see what links to it.
 
 **The threads out of sight.** The small square with a thread on it, in the
 

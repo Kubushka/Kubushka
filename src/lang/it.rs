@@ -1,6 +1,6 @@
 //! Italian.
 
-use crate::i18n::{Lang, Seed, Ui};
+use crate::i18n::{Help, Lang, Seed, Ui};
 
 pub static LANG: Lang = Lang {
     code: "it",
@@ -104,6 +104,8 @@ pub static LANG: Lang = Lang {
         file: "file",
         plugins: "plugin",
         help_me: "aiuto",
+        die_into: "nel dado sotto questo foglio",
+        die_out: "fuori da questo dado",
         new_die: "nuovo dado",
         move_to: "sposta",
         above: "sopra",
@@ -159,29 +161,130 @@ pub static LANG: Lang = Lang {
         aria: "Kubushka: un taccuino su un dado",
         file_kind: "Taccuino Kubushka",
     },
+    help: Help {
+        title: "Come funziona un taccuino",
+        idea: "L'idea",
+        about: "Muoversi",
+        writing: "Scrivere",
+        sheet: "Un foglio",
+        sheet_is: "è una pagina. Scrivi e disegna dove vuoi.",
+        die: "Un dado",
+        die_is: "ha sei fogli, come una cartella ha pagine.",
+        under: "Un dado sotto un foglio",
+        under_is: "sta sotto il centro di ciascuno: una cartella nella cartella. Così c'è sempre altro spazio.",
+        beneath: "Un dado al di sotto di un dado",
+        beneath_is: "è grande quanto lui e ha altri sei fogli.",
+        level: "Il numero nell'angolo",
+        level_is: "è il livello: in quanti dadi sei entrato.",
+        six: "un altro foglio di questo dado",
+        six_how: "premi il numero nell'angolo del foglio",
+        next: "il foglio accanto",
+        next_m: "Ctrl + freccia, o Ctrl + trascinamento",
+        next_t: "muovi due dita insieme sul vetro",
+        wheel_in: "Ctrl + rotellina, in avanti",
+        into_t: "allarga due dita al centro del foglio, finché il dado riempie la finestra",
+        wheel_out: "Ctrl + rotellina, indietro",
+        out_t: "stringi due dita su un foglio intero",
+        small: "caratteri piccoli",
+        small_m: "Alt + rotellina li avvicina, la rotellina da sola fa scorrere",
+        small_t: "allarga due dita; un dito fa scorrere",
+        new_note: "una nota nuova",
+        new_m: "fai clic sulla carta libera e scrivi",
+        new_t: "tocca la carta libera e scrivi",
+        new_a: "tieni un dito fermo sulla carta libera",
+        change: "cambiare una nota",
+        change_m: "fai clic al suo interno, o sulla piccola matita accanto",
+        change_t: "toccala, o tocca la piccola matita accanto",
+        change_a: "tocca la piccola matita accanto",
+        shape: "titolo, elenco, casella, grassetto",
+        link: "un link a un'altra nota",
+        link_how: "scrivi [[ e scegli un nome",
+        menu: "che cosa si può fare con una nota",
+        menu_m: "il tasto destro del mouse su di essa",
+        menu_t: "tieni un dito su di essa",
+        moving: "spostare una nota, un'immagine, inchiostro",
+        moving_m: "trascina",
+        moving_t: "tieni un dito sopra, poi muovilo",
+        several: "sceglierne diverse",
+        several_m: "trascina intorno a loro sulla carta libera",
+        several_t: "prendi il lazo e disegna intorno a loro",
+        undo_m: "Ctrl + Z, quante volte vuoi",
+        undo_t: "quante volte vuoi",
+        rest_m: "Lascia il puntatore su un pulsante, e ti dice che cosa fa.",
+        rest_t: "Tieni un dito su un pulsante, e ti dice che cosa fa.",
+        more: "altro, nelle prime note",
+        t_write: "fai clic sulla carta libera e scrivi lì",
+        t_draw: "il puntatore è una penna",
+        t_lasso: "disegna intorno a note e inchiostro per sceglierli insieme",
+        t_back: "dove eri prima",
+        t_find: "note e fogli, dalle parole che contengono",
+        t_today: "la nota di oggi; se non c'è, comincia",
+        t_home: "raddrizza il foglio e lo mostra intero",
+        t_map: "tutti i dadi e i loro fogli a colpo d'occhio",
+        t_present: "una presentazione: un foglio dopo l'altro, senza gli strumenti",
+        t_review: "chiede le schede di oggi: righe come domanda :: risposta",
+        t_attach: "mette un'immagine, un suono, un film o un file nel taccuino",
+        t_save: "scrive tutto nel file del taccuino",
+        t_help: "come funziona un taccuino",
+        t_level: "i sei fogli di questo dado, e la via per gli altri",
+        t_threads: "le linee che vanno dal link alla nota",
+        t_into: "il dado più piccolo sotto il centro di questo foglio, con sei fogli suoi",
+        t_out: "torna al foglio sotto cui sta questo dado",
+        t_beneath: "un dado grande quanto questo, con altri sei fogli",
+        t_above: "risale al dado sopra questo",
+        t_roll: "va a una nota qualsiasi, a caso",
+        t_room: "la mappa nello spazio: girala e vola a un foglio",
+        t_tree: "la mappa come elenco di nomi, come cartelle",
+        t_record: "conserva come nota ciò che si dice al microfono",
+        t_import_md: "fa una nota di ogni file Markdown",
+        t_workings: "toglie dalla vista le prime note e il programma; niente va perduto",
+        t_share: "passa il taccuino a un'altra app",
+        t_history: "ogni salvataggio resta: guardane uno di prima, o riprendilo",
+        t_merge: "raccoglie ciò che è cambiato in un'altra copia di questo taccuino",
+        t_lock: "cifra il file e chiede una password",
+        t_export_md: "le note di questo dado come file Markdown",
+        t_reader_copy: "un taccuino che si può leggere, ma non cambiare",
+        t_export_die: "questo dado come taccuino a sé",
+        t_print: "una diapositiva per pagina",
+        t_run_modules: "lascia girare i piccoli programmi di questo taccuino",
+        t_extract: "porta le parole in una nota loro",
+        t_connect: "poi fai clic su ciò a cui deve condurre",
+        t_name: "un nome per questo disegno, perché i link lo trovino",
+        t_reference: "copia un rimando a questo punto preciso",
+        t_send_to: "lo porta su un altro foglio",
+        t_plugins: "ciò che offrono i piccoli programmi di questo taccuino",
+        t_die_menu: "rinominarlo, spostarlo, eliminarlo o farne uno nuovo vicino",
+    },
     seed: Seed {
         home: "Kubushka",
         motto: "Motto",
         spiral: "spirale",
         scale: 0.94,
         kubushka: "# Kubushka
-*un taccuino su un dado — e un quine*
+*un taccuino su un dado*
 
-Ogni faccia è un foglio di carta. **Fai clic dove vuoi e scrivi.** Il Markdown funziona, e così pure i [[Link]], i backlink e la transclusione. Scegli **disegna** qui sotto e il puntatore diventa una penna, con lo stesso inchiostro. Tutto ciò che c’è qui — queste parole, il dado, il programma che lo disegna — sta in un unico file, e **salva** riscrive quel file, sé stesso compreso.",
-        turning: "## Girare e zoomare
-- **Ctrl + trascinamento** gira il dado; lascia andare e la faccia successiva si assesta, dritta, a tutta finestra
-- **Ctrl + frecce** passa alla faccia accanto
-- **Ctrl + rotellina**, o un pizzico con le dita, entra nel dado che sta sotto il foglio — e ne esce
-- **Alt + rotellina** è una lente per i caratteri piccoli; la rotellina da sola fa scorrere la vista
-- al tocco: un dito sposta la vista, due girano e zoomano; un dito fermo afferra una nota, o dice il nome di uno strumento; un tocco avvicina i caratteri piccoli
-- ciò che è stato scritto in una finestra più larga si vede intero in una stretta, e più piccolo
-- **centra** rimette il foglio dritto; su un telefono mostra il foglio intero",
-        wells: "## Un dado per foglio
-Sotto il centro di ogni foglio sta un dado più piccolo, con sei fogli tutti suoi. Si vede solo entrando: **Ctrl + rotellina**, e ci sei sopra. Allontanati, e si scopre che anche questo dado sta sotto un foglio. E così via, in entrambe le direzioni. E **Pag ↓** porta a un dado *sotto* questo — grande quanto lui, sei fogli in più — e **Pag ↑** risale (con le dita: sotto **⋯**).",
-        where_to: "## Dove andare
-I puntini nell’angolo contano i fogli. [[Scrivere]] è sul due, [[Link]] sul tre, [[Disegnare]] sul quattro, [[Dadi nei dadi]] sul cinque, e il [[Colophon]] — con il codice sorgente del programma — sul sei. Fai clic su un nome, o sul filo che ne parte; **mappa** mostra tutti i dadi in una volta — e, con **3D**, nello spazio: trascina per ruotare, fai clic su un foglio o su un filo per volarci. Lì le etichette di un foglio sono scritte sul foglio. **C** porta al centro il dado sotto il puntatore, e lo spazio ruota poi intorno a esso. Il cerchio sopra un dado apre il suo menu: rinominarlo, spostarlo, eliminarlo.
+Questo è un foglio di carta. **Fai clic in un punto libero e scrivi** — su Android, tienici un dito. Con **disegna** il puntatore è una penna, e **salva** conserva tutto in questo unico file.
 
-![[Motto]]",
+**?** mostra come si fa ogni cosa, con il mouse o con le dita. Su un telefono sta sotto **⋯**.",
+        turning: "## Muoversi
+- **Un altro foglio**: premi il numero nell'angolo e scegli. O **Ctrl + freccia**; o muovi due dita insieme.
+- **Nel dado sotto un foglio**: **Ctrl + rotellina**, o **I**; o allarga due dita al centro del foglio.
+- **Di nuovo fuori**: al contrario, oppure **O**; o stringi due dita.
+- **Un dado al di sotto di questo**, con altri sei fogli: **Pag ↓**, e **Pag ↑** per risalire.
+- **I caratteri piccoli** si avvicinano con **Alt + rotellina**, o con due dita. La rotellina da sola, o un dito, fa scorrere la vista.
+
+Ti sei perso? **mappa** mostra tutto quello che c'è, **indietro** porta dove eri, **centra** raddrizza il foglio.",
+        wells: "## Com'è costruito
+- Un **foglio** è una pagina, come questa.
+- Un **dado** ha sei fogli, come una cartella ha pagine.
+- Sotto il centro di ogni foglio sta un altro dado: una cartella nella cartella. Così c'è sempre altro spazio.
+- Il numero nell'angolo è il **livello**: in quanti dadi sei entrato. Questo dado è il livello 0.",
+        where_to: "## Che cosa guardare dopo
+- [[Scrivere]]: note, elenchi, scegliere e spostare
+- [[Link]]: di nota in nota — e tabelle, schede, grafici
+- [[Disegnare]]: la penna
+- [[Dadi nei dadi]]: altro spazio, e i livelli
+- [[Colophon]]: com'è fatto tutto questo; il file contiene il suo stesso codice sorgente",
         writing: "# Scrivere
 Fai clic sulla carta vuota e scrivi. Fai clic dentro una nota per modificarla: finché il cursore è al suo interno la marcatura resta visibile; quando ne esci, diventa testo composto. La piccola matita accanto a una nota fa lo stesso — anche dove un clic sulla nota seguirebbe un link o spunterebbe una casella.
 
@@ -192,14 +295,17 @@ Fai clic sulla carta vuota e scrivi. Fai clic dentro una nota per modificarla: f
   - **Tab** fa rientrare una riga, e prende forma una scaletta
 
 Le lettere sono grandi come apparivano quando hai iniziato la nota. Avvicinati con lo zoom e scrivi in piccolo — nel margine di una parola, se ti va.",
-        selecting: "## Selezionare
-Trascina sulle parole per selezionarle. Un doppio clic prende la parola, un terzo clic l'intera nota. Oppure parti dalla carta vuota e lancia un **lazo** attorno a parole e inchiostro; lo strumento *lazo* lo fa ovunque, e così il tasto destro del mouse.
+        selecting: "## Scegliere e spostare
+- **Parole**: trascina su di esse. Un secondo clic prende la parola, un terzo tutta la nota.
+- **Una nota**: il tasto destro del mouse, o un dito che vi si posa.
+- **Diverse**: trascina intorno a loro sulla carta vuota, o prendi il **lazo**.
+- **Spostare**: trascina una nota, un'immagine, un disegno. Mentre scrivi in una nota, le due maniglie ai suoi lati la spostano e ne regolano la larghezza.
+- **Portare con sé**: **Ctrl + C** copia, **Ctrl + X** taglia, **Ctrl + V** posa, anche su un altro foglio. Le parole evidenziate su una pagina web si possono trascinare sulla carta.
+- **Tornare indietro**: **Ctrl + Z**.
 
-Compare una fila di strumenti. **G** *C* ~~B~~ ==E== `codice` fanno quello che dicono, **[[ ]]** trasforma le parole in un link, **collega** ti chiede di fare clic su ciò a cui devono rimandare, **estrai** le sposta in una nota tutta loro.
+Ciò che è scelto ha una fila di strumenti: **[[ ]]** fa delle parole un link, **collega** chiede dove devono condurre, **estrai** le mette in una nota loro, **invia a** porta una nota su un altro foglio.
 
-Su Android, tieni un dito fermo sulla carta vuota e lì comincia una nota. Un dito che resta su una nota la seleziona; un tocco sulla nota selezionata — o sulla sua matita — vi scrive. La nota si apre allora nel campo di testo del telefono stesso, abbastanza vicina da leggerla: le maniglie del telefono vi selezionano le parole e il suo menu taglia, copia e incolla. Un tocco accanto alla nota ne esce.
-
-Trascina una nota, un’immagine o un disegno e si sposta. Nella nota in cui stai scrivendo, trascinare seleziona le parole; le due maniglie ai lati la spostano e ne regolano la larghezza. **Ctrl + Z** annulla. **Ctrl + C** copia ciò che è selezionato, **Ctrl + X** lo taglia e **Ctrl + V** lo posa dove si trova il puntatore, anche su un altro foglio. Le parole selezionate in una pagina web si possono trascinare sulla carta: diventano una nota.",
+Su Android, tieni un dito sulla carta vuota e lì comincia una nota. Un tocco su una nota scelta, o sulla sua matita, ci scrive dentro — nel campo di testo del telefono, con il menu del telefono. Un tocco accanto lascia la nota.",
         media_hint: "Sulla carta si possono mettere anche immagini, suoni e filmati — vedi [[Immagini, suoni, filmati]], sul dado che sta sotto questo foglio.",
         styles: "## Stili
 Un blocco delimitato da tre apici inversi, con `css` in apertura, è un foglio di stile per tutto il taccuino. Raggiunge le note tramite le loro etichette (`data-tag`), i loro titoli (`data-title`), oppure tutte quante (`.note`):
@@ -396,7 +502,7 @@ Il programma arrivato da altrove aspetta. Fino ad allora una nota mostra *⋯ �
         links: "# Link
 `[[Nome]]` porta alla nota il cui titolo è *Nome*. Se ancora non esiste, seguire il link la fa nascere. `[[Nome|altre parole]]` mostra altre parole, `#etichetta` è l’abbreviazione di `[[etichetta]]`, e `((b7))` indica un singolo blocco — **rif** copia un riferimento di questo tipo. Mentre scrivi un link, sotto il cursore vengono proposti i nomi a cui potrebbe portare: **↑ ↓** scelgono, **Invio** o **Tab** ne scrive uno, e così un clic o un tocco; **Esc** li manda via.
 
-Ogni link è anche un **filo**, teso dalla parola alla sua nota — o che si avvia verso di essa, quando la nota è fuori vista. Fai clic su un filo per percorrerlo; **indietro** ti riporta al punto di partenza. Il quadrato con un filo, nell'angolo, nasconde tutti i fili e li mostra di nuovo. Su un telefono, il quadrato accanto prende tutto lo schermo.",
+Ogni link è anche un **filo**, teso dalla parola alla sua nota — o che si avvia verso di essa, quando la nota è fuori vista. Fai clic su un filo per percorrerlo; **indietro** ti riporta al punto di partenza. Il quadrato con un filo, nell'angolo, nasconde tutti i fili e li mostra di nuovo; su un telefono sta sotto **⋯ → vista**.",
         backlinks: "## Backlink
 Metti il cursore in una nota: le note che contengono un link *verso* di essa sono elencate nel suo angolo in alto a destra, ciascuna con la riga in cui si trova il link. Quasi tutto rimanda ad [[Kubushka]].",
         transclusion: "## Transclusione
@@ -415,7 +521,9 @@ Ogni foglio ha un dado sotto il suo centro. Si mostra quando ci si entra.",
         spin: "**Ctrl + trascinamento** gira il dado che si trova sotto il puntatore: quello su cui sei, o quello piccolo al centro finché si vede. Le sue facce si fermano sempre dritte.",
         zoom_out: "*Allontanati* con lo zoom, e anche questo dado sta sotto un foglio.",
         levels: "## Livelli
-Il dado con cui un taccuino comincia è il **livello 0**: ogni passo verso l’interno conta uno in più, ogni passo verso l’esterno uno in meno. Il numero sta in una piccola cornice nell’angolo di ogni foglio. Premilo per vedere i sei fogli di questo dado, la mappa in **2D** e **3D** e i livelli lungo la via che attraversa quel foglio. Un dado si sposta nella mappa: il suo menu — **⋮**, o in 3D il cerchio sopra di lui — mostra in figure dove può andare: sopra un altro, sotto, sotto un foglio, un livello verso l’interno o l’esterno.",
+Il dado con cui un taccuino comincia è il **livello 0**: ogni passo verso l’interno conta uno in più, ogni passo verso l’esterno uno in meno. Il numero sta in una piccola cornice nell’angolo di ogni foglio. Premilo per vedere i sei fogli di questo dado, la mappa in **2D** e **3D** e i livelli lungo la via che attraversa quel foglio. Un dado si sposta nella mappa: il suo menu — **⋮**, o in 3D il cerchio sopra di lui — mostra in figure dove può andare: sopra un altro, sotto, sotto un foglio, un livello verso l’interno o l’esterno.
+
+**3D**: trascina per ruotare, fai clic su un foglio o su un filo per volarci. Lì le etichette di un foglio sono scritte sul foglio. **C** porta al centro il dado sotto il puntatore, e lo spazio ruota poi intorno a esso. Il cerchio sopra un dado apre il suo menu: rinominarlo, spostarlo, eliminarlo.",
         inside: "# Dentro
 Sei su un dado che sta sotto un foglio del dado da cui provieni. Anche sotto i suoi sei fogli stanno dei dadi.
 

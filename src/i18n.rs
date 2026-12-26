@@ -1,7 +1,7 @@
 //! Languages. Everything the notebook says, and the notes a fresh one starts
 //! with, in each language it speaks.
 //!
-//! A language is one file in `src/lang/` that fills in the two structs below.
+//! A language is one file in `src/lang/` that fills in the three structs below.
 //! Because they are structs, a language that lacks a text does not compile:
 //! there is no fallback, and nothing can be left untranslated by accident.
 //! To teach the notebook another language, copy `lang/en.rs`, translate it,
@@ -145,6 +145,9 @@ pub struct Ui {
     pub file: &'static str,
     pub plugins: &'static str,
     pub help_me: &'static str,
+    /// Into the die under the sheet in view, and out of the die it is a sheet of.
+    pub die_into: &'static str,
+    pub die_out: &'static str,
     /// The menu of a die: what leads to the pictures of where it can go, and what stands under two of them.
     pub new_die: &'static str,
     pub move_to: &'static str,
@@ -337,6 +340,111 @@ pub struct Seed {
     pub made: &'static str,
 }
 
+/// How a notebook works, and what its buttons do: a line for each, as short as it can be.
+pub struct Help {
+    // What the card that tells how a notebook works is called, and its parts
+    pub title: &'static str,
+    pub idea: &'static str,
+    pub about: &'static str,
+    pub writing: &'static str,
+    // What a sheet is, a die, a die under a sheet, one beneath another, and the number in the corner
+    pub sheet: &'static str,
+    pub sheet_is: &'static str,
+    pub die: &'static str,
+    pub die_is: &'static str,
+    pub under: &'static str,
+    pub under_is: &'static str,
+    pub beneath: &'static str,
+    pub beneath_is: &'static str,
+    pub level: &'static str,
+    pub level_is: &'static str,
+    // How to get about: with a mouse and keys (`_m`), with fingers (`_t`)
+    pub six: &'static str,
+    pub six_how: &'static str,
+    pub next: &'static str,
+    pub next_m: &'static str,
+    pub next_t: &'static str,
+    pub wheel_in: &'static str,
+    pub into_t: &'static str,
+    pub wheel_out: &'static str,
+    pub out_t: &'static str,
+    pub small: &'static str,
+    pub small_m: &'static str,
+    pub small_t: &'static str,
+    // How to write; on Android (`_a`) a finger that rests begins a note
+    pub new_note: &'static str,
+    pub new_m: &'static str,
+    pub new_t: &'static str,
+    pub new_a: &'static str,
+    pub change: &'static str,
+    pub change_m: &'static str,
+    pub change_t: &'static str,
+    pub change_a: &'static str,
+    pub shape: &'static str,
+    pub link: &'static str,
+    pub link_how: &'static str,
+    pub menu: &'static str,
+    pub menu_m: &'static str,
+    pub menu_t: &'static str,
+    pub moving: &'static str,
+    pub moving_m: &'static str,
+    pub moving_t: &'static str,
+    pub several: &'static str,
+    pub several_m: &'static str,
+    pub several_t: &'static str,
+    pub undo_m: &'static str,
+    pub undo_t: &'static str,
+    // That a button tells what it does, and where there is more to read
+    pub rest_m: &'static str,
+    pub rest_t: &'static str,
+    pub more: &'static str,
+    // What each button does, told to the hand that rests on it: the tools
+    pub t_write: &'static str,
+    pub t_draw: &'static str,
+    pub t_lasso: &'static str,
+    pub t_back: &'static str,
+    pub t_find: &'static str,
+    pub t_today: &'static str,
+    pub t_home: &'static str,
+    pub t_map: &'static str,
+    pub t_present: &'static str,
+    pub t_review: &'static str,
+    pub t_attach: &'static str,
+    pub t_save: &'static str,
+    pub t_help: &'static str,
+    // - the places
+    pub t_level: &'static str,
+    pub t_threads: &'static str,
+    pub t_into: &'static str,
+    pub t_out: &'static str,
+    pub t_beneath: &'static str,
+    pub t_above: &'static str,
+    pub t_roll: &'static str,
+    pub t_room: &'static str,
+    pub t_tree: &'static str,
+    // - what is under the three dots
+    pub t_record: &'static str,
+    pub t_import_md: &'static str,
+    pub t_workings: &'static str,
+    pub t_share: &'static str,
+    pub t_history: &'static str,
+    pub t_merge: &'static str,
+    pub t_lock: &'static str,
+    pub t_export_md: &'static str,
+    pub t_reader_copy: &'static str,
+    pub t_export_die: &'static str,
+    pub t_print: &'static str,
+    pub t_run_modules: &'static str,
+    // - what can be done with what is chosen
+    pub t_extract: &'static str,
+    pub t_connect: &'static str,
+    pub t_name: &'static str,
+    pub t_reference: &'static str,
+    pub t_send_to: &'static str,
+    pub t_plugins: &'static str,
+    pub t_die_menu: &'static str,
+}
+
 pub struct Lang {
     /// The language tag, as browsers give it ("de" matches "de-AT" too).
     pub code: &'static str,
@@ -345,6 +453,7 @@ pub struct Lang {
     /// Written from right to left: the interface changes sides.
     pub rtl: bool,
     pub ui: Ui,
+    pub help: Help,
     pub seed: Seed,
 }
 
@@ -410,8 +519,22 @@ mod tests {
                 u.bigger, u.smaller, u.name, u.reference, u.delete, u.copy, u.cut, u.send_to, u.sent_to, u.paste, u.linked_from, u.find_prompt, u.name_prompt, u.new_note, u.a_sketch, u.sketch_named,
                 u.language, u.connect_hint, u.not_on_sheet, u.no_such_name, u.copied, u.copied_ref, u.nowhere_back, u.nothing_undo, u.nothing_redo,
                 u.note_exists, u.nothing_to_link, u.connected, u.self_link, u.saved, u.not_saved, u.changed_elsewhere, u.draft, u.aria, u.file_kind, u.attach, u.loading,
-                u.hide_threads, u.show_threads, u.whole_screen, u.whole_screen_off, u.saved_elsewhere, u.unloadable, u.open_here, u.open_tab, u.scripts_off, u.scripts_on, u.sheet_tags_prompt, u.sheet_name_prompt, u.die_name_prompt, u.attached, u.too_big, u.overview, u.present, u.your_name, u.modified, u.created, u.show_workings, u.hide_workings, u.pause, u.play, u.later, u.earlier, u.nothing_to_roll, u.roll, u.run_one, u.run_all, u.sheet_n, u.redo, u.undo, u.modules_wait, u.run_modules, u.share, u.light_paper, u.dark_paper, u.read_only, u.reader_copy, u.imported, u.export_md, u.import_md, u.no_lock, u.unlocked, u.locked, u.wrong_password, u.password_again, u.password, u.lock, u.original, u.print, u.export_die, u.the_die, u.die_beneath, u.die_above, u.level_n, u.die_to_level, u.tree, u.rename, u.new_above, u.new_beneath, u.new_on_sheet, u.move_up, u.move_down, u.move_to_sheet, u.delete_sure, u.not_a_notebook, u.merged, u.merge, u.looking_back, u.no_versions, u.restore, u.history, u.no_mic, u.record, u.nothing_due, u.easy, u.good, u.hard, u.again, u.show_answer, u.review, u.mentioned_in, u.relinked, u.in_other_books, u.book_elsewhere, u.no_such_book,
+                u.hide_threads, u.show_threads, u.whole_screen, u.whole_screen_off, u.saved_elsewhere, u.unloadable, u.open_here, u.open_tab, u.scripts_off, u.scripts_on, u.sheet_tags_prompt, u.sheet_name_prompt, u.die_name_prompt, u.attached, u.too_big, u.overview, u.present, u.your_name, u.modified, u.created, u.show_workings, u.hide_workings, u.pause, u.play, u.later, u.earlier, u.nothing_to_roll, u.roll, u.run_one, u.run_all, u.sheet_n, u.redo, u.undo, u.modules_wait, u.run_modules, u.share, u.light_paper, u.dark_paper, u.read_only, u.reader_copy, u.imported, u.export_md, u.import_md, u.no_lock, u.unlocked, u.locked, u.wrong_password, u.password_again, u.password, u.lock, u.original, u.print, u.export_die, u.the_die, u.die_beneath, u.die_above, u.level_n, u.die_to_level, u.tree, u.rename, u.new_above, u.new_beneath, u.new_on_sheet, u.move_up, u.move_down, u.move_to_sheet, u.delete_sure, u.not_a_notebook, u.merged, u.merge, u.looking_back, u.no_versions, u.restore, u.history, u.no_mic, u.record, u.nothing_due, u.easy, u.good, u.hard, u.again, u.show_answer, u.review, u.mentioned_in, u.relinked, u.in_other_books, u.book_elsewhere, u.no_such_book, u.die_into, u.die_out,
             ];
+            let h = &l.help;
+            let told = [
+                h.title, h.idea, h.about, h.writing,
+                h.sheet, h.sheet_is, h.die, h.die_is, h.under, h.under_is, h.beneath, h.beneath_is, h.level, h.level_is,
+                h.six, h.six_how, h.next, h.next_m, h.next_t, h.wheel_in, h.into_t, h.wheel_out, h.out_t, h.small, h.small_m, h.small_t,
+                h.new_note, h.new_m, h.new_t, h.new_a, h.change, h.change_m, h.change_t, h.change_a, h.shape, h.link, h.link_how, h.menu, h.menu_m, h.menu_t, h.moving, h.moving_m, h.moving_t, h.several, h.several_m, h.several_t, h.undo_m, h.undo_t, h.rest_m, h.rest_t, h.more,
+                h.t_write, h.t_draw, h.t_lasso, h.t_back, h.t_find, h.t_today, h.t_home, h.t_map, h.t_present, h.t_review, h.t_attach, h.t_save, h.t_help,
+                h.t_level, h.t_threads, h.t_into, h.t_out, h.t_beneath, h.t_above, h.t_roll, h.t_room, h.t_tree,
+                h.t_record, h.t_import_md, h.t_workings, h.t_share, h.t_history, h.t_merge, h.t_lock, h.t_export_md, h.t_reader_copy, h.t_export_die, h.t_print, h.t_run_modules,
+                h.t_extract, h.t_connect, h.t_name, h.t_reference, h.t_send_to, h.t_plugins, h.t_die_menu,
+            ];
+            assert!(told.iter().all(|t| !t.trim().is_empty() && !t.contains('\n')), "{}: an empty line on the card, or a broken one", l.code);
+            // (what a button does is said in a bubble, not in a paragraph)
+            assert!(told.iter().all(|t| t.chars().count() <= 130), "{}: {:?} is long", l.code, told.iter().max_by_key(|t| t.chars().count()));
             let s = &l.seed;
             assert!([s.mirror_note, s.plain_note, s.chance_note, s.board_note, s.film_note, s.mod_block, s.mod_leave, s.meta_note, s.mod_intro, s.mod_room, s.mod_macro, s.mod_widget, s.mod_filter, s.mod_calc, s.mod_command, s.mod_hook, s.mod_export, s.mod_import, s.mod_iface, s.mod_api, s.mod_sort, s.mod_ics, s.mod_csv, s.tables, s.keys, s.lists, s.sheets, s.sheet_tag, s.sheet_ways, s.talks, s.days, s.templates, s.cards, s.formulas, s.finding, s.pen, s.keeping, s.again_note, s.month, s.charts, s.matrices, s.arrows, s.lock_note, s.markdown, s.readers, s.together, s.day_form].iter().all(|t| !t.trim().is_empty()), "{}: an empty note", l.code);
             assert!(s.sheets.contains(&format!("data-tag=\"{}\"", s.sheet_tag)), "{}: the sheet's style does not name its tag", l.code);

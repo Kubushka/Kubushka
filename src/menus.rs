@@ -54,6 +54,17 @@ pub(crate) mod signs {
     pub const IN: &str = "M9.5 5.5 L16 12 L9.5 18.5";
     pub const UP: &str = "M12 20 L12 4.5 M5.5 11 L12 4.5 L18.5 11";
     pub const DOWN: &str = "M12 4 L12 19.5 M5.5 13 L12 19.5 L18.5 13";
+    /// Into the die under the middle of a sheet, and out of the one that lies there.
+    pub const INTO: &str = "M4 4 L20 4 L20 20 L4 20 Z M9 9 L15 9 L15 15 L9 15 Z";
+    pub const OUT_OF: &str = "M11 4 L4 4 L4 20 L20 20 L20 13 M10.5 13.5 L20 4 M14 4 L20 4 L20 10";
+    /// To the die beneath this one, and to the one above.
+    pub const BENEATH: &str = "M6 3.5 L18 3.5 L18 9.5 L6 9.5 Z M12 12 L12 20.5 M8 16.5 L12 20.5 L16 16.5";
+    pub const ABOVE: &str = "M6 14.5 L18 14.5 L18 20.5 L6 20.5 Z M12 12 L12 3.5 M8 7.5 L12 3.5 L16 7.5";
+    pub const DAY: &str = "M4.5 6 L19.5 6 L19.5 20 L4.5 20 Z M4.5 10.5 L19.5 10.5 M8.5 3.5 L8.5 7 M15.5 3.5 L15.5 7";
+    pub const CLOSER: &str = "O10.5 10.5 6 M15 15 L20 20 M10.5 7.5 L10.5 13.5 M7.5 10.5 L13.5 10.5";
+    pub const LINES: &str = "M4.5 6 L13 6 M4.5 12 L19.5 12 M4.5 18 L17 18";
+    pub const LINK: &str = "O6 17 2.4 O18 7 2.4 M7.9 15.5 L16.1 8.5";
+    pub const CLOSE: &str = "M5 5 L19 19 M19 5 L5 19";
 }
 
 /// The steps of a sign: which it is, and its numbers.
@@ -109,7 +120,7 @@ pub(crate) fn die_face(f: usize, x: f64, y: f64, side: f64, on: bool) {
 
 /// How a die of a picture looks: as its edges alone, where it was, as one that lies there, or as the one it is about.
 #[derive(Clone, Copy, PartialEq)]
-enum Look {
+pub(crate) enum Look {
     Edges,
     Gone,
     There,
@@ -117,7 +128,7 @@ enum Look {
 }
 
 /// A die seen from a corner, `r` from its middle to its corners.
-fn cube(x: f64, y: f64, r: f64, look: Look) {
+pub(crate) fn cube(x: f64, y: f64, r: f64, look: Look) {
     let c = r * 0.866;
     let p = [(x, y - r), (x + c, y - r / 2.0), (x + c, y + r / 2.0), (x, y + r), (x - c, y + r / 2.0), (x - c, y - r / 2.0)];
     let line = |pts: &[(f64, f64)]| {
@@ -359,9 +370,10 @@ impl App {
 
     /// Every list that has come up is put away. Was there one?
     pub(crate) fn close_lists(&mut self) -> bool {
-        let was = self.more || self.lang_menu || self.tools || self.levels || self.leave_list || self.versions.is_some() || self.backs.is_some() || self.several.is_some();
+        let was = self.more || self.lang_menu || self.tools || self.levels || self.leave_list || self.helping.is_some() || self.versions.is_some() || self.backs.is_some() || self.several.is_some();
         (self.more, self.more_in, self.lang_menu, self.tools, self.levels, self.leave_list) = (false, None, false, false, false, false);
         (self.versions, self.backs, self.several) = (None, None, None);
+        self.helping = None;
         was
     }
 
@@ -440,37 +452,68 @@ impl App {
     /// A finger that rested on a sign was told what it does - and does nothing when it is lifted.
     /// (Only if it was told: where the page was busy and the name never came up, it did what a finger there does.)
     pub(crate) fn only_named(&self, id: BtnId, ptype: u32) -> bool {
-        ptype == 1 && self.hand_t - self.down_t >= NAMED_MS && self.ui.iter().rev().find(|b| b.id == id).is_some_and(|b| b.label == self.named && self.is_sign(b))
+        ptype == 1 && self.hand_t - self.down_t >= NAMED_MS && self.ui.iter().rev().find(|b| b.id == id).is_some_and(|b| b.label == self.named && (self.is_sign(b) || self.explained(b)))
     }
 
-    /// The name of the sign a finger rests on, or the pointer is over.
+    /// Is what this button does told in a sentence of its own? (Not on the card that tells how a notebook works:
+    /// there it stands in the line.)
+    fn explained(&self, b: &Btn) -> bool {
+        self.helping.is_none() && self.told(b.id).is_some()
+    }
+
+    /// What the hand rests on is told: the name of a sign, and what a button does. A finger is told after a moment;
+    /// a pointer has the name of a sign at once, and the rest when it has stayed.
     pub(crate) fn draw_named(&mut self) {
         self.named.clear();
+        self.telling = "";
         let (hx, hy) = self.hover;
-        let b = if self.fingers {
-            let Some(b) = self.pressed.and_then(|id| self.ui.iter().rev().find(|b| b.id == id)).filter(|b| self.is_sign(b)) else { return };
-            let left = NAMED_MS - (self.now - self.down_at);
-            if left > 0.0 {
-                host::wake(left + 10.0);
-                return;
-            }
-            b.clone()
+        let on = if self.fingers {
+            self.pressed.and_then(|id| self.ui.iter().rev().find(|b| b.id == id)).cloned()
         } else {
-            let over = self.ui.iter().rev().find(|b| hx >= b.x && hx <= b.x + b.w && hy >= b.y && hy <= b.y + b.h);
-            let Some(b) = over.filter(|b| self.is_sign(b)) else { return };
-            b.clone()
+            self.ui.iter().rev().find(|b| hx >= b.x && hx <= b.x + b.w && hy >= b.y && hy <= b.y + b.h).cloned()
         };
+        // (since when the pointer is on this button; one that has been pressed says no more until it is left)
+        if on.as_ref().map(|b| b.id) != self.rest_on.map(|r| r.0) {
+            self.rest_on = on.as_ref().map(|b| (b.id, self.now));
+        }
+        let Some(b) = on.filter(|b| self.is_sign(b) || self.explained(b)) else { return };
+        let since = if self.fingers { self.down_at } else { self.rest_on.map_or(self.now, |r| r.1) };
+        let left = if self.fingers { NAMED_MS } else { TOLD_MS } - (self.now - since);
+        if left > 0.0 && left < 1e9 {
+            host::wake(left + 10.0);
+        }
+        let tell = if left <= 0.0 && self.helping.is_none() { self.told(b.id) } else { None };
+        // (what is written on the button itself is not said again - but a finger lies over it)
+        let name = self.is_sign(&b) || (self.fingers && tell.is_some());
+        if (self.fingers && left > 0.0) || !(name || tell.is_some()) {
+            return;
+        }
         let (px, pad) = (13.5, 9.0);
-        let (label, lw) = self.cut_to(&b.label, 0, px, self.w - 40.0);
-        let cw = lw + 2.0 * pad;
+        let most = (self.w - 40.0).min(300.0);
+        let mut lines: Vec<(String, u8)> = Vec::new();
+        if name {
+            let bits = if tell.is_some() { BOLD } else { 0 };
+            lines.push((self.cut_to(&b.label, bits, px, self.w - 40.0).0, bits));
+        }
+        if let Some(t) = tell {
+            self.telling = t;
+            lines.extend(self.fold(t, 0, px, most, 4).into_iter().map(|l| (l, 0)));
+        }
+        let wide: Vec<f64> = lines.iter().map(|l| self.meas.width(l.1, px, &l.0)).collect();
+        let cw = wide.iter().copied().fold(0.0, f64::max) + 2.0 * pad;
+        let high = px * 0.84 + lines.len() as f64 * px * 1.36;
         // (over the finger, not under it)
         let x = (b.x + b.w / 2.0 - cw / 2.0).clamp(4.0, (self.w - cw - 4.0).max(4.0));
-        let y = if b.y > 48.0 { b.y - px * 2.2 - if self.fingers { 14.0 } else { 6.0 } } else { b.y + b.h + 6.0 };
+        let off = if self.fingers { 14.0 } else { 6.0 };
+        let y = if b.y - high - off > 4.0 { b.y - high - off } else { b.y + b.h + 6.0 };
         host::xf_id();
-        rrect(x, y, cw, px * 2.2, 8.0);
+        rrect(x, y, cw, high, 8.0);
         host::fill(ink(0.95));
-        host::font(self.dir(&label), px);
-        host::text(&label, x + pad, y + px * 1.44, ground(1.0));
+        let rtl = self.rtl();
+        for (i, ((l, bits), lw)) in lines.iter().zip(wide).enumerate() {
+            host::font(bits | self.dir(l), px);
+            host::text(l, if rtl { x + cw - pad - lw } else { x + pad }, y + px * 1.44 + i as f64 * px * 1.36, ground(1.0));
+        }
         self.named = b.label;
     }
 
@@ -483,19 +526,27 @@ impl App {
         let row = |text: &str, id: BtnId| Row::new(Lead::None, text, id);
         let d = self.die_in_view();
         let mut go = Vec::new();
+        let way = |s: &'static str, text: &str, id: BtnId| Row::new(Lead::Sign(s), text, id);
         if self.compact && !ro {
-            go.push(row(u.today, BtnId::Today));
+            go.push(way(signs::DAY, u.today, BtnId::Today));
+        }
+        // (into the die under the sheet in view, and out of the one it is a sheet of: what the wheel and two fingers do)
+        if self.can_into() {
+            go.push(way(signs::INTO, u.die_into, BtnId::Into).key("I"));
+        }
+        if self.can_out() {
+            go.push(way(signs::OUT_OF, u.die_out, BtnId::Out).key("O"));
         }
         // (down the column of dice, and up - where there is a way)
         if d < self.store.dice.len() && self.map_off() {
             if self.store.below(d).is_some() || !(self.store.dice[d].bare() || ro) {
-                go.push(row(u.die_beneath, BtnId::Beneath).key("PgDn"));
+                go.push(way(signs::BENEATH, u.die_beneath, BtnId::Beneath).key("PgDn"));
             }
             if self.store.above(d).is_some() {
-                go.push(row(u.die_above, BtnId::Above).key("PgUp"));
+                go.push(way(signs::ABOVE, u.die_above, BtnId::Above).key("PgUp"));
             }
         }
-        go.push(row(u.roll, BtnId::Roll).key("X"));
+        go.push(Row::new(Lead::Sheet(4), u.roll, BtnId::Roll).key("X"));
         let mut add = Vec::new();
         if !ro {
             // (what was copied or cut here is put down here: for hands that have no keys)
@@ -914,6 +965,8 @@ fn picture(act: Act, x: f64, y: f64) {
 
 /// How long a finger rests on a sign before it is told its name.
 pub(crate) const NAMED_MS: f64 = 480.0;
+/// How long a pointer rests on a button before it is told what the button does.
+const TOLD_MS: f64 = 650.0;
 
 #[cfg(test)]
 mod tests {
@@ -922,7 +975,7 @@ mod tests {
     #[test]
     fn every_sign_is_drawn_within_its_square() {
         use signs::*;
-        for s in [WRITE, DRAW, LASSO, BACK, FIND, MIDDLE, DIE, CARDS, UNDO, SAVE, MORE, GO, ADD, TALK, REVIEW, VIEW, FILE, OWN, RUN, LANGUAGE, HELP, MOVE, DELETE, OUT, IN, UP, DOWN] {
+        for s in [WRITE, DRAW, LASSO, BACK, FIND, MIDDLE, DIE, CARDS, UNDO, SAVE, MORE, GO, ADD, TALK, REVIEW, VIEW, FILE, OWN, RUN, LANGUAGE, HELP, MOVE, DELETE, OUT, IN, UP, DOWN, INTO, OUT_OF, BENEATH, ABOVE, DAY, CLOSER, LINES, LINK, CLOSE] {
             let all = steps(s);
             assert!(matches!(all[0].0, 'M' | 'O'), "{s}: it begins somewhere");
             for (op, v) in all {

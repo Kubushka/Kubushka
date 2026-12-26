@@ -62,8 +62,11 @@ You need [Rust](https://rustup.rs) with the WebAssembly target. Nothing else.
     cd Kubushka
     ./build.sh                    # → kubushka.html
 
-Open `kubushka.html` in a browser. It explains itself, sheet by sheet; `?` leads
-back to the first note from anywhere.
+Open `kubushka.html` in a browser. It explains itself, sheet by sheet; `?` opens a
+card that says how everything is done — with the mouse, or with fingers —, and a
+button the pointer rests on, or a finger is held on, says what it does.
+
+![The card that says how a notebook works](docs/screenshots/help.png)
 
     ./build.sh --plain            # a notebook that keeps the explanations out of sight
     ./build.sh --notes old.html   # the new program around the notes of an older notebook
@@ -85,6 +88,7 @@ sheets make a die; the pips in the corner say which one you are on.
 | **Ctrl + arrow keys** | the same, by keys |
 | **Ctrl + wheel**, or a deep pinch on the middle | into the die under the middle of the sheet — it shows on the way, under what is written there — or out, to the die this one lies under |
 | The number in a frame beside a sheet's pips | the level of the die: 0 where the notebook began, counting up on the way in and down on the way out. Press it for the six sheets of the die by name, for the overview in 2D and 3D, or to jump to another level on the way through this sheet |
+| **I**, **O** (touch: **⋯ → go to → into the die under this sheet / out of this die**) | the same at one press |
 | **PageDown**, **PageUp** (touch: **⋯ → go to → the die beneath / above**) | down a column of dice and up: beneath a die lies another, as large as it, with six sheets more — and so on down |
 | **Alt + wheel**, or a pinch | a magnifying glass for small print; a phone shows a sheet as large as it is read, and one finger slides to the rest |
 | **overview** (`M`) | every die that carries something; click to go there. The button beside **3D** makes a tree of names of it, where dice and sheets are dragged to another place |
@@ -150,9 +154,9 @@ carries what it takes to build the next.
   (`mark.rs`), dice and sheets (`geom.rs`), the view, what hands do, and drawing
   (`app.rs`, `act.rs`, `view.rs`), the overview in space (`space.rs`), the
   overview as a tree and what the menu of a die does (`tree.rs`), the lists that
-  open one from another, and their signs (`menus.rs`), the
-  filters of lists (`query.rs`), and the first notebook in fourteen languages
-  (`seed.rs`, `lang/`).
+  open one from another, and their signs (`menus.rs`), the card that says how a
+  notebook works (`help.rs`), the filters of lists (`query.rs`), and the first
+  notebook in fourteen languages (`seed.rs`, `lang/`).
 - Everything is painted on one canvas; `web/boot.js` is the thin layer between
   the program and the browser.
 - `src/bin/weave.rs` weaves program, source and notes into one page, and takes

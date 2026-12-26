@@ -1,6 +1,6 @@
 //! Deutsch.
 
-use crate::i18n::{Lang, Seed, Ui};
+use crate::i18n::{Help, Lang, Seed, Ui};
 
 pub static LANG: Lang = Lang {
     code: "de",
@@ -104,6 +104,8 @@ pub static LANG: Lang = Lang {
         file: "Datei",
         plugins: "Plugins",
         help_me: "Hilfe",
+        die_into: "in den Würfel unter diesem Blatt",
+        die_out: "aus diesem Würfel hinaus",
         new_die: "neuer Würfel",
         move_to: "verschieben",
         above: "darüber",
@@ -159,29 +161,130 @@ pub static LANG: Lang = Lang {
         aria: "Kubushka: ein Notizbuch auf einem Würfel",
         file_kind: "Kubushka-Notizbuch",
     },
+    help: Help {
+        title: "Wie ein Notizbuch funktioniert",
+        idea: "Die Idee",
+        about: "Umherkommen",
+        writing: "Schreiben",
+        sheet: "Ein Blatt",
+        sheet_is: "ist eine Seite. Schreib und zeichne darauf, wo du willst.",
+        die: "Ein Würfel",
+        die_is: "hat sechs Blätter, so wie ein Ordner Seiten hat.",
+        under: "Ein Würfel unter einem Blatt",
+        under_is: "liegt unter der Mitte jedes Blattes: ein Ordner im Ordner. So ist immer noch Platz.",
+        beneath: "Ein Würfel unter einem Würfel",
+        beneath_is: "ist so groß wie er und hat sechs weitere Blätter.",
+        level: "Die Zahl in der Ecke",
+        level_is: "ist die Ebene: wie viele Würfel tief du bist.",
+        six: "ein anderes Blatt dieses Würfels",
+        six_how: "drück auf die Zahl in der Ecke des Blattes",
+        next: "das Blatt nebenan",
+        next_m: "Strg + Pfeiltaste oder Strg + Ziehen",
+        next_t: "zwei Finger gemeinsam über das Glas bewegen",
+        wheel_in: "Strg + Mausrad nach vorn",
+        into_t: "zwei Finger in der Mitte des Blattes spreizen, bis der Würfel das Fenster füllt",
+        wheel_out: "Strg + Mausrad zurück",
+        out_t: "zwei Finger auf einem ganzen Blatt zusammenziehen",
+        small: "Kleingedrucktes",
+        small_m: "Alt + Mausrad holt es heran, das Mausrad allein verschiebt",
+        small_t: "zwei Finger spreizen; ein Finger verschiebt",
+        new_note: "eine neue Notiz",
+        new_m: "auf freies Papier klicken und schreiben",
+        new_t: "auf freies Papier tippen und schreiben",
+        new_a: "einen Finger auf freiem Papier ruhig halten",
+        change: "eine Notiz ändern",
+        change_m: "hineinklicken oder auf den kleinen Stift daneben",
+        change_t: "darauf tippen oder auf den kleinen Stift daneben",
+        change_a: "auf den kleinen Stift daneben tippen",
+        shape: "Überschrift, Liste, Kästchen, fett",
+        link: "ein Verweis auf eine andere Notiz",
+        link_how: "[[ schreiben und einen Namen wählen",
+        menu: "was sich mit einer Notiz tun lässt",
+        menu_m: "die rechte Maustaste darauf",
+        menu_t: "einen Finger darauf ruhen lassen",
+        moving: "Notiz, Bild oder Tinte verschieben",
+        moving_m: "ziehen",
+        moving_t: "einen Finger darauf ruhen lassen, dann bewegen",
+        several: "mehrere auswählen",
+        several_m: "auf freiem Papier um sie herum ziehen",
+        several_t: "das Lasso nehmen und um sie herum zeichnen",
+        undo_m: "Strg + Z, so oft du willst",
+        undo_t: "so oft du willst",
+        rest_m: "Lass den Zeiger auf einer Schaltfläche ruhen, und sie sagt, was sie tut.",
+        rest_t: "Halte einen Finger auf eine Schaltfläche, und sie sagt, was sie tut.",
+        more: "mehr in den ersten Notizen",
+        t_write: "auf freies Papier klicken und dort schreiben",
+        t_draw: "der Zeiger ist eine Feder",
+        t_lasso: "um Notizen und Tinte herum zeichnen und sie zusammen auswählen",
+        t_back: "dorthin, wo du vorher warst",
+        t_find: "Notizen und Blätter nach den Wörtern darin",
+        t_today: "die Notiz von heute; gibt es keine, beginnt sie",
+        t_home: "stellt das Blatt gerade und zeigt es ganz",
+        t_map: "alle Würfel und ihre Blätter auf einen Blick",
+        t_present: "ein Vortrag: ein Blatt nach dem anderen, ohne die Werkzeuge",
+        t_review: "fragt die fälligen Karten ab – Zeilen wie Frage :: Antwort",
+        t_attach: "legt ein Bild, einen Ton, einen Film oder eine Datei ins Notizbuch",
+        t_save: "schreibt alles in die Datei des Notizbuchs",
+        t_help: "wie ein Notizbuch funktioniert",
+        t_level: "die sechs Blätter dieses Würfels und der Weg zu den anderen",
+        t_threads: "die Linien vom Verweis zur Notiz",
+        t_into: "der kleinere Würfel unter der Mitte dieses Blattes, mit sechs eigenen Blättern",
+        t_out: "zurück auf das Blatt, unter dem dieser Würfel liegt",
+        t_beneath: "ein Würfel, so groß wie dieser, mit sechs weiteren Blättern",
+        t_above: "wieder hinauf zum Würfel über diesem",
+        t_roll: "geht zu irgendeiner Notiz, wie der Zufall es will",
+        t_room: "die Übersicht im Raum: dreh sie und flieg zu einem Blatt",
+        t_tree: "die Übersicht als Liste von Namen, wie Ordner",
+        t_record: "bewahrt als Notiz auf, was ins Mikrofon gesprochen wird",
+        t_import_md: "macht aus jeder Markdown-Datei eine Notiz",
+        t_workings: "nimmt die ersten Notizen und das Programm aus dem Blick; nichts geht verloren",
+        t_share: "gibt das Notizbuch an eine andere App",
+        t_history: "jedes Speichern bleibt erhalten: sieh dir ein früheres an oder hol es zurück",
+        t_merge: "übernimmt, was in einer anderen Kopie dieses Notizbuchs geändert wurde",
+        t_lock: "schreibt die Datei verschlüsselt und fragt nach einem Passwort",
+        t_export_md: "die Notizen dieses Würfels als Markdown-Dateien",
+        t_reader_copy: "ein Notizbuch, das man lesen, aber nicht ändern kann",
+        t_export_die: "dieser Würfel als eigenes Notizbuch",
+        t_print: "eine Folie je Seite",
+        t_run_modules: "lässt die kleinen Programme dieses Notizbuchs laufen",
+        t_extract: "verschiebt die Wörter in eine eigene Notiz",
+        t_connect: "klick danach an, wohin das führen soll",
+        t_name: "ein Name für diese Zeichnung, damit Verweise sie finden",
+        t_reference: "kopiert einen Zeiger auf genau diese Stelle",
+        t_send_to: "verschiebt es auf ein anderes Blatt",
+        t_plugins: "was die kleinen Programme dieses Notizbuchs anbieten",
+        t_die_menu: "umbenennen, verschieben, löschen oder daneben einen neuen anlegen",
+    },
     seed: Seed {
         home: "Kubushka",
         motto: "Motto",
         spiral: "Spirale",
         scale: 0.93,
         kubushka: "# Kubushka
-*ein Notizbuch auf einem Würfel — und ein Quine*
+*ein Notizbuch auf einem Würfel*
 
-Jede Seite ist ein Blatt Papier. **Klick irgendwohin und schreib.** Markdown funktioniert, ebenso [[Verweise]], Rückverweise und Transklusion. Wähle unten **zeichnen**, und der Zeiger wird zur Feder, mit derselben Tinte. Alles hier — diese Worte, der Würfel, das Programm, das ihn zeichnet — steckt in einer einzigen Datei, und **speichern** schreibt diese Datei neu, sich selbst eingeschlossen.",
-        turning: "## Drehen und Zoomen
-- **Strg + Ziehen** dreht den Würfel; lässt du los, legt sich die nächste Seite aufrecht ins ganze Fenster
-- **Strg + Pfeiltasten** drehen zur Nachbarseite
-- **Strg + Mausrad** oder eine Spreizgeste führt in den Würfel unter dem Blatt — und wieder hinaus
-- **Alt + Mausrad** ist eine Lupe für Kleingedrucktes; das Mausrad allein verschiebt die Ansicht
-- Touch: ein Finger verschiebt die Ansicht, zwei drehen und zoomen; ruht ein Finger auf einer Notiz, greift er sie, auf einem Werkzeug zeigt er dessen Namen; ein Tippen holt Kleingedrucktes heran
-- was in einem breiteren Fenster geschrieben wurde, zeigt ein schmales ganz, und dafür kleiner
-- **ausrichten** stellt das Blatt wieder gerade; auf dem Handy zeigt es das ganze Blatt",
-        wells: "## Ein Würfel je Blatt
-Unter der Mitte jedes Blattes liegt ein kleinerer Würfel mit sechs eigenen Blättern. Zu sehen ist er nur auf dem Weg hinein: **Strg + Mausrad**, und du bist auf ihm. Zoom hinaus, und dieser Würfel liegt selbst unter einem Blatt. So geht es in beide Richtungen weiter. Und **Bild ↓** geht zu einem Würfel *unter* diesem – so groß wie er, sechs Blätter mehr – und **Bild ↑** wieder hinauf (für Finger: unter **⋯**).",
-        where_to: "## Wohin
-Die Augen in der Ecke zählen die Blätter. [[Schreiben]] steht auf der Zwei, [[Verweise]] auf der Drei, [[Zeichnen]] auf der Vier, [[Würfel in Würfeln]] auf der Fünf und der [[Kolophon]] — mit dem Quelltext des Programms — auf der Sechs. Klick auf einen Namen oder auf den Faden, der von ihm ausgeht; die **Übersicht** zeigt alle Würfel auf einmal — und mit **3D** im Raum: Ziehen dreht ihn, ein Klick auf ein Blatt oder einen Faden fliegt hin. Die Schlagwörter eines Blattes stehen dort auf dem Blatt. **C** holt den Würfel unter dem Zeiger in die Mitte, und der Raum dreht sich dann um ihn. Der Kreis über einem Würfel öffnet sein Menü: umbenennen, verschieben, löschen.
+Das hier ist ein Blatt Papier. **Klick auf eine freie Stelle und schreib** — auf Android hältst du einen Finger darauf. Mit **zeichnen** wird der Zeiger zur Feder, und **speichern** bewahrt alles in dieser einen Datei.
 
-![[Motto]]",
+**?** zeigt, wie alles geht, mit der Maus oder mit den Fingern. Auf dem Telefon steht es unter **⋯**.",
+        turning: "## Umherkommen
+- **Ein anderes Blatt**: drück auf die Zahl in der Ecke und wähle. Oder **Strg + Pfeiltaste**; oder bewege zwei Finger gemeinsam.
+- **In den Würfel unter einem Blatt**: **Strg + Mausrad** oder **I**; oder spreize zwei Finger in der Mitte des Blattes.
+- **Wieder hinaus**: andersherum, oder **O**; oder zieh zwei Finger zusammen.
+- **Ein Würfel unter diesem**, mit sechs weiteren Blättern: **Bild ↓**, und mit **Bild ↑** zurück.
+- **Kleingedrucktes** holt **Alt + Mausrad** heran, oder zwei Finger. Das Mausrad allein, oder ein Finger, verschiebt die Ansicht.
+
+Verirrt? **Übersicht** zeigt alles, was es gibt, **zurück** führt dorthin, wo du warst, **ausrichten** stellt das Blatt gerade.",
+        wells: "## Wie es gebaut ist
+- Ein **Blatt** ist eine Seite, so wie diese.
+- Ein **Würfel** hat sechs Blätter, so wie ein Ordner Seiten hat.
+- Unter der Mitte jedes Blattes liegt wieder ein Würfel: ein Ordner im Ordner. So ist immer noch Platz.
+- Die Zahl in der Ecke ist die **Ebene**: wie viele Würfel tief du bist. Dieser Würfel ist Ebene 0.",
+        where_to: "## Was du dir als Nächstes ansiehst
+- [[Schreiben]]: Notizen, Listen, Auswählen und Verschieben
+- [[Verweise]]: von Notiz zu Notiz — und Tabellen, Karten, Diagramme
+- [[Zeichnen]]: die Feder
+- [[Würfel in Würfeln]]: mehr Platz, und die Ebenen
+- [[Kolophon]]: wie das alles gemacht ist; die Datei enthält ihren eigenen Quelltext",
         writing: "# Schreiben
 Klick auf leeres Papier und schreib. Klick in eine Notiz, um sie zu ändern: Solange die Schreibmarke darin steht, sieht man die Auszeichnung; verlässt du sie, wird Satz daraus. Der kleine Stift neben einer Notiz tut dasselbe — auch dort, wo ein Klick in die Notiz selbst einem Verweis folgen oder ein Kästchen abhaken würde.
 
@@ -192,14 +295,17 @@ Klick auf leeres Papier und schreib. Klick in eine Notiz, um sie zu ändern: Sol
   - **Tab** rückt eine Zeile ein, und eine Gliederung wächst
 
 Die Buchstaben sind so groß, wie sie aussahen, als du die Notiz begonnen hast. Zoom hinein und du schreibst klein — an den Rand eines Wortes, wenn du magst.",
-        selecting: "## Auswählen
-Zieh über Wörter, um sie auszuwählen. Ein Doppelklick nimmt das Wort, ein dritter Klick die ganze Notiz. Oder beginne auf leerem Papier und wirf ein **Lasso** um Wörter und Tinte; das *Lasso*-Werkzeug tut das überall, die rechte Maustaste ebenso.
+        selecting: "## Auswählen und Verschieben
+- **Wörter**: zieh darüber. Ein zweiter Klick nimmt das Wort, ein dritter die ganze Notiz.
+- **Eine Notiz**: die rechte Maustaste, oder ein Finger, der darauf ruht.
+- **Mehrere**: zieh auf leerem Papier um sie herum, oder nimm das **Lasso**.
+- **Verschieben**: zieh eine Notiz, ein Bild, eine Zeichnung. Solange du in einer Notiz schreibst, bewegen die zwei Griffe an ihren Seiten sie und stellen ihre Breite ein.
+- **Mitnehmen**: **Strg + C** kopiert, **Strg + X** schneidet aus, **Strg + V** legt ab, auch auf einem anderen Blatt. Auf einer Webseite markierte Wörter lassen sich aufs Papier ziehen.
+- **Zurücknehmen**: **Strg + Z**.
 
-Eine Reihe von Werkzeugen erscheint. **F** *K* ~~D~~ ==M== `Code` tun, was sie sagen, **[[ ]]** macht die Wörter zum Verweis, **verbinden** fragt, worauf sie zeigen sollen, **auslagern** gibt ihnen eine eigene Notiz.
+Was ausgewählt ist, hat eine Reihe Werkzeuge: **[[ ]]** macht aus den Wörtern einen Verweis, **verbinden** fragt, wohin sie führen sollen, **auslagern** verschiebt sie in eine eigene Notiz, **senden an** bringt eine Notiz auf ein anderes Blatt.
 
-Unter Android: Halte einen Finger still auf leeres Papier, und dort beginnt eine Notiz. Ein Finger, der auf einer Notiz ruht, wählt sie aus; ein Tippen auf die ausgewählte Notiz — oder auf ihren Stift — schreibt in ihr. Die Notiz öffnet sich dann im Textfeld des Telefons selbst, nah genug zum Lesen: Die Griffe des Telefons wählen darin Wörter aus, und sein Menü schneidet aus, kopiert und fügt ein. Ein Tippen neben die Notiz verlässt sie.
-
-Zieh an einer Notiz, einem Bild oder einer Zeichnung, und sie wandert mit. In der Notiz, in der du gerade schreibst, wählt Ziehen Wörter aus; die beiden Griffe an ihren Seiten verschieben sie und stellen ihre Breite ein. **Strg + Z** nimmt es zurück. **Strg + C** kopiert das Ausgewählte, **Strg + X** schneidet es aus, und **Strg + V** legt es dort ab, wo der Zeiger steht — auch auf einem anderen Blatt. Auf einer Webseite markierte Wörter lassen sich aufs Papier ziehen: Sie werden zu einer Notiz.",
+Auf Android hältst du einen Finger auf leeres Papier, und dort beginnt eine Notiz. Ein Tippen auf eine ausgewählte Notiz, oder auf ihren Stift, schreibt darin — im Textfeld des Telefons, mit dem Menü des Telefons. Ein Tippen daneben verlässt die Notiz.",
         media_hint: "Auch Bilder, Ton und Film lassen sich aufs Papier bringen — siehe [[Bilder, Ton, Film]], auf dem Würfel unter diesem Blatt.",
         styles: "## Stile
 Ein Block zwischen drei Backticks mit `css` ist ein Stylesheet für das ganze Notizbuch. Es erreicht Notizen über ihre Schlagwörter (`data-tag`), ihre Überschriften (`data-title`) oder alle zugleich (`.note`):
@@ -396,7 +502,7 @@ Programm, das von anderswo kam, wartet. Bis dahin zeigt eine Notiz *⋯ → Modu
         links: "# Verweise
 `[[Name]]` führt zu der Notiz mit der Überschrift *Name*. Gibt es sie noch nicht, beginnt man sie, indem man dem Verweis folgt. `[[Name|andere Worte]]` zeigt andere Worte, `#Schlagwort` ist kurz für `[[Schlagwort]]`, und `((b7))` zeigt auf einen einzelnen Block — **Ref** kopiert einen solchen Zeiger. Während du einen Verweis schreibst, werden unter der Schreibmarke die Namen angeboten, zu denen er führen könnte: **↑ ↓** wählen, **Enter** oder **Tab** schreibt einen aus, ein Klick oder Tipp ebenso; **Esc** schickt sie fort.
 
-Jeder Verweis ist auch ein **Faden**, gespannt vom Wort zu seiner Notiz — oder er bricht zu ihr auf, wenn sie außer Sicht ist. Klick auf einen Faden, um ihm zu folgen; **zurück** bringt dich wieder her. Das Quadrat mit dem Faden, in der Ecke, blendet alle Fäden aus und wieder ein. Auf dem Telefon nimmt das Quadrat daneben den ganzen Bildschirm.",
+Jeder Verweis ist auch ein **Faden**, gespannt vom Wort zu seiner Notiz — oder er bricht zu ihr auf, wenn sie außer Sicht ist. Klick auf einen Faden, um ihm zu folgen; **zurück** bringt dich wieder her. Das Quadrat mit dem Faden, in der Ecke, blendet alle Fäden aus und wieder ein; auf dem Telefon steht es unter **⋯ → Ansicht**.",
         backlinks: "## Rückverweise
 Setz die Schreibmarke in eine Notiz: Die Notizen, die *auf sie* verweisen, erscheinen an ihrer rechten oberen Ecke, jede mit der Zeile, in der ihr Verweis steht. Auf [[Kubushka]] verweist fast alles.",
         transclusion: "## Transklusion
@@ -415,7 +521,9 @@ Unter der Mitte jedes Blattes liegt ein Würfel. Er zeigt sich auf dem Weg hinei
         spin: "**Strg + Ziehen** dreht den Würfel unter dem Zeiger: den, auf dem du bist, oder den kleinen in der Mitte, solange er zu sehen ist. Seine Seiten kommen immer aufrecht zur Ruhe.",
         zoom_out: "Zoom *hinaus*, und auch dieser Würfel liegt unter einem Blatt.",
         levels: "## Ebenen
-Der Würfel, mit dem ein Notizbuch beginnt, ist **Ebene 0**: Jeder Schritt hinein zählt eins hinauf, jeder Schritt hinaus eins hinunter. Die Zahl steht in einem kleinen Rahmen in der Ecke jedes Blattes. Ein Druck darauf zeigt die sechs Blätter dieses Würfels, die Übersicht in **2D** und **3D** und die Ebenen auf dem Weg durch dieses Blatt. Verlegt wird ein Würfel in der Übersicht: Sein Menü – **⋮**, in 3D der Kreis über ihm – zeigt in Bildern, wohin er kann: über einen anderen, darunter, unter ein Blatt, eine Ebene hinein oder hinaus.",
+Der Würfel, mit dem ein Notizbuch beginnt, ist **Ebene 0**: Jeder Schritt hinein zählt eins hinauf, jeder Schritt hinaus eins hinunter. Die Zahl steht in einem kleinen Rahmen in der Ecke jedes Blattes. Ein Druck darauf zeigt die sechs Blätter dieses Würfels, die Übersicht in **2D** und **3D** und die Ebenen auf dem Weg durch dieses Blatt. Verlegt wird ein Würfel in der Übersicht: Sein Menü – **⋮**, in 3D der Kreis über ihm – zeigt in Bildern, wohin er kann: über einen anderen, darunter, unter ein Blatt, eine Ebene hinein oder hinaus.
+
+**3D**: Ziehen dreht den Raum, ein Klick auf ein Blatt oder einen Faden fliegt hin. Die Schlagwörter eines Blattes stehen dort auf dem Blatt. **C** holt den Würfel unter dem Zeiger in die Mitte, und der Raum dreht sich dann um ihn. Der Kreis über einem Würfel öffnet sein Menü: umbenennen, verschieben, löschen.",
         inside: "# Innen
 Du bist auf einem Würfel, der unter einem Blatt des Würfels liegt, von dem du kommst. Auch unter seinen sechs Blättern liegen Würfel.
 

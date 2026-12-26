@@ -314,7 +314,7 @@ try {
   // a note written into the middle of the sheet is a note of the sheet: it is not written on
   // the die under it, it stays where it was begun as it grows, and nothing makes way
   const atRest = await p.probe();
-  await p.click(W / 2 - 40, H / 2 - 100);
+  await p.click(W / 2 - 10, H / 2 - 50);
   await p.type('# Midway\none\ntwo\nthree\nfour');
   await p.tick(2);
   const typing = await p.probe();
@@ -324,7 +324,7 @@ try {
   const leftAt = await p.loc('Midway');
   check('the middle of a sheet is paper like the rest of it: a click there writes on the sheet, and the note stays where it was begun',
     atRest.dive === 0 && atRest.here === 0 && !atRest.diving && typing.edit && typing.edit.die === 0 && typing.blocks === s2.blocks + 1 && typing.dice === atRest.dice
-    && near(begunAt[0], W / 2 - 40, 12) && begunAt[1] < H / 2 && begunAt[1] + begunAt[3] > H / 2 && near(leftAt[0], begunAt[0], 0.5) && near(leftAt[1], begunAt[1], 0.5),
+    && near(begunAt[0], W / 2 - 10, 12) && begunAt[1] < H / 2 && begunAt[1] + begunAt[3] > H / 2 && near(leftAt[0], begunAt[0], 0.5) && near(leftAt[1], begunAt[1], 0.5),
     JSON.stringify([atRest.dive, atRest.here, typing.edit && typing.edit.die, typing.blocks - s2.blocks, begunAt, leftAt]));
 
   // ink drawn across the middle goes straight across it
@@ -484,9 +484,14 @@ try {
     await p.settle();
     const ended = await p.probe();
     check('… and Esc ends it, one step back from where it began', !ended.talk && ended.history === before.history + 1 && ended.buttons > 10, `${before.history} → ${ended.history}`);
-    // the note that says where to go lists five sheets, and shows the motto: six slides
-    const at = await p.loc('Where to go');
-    await p.click(at[0] + 40, at[1] + at[3] * 0.45);
+    // the note that says where to go lists five sheets, and is made to show the motto too: six slides
+    const at = await p.loc('What to look at next');
+    await p.click(at[0] + 60, at[1] + 10);
+    // (to the end of the note, as a keyboard says it; the text field tells the notebook a moment later where the caret went)
+    for (const type of ['rawKeyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'End', code: 'End', windowsVirtualKeyCode: 35, nativeVirtualKeyCode: 35, modifiers: CTRL });
+    await sleep(300);
+    await p.tick(2);
+    await p.type('\n\n![[Motto]]');
     await p.tick(2);
     const held = await p.probe();
     await p.click(held.talk_btn[0], held.talk_btn[1]);
@@ -504,6 +509,8 @@ try {
     await p.key('b');
     await p.settle();
     const home = await p.probe();
+    await p.key('z', CTRL);
+    await p.tick(2);
     check('… and back returns to where the talks began', !home.talk && home.history === before.history && Math.abs(home.k - before.k) < 1e-6 * before.k && home.base === before.base, `${home.history}`);
   }
 
@@ -677,7 +684,7 @@ try {
   const lines = (await p.probe()).lines;
   await p.click(lines[0][0], lines[0][1]);
   await p.settle();
-  const linked = await p.loc('Links');
+  const linked = await p.loc('Writing');
   check('a click on the line of a link leads to its note', lines.length > 3 && linked && linked[6] > 0.99, JSON.stringify(linked));
 
   // a note too long for its sheet shows through a window that ends above the buttons, and is wound through it
@@ -1098,7 +1105,30 @@ try {
     p = await launch(`${origin}/kubushka.html?lang=${lang}`);
     const st = await p.probe();
     const dir = await p.eval('document.documentElement.dir');
-    check(`starts in ${lang}${rtl ? ', from the right' : ''}`, st.blocks > 20 && st.dangling === TAGS && dir === (rtl ? 'rtl' : 'ltr') && p.logs.length === 0, `${dir}, ${st.dangling} dangling ${p.logs.join(' | ')}`);
+    // (the note to begin with, the pips of the sheet and the number beside them are on the side where reading begins)
+    const [first, second] = await p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror article h2, #mirror article h3')].slice(0, 2).map((h) => { const r = h.closest('article').getBoundingClientRect(); return (r.left + r.right) / 2; }); })()`);
+    const side = (x) => (rtl ? innerW - x : x), innerW = await p.eval('innerWidth');
+    check(`starts in ${lang}${rtl ? ', from the right' : ''}`, st.blocks > 20 && st.dangling === TAGS && dir === (rtl ? 'rtl' : 'ltr') && side(first) < side(second) && side(st.mark[0]) < 60 && side(st.level_btn[0]) > side(st.mark[0]) && side(st.level_btn[0]) < 110 && p.logs.length === 0,
+      `${dir}, ${st.dangling} dangling ${JSON.stringify([first, second, st.mark, st.level_btn, innerW])} ${p.logs.join(' | ')}`);
+    await p.close();
+  }
+
+  // where reading begins at the right, the title of a sheet and its tags go on from its pips to the left: a click on
+  // the one asks for the title, a click on the others for the tags
+  {
+    p = await launch(origin + '/kubushka.html?lang=he', { width: 1280, height: 800 });
+    await p.settle();
+    await p.click(...(await p.probe()).mark);
+    await p.type('הדף הראשון');
+    await p.key('Tab');
+    await p.type('song demo');
+    await p.key('Enter');
+    await p.tick(3);
+    const named = await p.probe();
+    const typed = async (x) => { await p.click(x, named.mark[1]); await p.tick(2); const t = await p.eval('document.getElementById("quill").value'); await p.key('Escape'); await p.tick(2); return t; };
+    const [title, tags] = [await typed(named.level_btn[0] - 40), await typed(named.level_btn[0] - 130)];
+    check('where reading begins at the right, the title and the tags of a sheet stand to the left of its pips, and a click asks for the one or the others',
+      named.title === 'הדף הראשון' && named.tags === 'song demo' && title === 'הדף הראשון' && tags.replace(/#/g, '') === 'song demo' && (await p.probe()).blocks === named.blocks && p.logs.length === 0, JSON.stringify([named.title, named.tags, named.mark, named.level_btn, title, tags]) + p.logs.join(' | '));
     await p.close();
   }
 
@@ -1396,7 +1426,7 @@ try {
     const framed = await p.eval('kubushka.htmlPicture("<b>bold</b> words", 200, 80, 1).then((c) => c ? c.width + "x" + c.height : "none")');
     check('a talk is printed, a slide a page', printed === 2 && sheets === 2 && pdf.length > 20000 && new Set(pictures).size === 2 && !after.talk && after.buttons === first.buttons && !(await p.eval('!!document.getElementById("print")')), `${printed} pictures (${pictures.join(' ')}), ${sheets} pages of PDF (${pdf.length} bytes), ${after.buttons} buttons, talk ${JSON.stringify(after.talk)}`);
     check('HTML in a note can be drawn for the print', framed === '200x80', framed);
-    check('what is done less often is on a menu of its own', menu.more && !menu.compact && menu.groups.length === 0 && menu.buttons === first.buttons + 14 && !!menu.beneath_btn && !menu.above_btn && !!menu.history_btn && !!menu.lock_btn && !!menu.paper_btn && !menu.share_btn, `${menu.buttons} buttons`);
+    check('what is done less often is on a menu of its own', menu.more && !menu.compact && menu.groups.length === 0 && menu.buttons === first.buttons + 16 && !!menu.beneath_btn && !menu.above_btn && !!menu.history_btn && !!menu.lock_btn && !!menu.paper_btn && !menu.share_btn, `${menu.buttons} buttons`);
     await p.close();
   }
   // what a notebook does besides: days that come again and the month they fall in, a chart,
@@ -1663,44 +1693,44 @@ try {
     }
 
     // a pinch is a magnifying glass: what lies between the fingers stays there - also when they lift
-    let at = await p.loc('Where to go');
+    let at = await p.loc('What to look at next');
     const mid = [at[0] + 60, at[1] + 10];
     // (a phone shows the sheet as it is read, and that is where the pinch begins)
     const k0 = (await p.probe()).k;
     await p.pinch([[mid[0] - 20, mid[1]], [mid[0] - 70, mid[1]]], [[mid[0] + 20, mid[1]], [mid[0] + 70, mid[1]]]);
     await p.settle();
     pr = await p.probe();
-    at = await p.loc('Where to go');
+    at = await p.loc('What to look at next');
     const scale = pr.k / k0;
     check('a pinch brings closer what lies between the fingers, and it stays close when they lift', scale > 3 && near(at[0] + 60 * scale, mid[0], 3) && near(at[1] + 10 * scale, mid[1], 3), `${scale} ${JSON.stringify(at)} ${JSON.stringify(mid)}`);
 
     // one finger slides the view, wherever it starts; no note is moved by it, and none written in
-    const lay = await where('Where to go');
+    const lay = await where('What to look at next');
     await p.swipe([[200, 500], [200, 480], [200, 440], [200, 400], [200, 360]]);
-    const up = await p.loc('Where to go');
+    const up = await p.loc('What to look at next');
     await p.swipe([[100, up[1] + 30], [120, up[1] + 30], [160, up[1] + 30], [200, up[1] + 30]]);
-    const along = await p.loc('Where to go');
+    const along = await p.loc('What to look at next');
     pr = await p.probe();
     const idle = await p.eval('document.activeElement !== document.getElementById("quill")');
-    check('one finger slides the view, over paper and over notes, and moves none of them', near(up[1], at[1] - 140, 2) && near(along[0], up[0] + 100, 2) && lay === await where('Where to go') && pr.sel.blocks === 0 && idle, `${JSON.stringify([at, up, along])} ${idle}`);
+    check('one finger slides the view, over paper and over notes, and moves none of them', near(up[1], at[1] - 140, 2) && near(along[0], up[0] + 100, 2) && lay === await where('What to look at next') && pr.sel.blocks === 0 && idle, `${JSON.stringify([at, up, along])} ${idle}`);
 
-    // (the band of free paper between two notes is slid down to where a keyboard will be: something is written
+    // (the free paper above a note is slid down to where a keyboard will be: something is written
     // there below - and it is slid now, for this browser is slow to pass on fingers after one has rested)
-    const band = async () => { const a = await p.loc('Turning and zooming'), b = await p.loc('Where to go'); return (a[1] + a[3] + b[1]) / 2; };
+    const band = async () => { return (await p.loc('What to look at next'))[1] - 60; };
     for (let i = 0; i < 6 && Math.abs((await band()) - 700) > 30; i++) { const d = Math.max(-260, Math.min(260, 700 - (await band()))); await p.swipe([[200, 380], [200, 380 + d / 3], [200, 380 + 2 * d / 3], [200, 380 + d]]); }
-    const low = await p.loc('Where to go');
+    const low = await p.loc('What to look at next');
 
     // a finger that rests on a note takes hold of it; and what was done is undone by a button
-    await p.swipe([[100, low[1] + 30], [100, low[1] + 50], [100, low[1] + 70]], 520);
+    await p.swipe([[100, low[1] + 14], [100, low[1] + 34], [100, low[1] + 54]], 520);
     pr = await p.probe();
-    const taken = await where('Where to go');
+    const taken = await where('What to look at next');
     check('a finger that rests on a note takes hold of it', taken !== lay && pr.sel.blocks === 1 && !!pr.delete_btn, `${lay} ${taken} ${JSON.stringify(pr.sel)}`);
     await p.tap(...pr.undo_btn);
-    const undone = await where('Where to go');
+    const undone = await where('What to look at next');
     await p.tap(...(await p.probe()).redo_btn);
-    const redone = await where('Where to go');
+    const redone = await where('What to look at next');
     await p.tap(...(await p.probe()).undo_btn);
-    check('… and a step back and the step again have their buttons', undone === lay && redone === taken && lay === await where('Where to go'), `${undone} ${redone}`);
+    check('… and a step back and the step again have their buttons', undone === lay && redone === taken && lay === await where('What to look at next'), `${undone} ${redone}`);
 
     // a tap writes. The keyboard comes up over the foot of the window, which stays as large as it
     // was: the tools are put away for as long - they would take what is left of it - and the line
@@ -1772,30 +1802,30 @@ try {
     await p.settle();
     let pr = await p.probe();
     const small = pr.k;
-    let at = await p.loc('Where to go');
+    let at = await p.loc('What to look at next');
     const spot = pr.words.find((w) => near(w[1], at[0] + 4, 40) && near(w[2], at[1] + 3, 12)) || [0, at[0] + 10, at[1] + 4];
     await p.tap(spot[1], spot[2]);
     await p.settle();
     const tapped = await p.probe();
     // (a tap there brings the place close, as on any phone; a tap on the note then still writes nothing)
-    at = await p.loc('Where to go');
+    at = await p.loc('What to look at next');
     await p.tap(at[0] + 30, at[1] + 30);
     await p.tick(3);
     const tapped2 = await p.probe();
     await p.key('h');
     await p.settle();
-    at = await p.loc('Where to go');
+    at = await p.loc('What to look at next');
     await p.swipe([[at[0] + 6, at[1] + 4]], 650);
     await p.tick(3);
     const held = await p.probe();
     const heldQuill = await quill();
-    at = await p.loc('Where to go');
+    at = await p.loc('What to look at next');
     await p.tap(at[0] + 6, at[1] + 4);
     await p.settle();
     pr = await p.probe();
     let q = await quill();
     const f = pr.field || [0, 0, 0, 0, 0];
-    const box = await p.loc('Where to go');
+    const box = await p.loc('What to look at next');
     check('on Android a tap on a note does not write in it; a finger held on it chooses it, and opens nothing',
       !tapped.edit && !tapped2.edit && tapped.pens.length > 0 && !held.edit && !held.field && held.sel.blocks === 1 && heldQuill[4] === '0' && heldQuill[5] === 'none',
       JSON.stringify([!!tapped.edit, !!tapped2.edit, tapped.pens.length, !!held.edit, held.field, held.sel, heldQuill.slice(4, 6)]));
@@ -1838,19 +1868,21 @@ try {
     // a finger that rests on a note and then moves carries the note, as on any phone - and writes nothing
     const lay = await where('Kubushka');
     const k0 = await p.loc('Kubushka');
-    await p.swipe([[k0[0] + 20, k0[1] + 12], [k0[0] + 20, k0[1] + 32], [k0[0] + 20, k0[1] + 62], [k0[0] + 20, k0[1] + 92]], 600);
+    // (its head may lie above the window: it is taken hold of where it is to be seen)
+    const grip = Math.max(k0[1] + 12, 110);
+    await p.swipe([[k0[0] + 20, grip], [k0[0] + 20, grip + 20], [k0[0] + 20, grip + 50], [k0[0] + 20, grip + 80]], 600);
     await p.tick(3);
     pr = await p.probe();
     const k1 = await p.loc('Kubushka');
     check('… a finger that rests on a note and then moves carries it, and writes nothing', !pr.edit && lay !== await where('Kubushka') && near(k1[1], k0[1] + 80, 4) && pr.sel.blocks === 1, JSON.stringify([lay, k0, k1, !!pr.edit, pr.sel]));
 
     // free paper: a finger held there begins a note, in the field, and the view comes close to it; a tap there begins nothing
-    // (where the sheet is bare: between the notes on its left and on its right, below the middle)
+    // (where the sheet is bare: between its two columns, below the middle)
     const paper = async (a, b) => {
       const one = JSON.parse(await p.eval('kubushka.notes()')).dice[0].f[0].b, of = (name) => one.find((n) => n[5].includes(name));
-      const [tn, wn, kn] = [of('Turning and zooming'), of('One die to a sheet'), of('Kubushka')];
-      const [ts, ws, ks] = [await p.loc('Turning and zooming'), await p.loc('One die to a sheet'), await p.loc('Kubushka')];
-      return [ts[0] + (a - tn[1]) / (wn[1] - tn[1]) * (ws[0] - ts[0]), ks[1] + (b - kn[2]) / (tn[2] - kn[2]) * (ts[1] - ks[1])];
+      const [tn, wn, kn] = [of('Getting about'), of('How it is built'), of('Kubushka')];
+      const [ts, ws, ks] = [await p.loc('Getting about'), await p.loc('How it is built'), await p.loc('Kubushka')];
+      return [ks[0] + (a - kn[1]) / (wn[1] - kn[1]) * (ws[0] - ks[0]), ks[1] + (b - kn[2]) / (tn[2] - kn[2]) * (ts[1] - ks[1])];
     };
     await p.key('Escape');
     await p.key('h');
@@ -2405,7 +2437,7 @@ try {
     await p.tick(3);
     const shut = await p.probe();
     check('under the three dots are groups, each opens a list of its own and its head leads back; a tap beside puts the list away, and does no more',
-      top.join() === 'present,review,go to,add,view,file,plugins,English,help' && opened['go to'].join() === 'today,the die beneath,roll the die' && opened.add.join() === 'attach,record,take in Markdown' && opened.view.includes('hide how it works') && opened.view.includes('hide the threads')
+      top.join() === 'present,review,go to,add,view,file,plugins,English,help' && opened['go to'].join() === 'today,into the die under this sheet,out of this die,the die beneath,roll the die' && opened.add.join() === 'attach,record,take in Markdown' && opened.view.includes('hide how it works') && opened.view.includes('hide the threads')
       && ['history', 'merge a copy', 'lock', 'export as Markdown', 'copy for readers', 'export this die', 'print the talk'].every((n) => opened.file.includes(n)) && langs.includes('Deutsch') && langs.includes('日本語') && again >= 4 && !shut.more && shut.blocks === notes && !shut.edit && p.logs.length === 0,
       JSON.stringify([top, opened, langs.length, again, shut.more, shut.blocks, notes]) + p.logs.join(' | '));
     await p.close();
@@ -2427,6 +2459,184 @@ try {
     check('a window with room for the tools in words has them in words; its three dots show every group at once, Escape puts them away, and a sign the pointer is over says its name',
       !wide.compact && !wide.tools_btn && all.more && all.groups.length === 0 && list.length === 0 && !gone.more && !gone.lock_btn && over === 'hide the threads' && p.logs.length === 0, JSON.stringify([wide.compact, all.groups, list, gone.more, over]) + p.logs.join(' | '));
     await p.close();
+  }
+
+  // the question mark opens a card that says how a notebook works; what stands on it can be pressed; and a button the
+  // hand rests on says what it does
+  {
+    pages.set('/card.html', Buffer.from(String(pages.get('/kubushka.html'))));
+    p = await launch(origin + '/card.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    const said = () => p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror button')].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent.trim(), r.x, r.y, r.width, r.height, b.getAttribute('aria-description') || '']; }); })()`);
+    const at = async (name) => { const b = (await said()).filter((b) => b[0] === name).pop(); if (!b) throw new Error('nothing is called ' + name); return [b[1] + b[3] / 2, b[2] + b[4] / 2]; };
+    const words = () => p.eval(`(() => { kubushka.mirror(); return [...document.querySelectorAll('#mirror article:not([data-id]) p')].map((q) => q.textContent); })()`);
+    const over = async (x, y) => { await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await p.tick(3); };
+    const begun = await p.probe();
+    await p.click(...begun.help_btn);
+    await p.tick(3);
+    const open = await p.probe();
+    const card = await words();
+    const list = await said();
+    const parts = ['The idea', 'Getting about', 'Writing'].map((n) => card.indexOf(n));
+    check('the question mark opens a card that says how a notebook works, in three parts, and whoever cannot see it is told all of it',
+      open.helping === 0 && !open.edit && open.history === begun.history && parts.every((i, k) => i >= 0 && (!k || i > parts[k - 1])) && card.length === 26 && card.some((l) => /^A die: .*six sheets/.test(l)) && !!open.notes_btn
+      && list.every((b) => b[1] >= 0 && b[2] >= 0 && b[1] + b[3] <= 1280 && b[2] + b[4] <= 800) && p.logs.length === 0, JSON.stringify([open.helping, parts, card, open.notes_btn]) + p.logs.join(' | '));
+    // (a press on the card itself does nothing; one beside it, or Escape, puts it away - and writes nothing; what is pressed on it is done)
+    await p.click(...(await at('The idea').catch(() => [300, 300])));
+    await p.tick(2);
+    const stays = await p.probe();
+    await p.click(640, 6);
+    await p.tick(2);
+    const beside = await p.probe();
+    await p.click(...beside.help_btn);
+    await p.tick(2);
+    await p.key('Escape');
+    await p.tick(2);
+    const escaped = await p.probe();
+    await p.click(...escaped.help_btn);
+    await p.tick(2);
+    const again = await p.probe();
+    // (a line of the card, not the button of the same name among the tools)
+    const line = async (what) => { const b = (await said()).find((b) => b[0].startsWith(what + ' — ')); return [b[1] + b[3] / 2, b[2] + b[4] / 2]; };
+    await p.click(...(await line('map')));
+    await p.settle();
+    const mapped = await p.probe();
+    // (over the overview in space too: Escape puts the card away, and the room stays)
+    await p.click(...(await at('3D')));
+    await sleep(1500);
+    await p.tick(3);
+    await p.click(...(await p.probe()).help_btn);
+    await p.tick(3);
+    const inRoom = await p.probe();
+    await p.key('Escape');
+    await p.tick(3);
+    const roomStays = await p.probe();
+    await p.click(...roomStays.help_btn);
+    await p.tick(3);
+    await p.click(...(await line('home')));
+    await p.tick(3);
+    const roomHome = await p.probe();
+    await p.key('Escape');
+    await p.tick(3);
+    await p.key('m');
+    await p.settle();
+    if ((await p.probe()).map) { await p.key('m'); await p.settle(); }
+    check('a press on the card does nothing, one beside it and Escape put it away and write nothing, and what is pressed on it is done',
+      stays.helping === 0 && beside.helping === undefined && !beside.edit && beside.blocks === begun.blocks && escaped.helping === undefined && again.helping === 0 && mapped.map && mapped.helping === undefined && !!inRoom.space && inRoom.helping === 0 && !!roomStays.space && roomStays.helping === undefined && roomHome.helping === undefined && p.logs.length === 0,
+      JSON.stringify([stays.helping, beside.helping, !!beside.edit, escaped.helping, again.helping, mapped.map, mapped.helping, !!inRoom.space, inRoom.helping, !!roomStays.space, roomStays.helping, roomHome.helping]) + p.logs.join(' | '));
+
+    // into the die under the sheet, and out again: by a key, and by a row under the three dots
+    const top = await p.probe();
+    await p.key('i');
+    await p.settle();
+    const inside = await p.probe();
+    await p.key('o');
+    await p.settle();
+    const out = await p.probe();
+    await p.click(...out.more_btn);
+    await p.tick(3);
+    await p.click(...(await p.probe()).into_btn);
+    await p.settle();
+    const byRow = await p.probe();
+    await p.click(...byRow.more_btn);
+    await p.tick(3);
+    await p.click(...(await p.probe()).out_btn);
+    await p.settle();
+    const outRow = await p.probe();
+    check('I goes into the die under the sheet and O out of it again, onto the sheet it lies under; so do the rows under the three dots',
+      inside.base !== top.base && near(inside.k, 800, 2) && out.base === top.base && out.front.join() === top.front.join() && near(out.k, top.k, 2) && byRow.base === inside.base && outRow.base === top.base && outRow.front.join() === top.front.join() && !outRow.more && p.logs.length === 0,
+      JSON.stringify([[top.base, top.front], [inside.base, inside.front, inside.k], [out.base, out.front, out.k], byRow.base, [outRow.base, outRow.front]]) + p.logs.join(' | '));
+
+    // the way to the first notes, from wherever one is
+    await p.key('ArrowRight', CTRL);
+    await p.settle();
+    await p.click(...(await p.probe()).help_btn);
+    await p.tick(3);
+    await p.click(...(await p.probe()).notes_btn);
+    await p.settle();
+    const led = await p.probe();
+    check('from the card a button leads to the first notes', led.helping === undefined && led.front.join() === top.front.join() && (await p.loc('Kubushka'))[6] > 0.99 && p.logs.length === 0, JSON.stringify([led.helping, led.front]) + p.logs.join(' | '));
+
+    // the pointer rests on a button: what it does is said - after a moment, and no more once it has been pressed
+    const lasso = await at('lasso');
+    await over(...lasso);
+    const soon = (await p.probe()).telling;
+    await sleep(800);
+    await p.tick(3);
+    const told = (await p.probe()).telling;
+    await p.click(...lasso);
+    await sleep(800);
+    await p.tick(3);
+    const pressed = (await p.probe()).telling;
+    await over(640, 6);
+    const left = (await p.probe()).telling;
+    await p.key('w');
+    const described = (await said()).find((b) => b[0] === 'lasso')[5];
+    check('a button the pointer rests on says what it does, after a moment - and no more once it is pressed or left; whoever cannot see it is told the same',
+      soon === '' && /^draw around notes/.test(told) && pressed === '' && left === '' && described === told && p.logs.length === 0, JSON.stringify([soon, told, pressed, left, described]) + p.logs.join(' | '));
+    await p.close();
+
+    // with fingers: one part at a time, each behind its name; a finger held on a row says what the row does, and does nothing when it is lifted
+    p = await launch(origin + '/card.html?lang=en', { width: 360, height: 640, phone: true });
+    await p.settle();
+    await p.tap(...(await p.probe()).more_btn);
+    await p.tick(3);
+    await p.tap(...(await p.probe()).help_btn);
+    await p.tick(3);
+    const small = [], fits = [];
+    for (let i = 0; i < 3; i++) {
+      await p.tap(...(await p.probe()).help_pages[i]);
+      await p.tick(3);
+      small.push((await p.probe()).helping);
+      fits.push((await said()).every((b) => b[1] >= 0 && b[2] >= 0 && b[1] + b[3] <= 360 && b[2] + b[4] <= 640));
+    }
+    const fingers = await words();
+    await p.tap(180, 3);
+    await p.tick(3);
+    const shut = await p.probe();
+    const touch = (type, pts) => p.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 6, radiusY: 6, force: 0.5 })) });
+    await p.tap(...shut.more_btn);
+    await p.tick(3);
+    await p.tap(...(await at('go to')));
+    await p.tick(3);
+    const row = (await p.probe()).into_btn;
+    await touch('touchStart', [row]);
+    await sleep(700);
+    await p.tick(3);
+    const held = await p.probe();
+    await touch('touchEnd', []);
+    await sleep(80);
+    await p.settle();
+    const lifted = await p.probe();
+    await p.tap(...lifted.into_btn);
+    await p.settle();
+    const went = await p.probe();
+    check('on a phone the card shows one part at a time, speaks of fingers and not of keys, and fits the window; a finger held on a row is told what it does and does nothing when it is lifted, a tap does it',
+      small.join() === '0,1,2' && fits.every(Boolean) && !fingers.some((l) => /Ctrl|wheel|click/i.test(l)) && shut.helping === undefined && !shut.edit && held.named === 'into the die under this sheet' && /six sheets/.test(held.telling)
+      && lifted.base === shut.base && lifted.telling === '' && lifted.more && went.base !== shut.base && p.logs.length === 0, JSON.stringify([small, fits, fingers.filter((l) => /Ctrl|wheel|click/i.test(l)), shut.helping, held.named, held.telling, lifted.base, lifted.more, went.base]) + p.logs.join(' | '));
+    await p.close();
+
+    // a notebook that has none of the first notes has the card all the same, and no way to notes that are not there; in a copy for readers it does not speak of writing
+    const mine = { v: 1, stamp: '', rev: 5, lang: 'en', next: 2, cam: { base: 0, q: [1, 0, 0, 0], k: 1, t: [0, 0] }, dice: [{ f: [{ b: [[1, 0.1, 0.1, 0.4, 0.02, '# Something of mine']] }, {}, {}, {}, {}, {}] }] };
+    pages.set('/card-bare.html', Buffer.from(String(pages.get('/kubushka.html')).replace(/(<script[^>]*id="store"[^>]*>)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(mine) + b)));
+    p = await launch(origin + '/card-bare.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    await p.click(...(await p.probe()).help_btn);
+    await p.tick(3);
+    const bare = await p.probe();
+    const bareWords = await words();
+    await p.close();
+    // (and in a copy for readers)
+    pages.set('/card-read.html', Buffer.from(String(pages.get('/card-bare.html')).replace('"v":1,', '"v":1,"ro":1,')));
+    p = await launch(origin + '/card-read.html?lang=en', { width: 1280, height: 800 });
+    await p.settle();
+    await p.click(...(await p.probe()).help_btn);
+    await p.tick(3);
+    const reader = await p.probe();
+    const readerWords = await words();
+    check('in a copy for readers the card says how to get about, and nothing of writing', reader.read_only && reader.helping === 0 && readerWords.includes('Getting about') && !readerWords.includes('Writing') && !readerWords.some((l) => /save|undo|write \[\[/.test(l)) && p.logs.length === 0, JSON.stringify(readerWords) + p.logs.join(' | '));
+    await p.close();
+    check('a notebook without the first notes has the card too, and no button to notes that are not there', bare.helping === 0 && !bare.notes_btn && bareWords.length === 26 && !(bare.toast || '') && p.logs.length === 0, JSON.stringify([bare.helping, bare.notes_btn, bareWords.length, bare.toast]) + p.logs.join(' | '));
   }
 
   // a tap on a row under the three dots does what the row says, whatever lies under the row on the paper
@@ -3492,22 +3702,22 @@ try {
     await p.settle();
     let st = await mirror();
     const heads = await p.eval(`[...document.querySelectorAll('#mirror article')].map((a) => (a.querySelector('h2,h3') || a).textContent.slice(0, 40))`);
-    check('every note of the sheet in view is there as words, in the order they are read in', st.notes === 4 && st.sheet === 'sheet 1' && heads.join('|') === 'Kubushka|Turning and zooming|One die to a sheet|Where to go', JSON.stringify([st, heads]));
+    check('every note of the sheet in view is there as words, in the order they are read in', st.notes === 4 && st.sheet === 'sheet 1' && heads.join('|') === 'Kubushka|How it is built|Getting about|What to look at next', JSON.stringify([st, heads]));
     // the words lie where they are painted: what the browser's search finds, it finds on the note
-    const home = await p.loc('Kubushka'), go = await p.loc('Where to go');
-    const found = [await where('quine'), await where('Colophon'), await where('thread that leaves')];
+    const home = await p.loc('Kubushka'), go = await p.loc('What to look at next');
+    const found = [await where('keeps it all in this one'), await where('Colophon'), await where('holds its own source')];
     const unseen = await p.eval(`(() => { const a = document.querySelector('#mirror article'); const cs = getComputedStyle(a); return [cs.color, getComputedStyle(document.getElementById('mirror')).pointerEvents]; })()`);
     check('the words lie on the notes they are of, unseen, and take no click from the hand', inBox(found[0], home) && inBox(found[1], go) && inBox(found[2], go) && found[1][2] > 40 && /rgba\(0, 0, 0, 0\)/.test(unseen[0]) && unseen[1] === 'none', JSON.stringify([found, home, go, unseen]));
     // what a screen reader is given: heads, links, lists, buttons with their names
     const ax = (await p.send('Accessibility.getFullAXTree')).nodes.filter((n) => !n.ignored);
     const named = (role) => ax.filter((n) => n.role && n.role.value === role).map((n) => (n.name ? n.name.value : ''));
-    check('a screen reader finds heads, links, lists and the buttons by their names', ['Kubushka', 'Where to go'].every((h) => named('heading').includes(h)) && named('link').includes('Colophon') && named('listitem').length === 7 &&
+    check('a screen reader finds heads, links, lists and the buttons by their names', ['Kubushka', 'What to look at next'].every((h) => named('heading').includes(h)) && named('link').includes('Colophon') && named('listitem').length === 14 &&
       ['write', 'find', 'map', 'save', 'English'].every((b) => named('button').includes(b)) && named('main').includes('sheet 1') && named('status').length === 1, JSON.stringify([named('heading'), named('link'), named('button'), named('main')]));
     // the view moves: the words move with it
     for (let i = 0; i < 3; i++) await p.wheel(560, 110, -40, 1);
     await p.settle();
     await mirror();
-    const near = await where('quine'), homeNear = await p.loc('Kubushka');
+    const near = await where('keeps it all in this one'), homeNear = await p.loc('Kubushka');
     check('when the view moves, the words move with it', inBox(near, homeNear, 30) && homeNear[2] > home[2] * 1.2 && near[2] > found[0][2] * 1.2, JSON.stringify([near, homeNear, found[0], home]));
     await p.key('Home');
     await p.settle();
@@ -3524,7 +3734,7 @@ try {
     await p.eval(`[...document.querySelectorAll('#mirror button')].find((b) => b.textContent.startsWith('sheet 2')).click()`);
     await p.settle();
     st = await mirror();
-    check('a link among the words can be followed and a button pressed; the overview names every sheet', onLinks.startsWith('Links') && mapped.notes === 0 && sheets.includes('sheet 1: Kubushka') && sheets.includes('Backlinks') && st.sheet === 'sheet 2' && st.notes > 0, JSON.stringify([onLinks, mapped, sheets.slice(0, 12), st]));
+    check('a link among the words can be followed and a button pressed; the overview names every sheet', onLinks.startsWith('Links') && mapped.notes === 0 && sheets.includes('sheet 1: Kubushka') && sheets.includes('sheet 2: Writing') && sheets.includes('Backlinks') && st.sheet === 'sheet 2' && st.notes > 0, JSON.stringify([onLinks, mapped, sheets.slice(0, 12), st]));
     // what lists find and what modules say is among the words; a box can be ticked there
     await p.key('/'); await p.type('Macros'); await p.key('Enter'); await p.settle(); await sleep(300); await settle();
     for (let i = 0; i < 30 && !/★★★★☆/.test(await p.eval(`(kubushka.mirror(), document.getElementById('mirror').textContent)`)); i++) { await sleep(100); await p.tick(); }
@@ -3824,7 +4034,7 @@ try {
     await p.tap(Math.min(at[0] + at[2] - 40, 372), at[1] + 26);
     await settle();
     const writing = (await p.probe()).edit;
-    check('on a phone the words are there too, the turning arrows have names, and a tap still reaches the paper', st.notes > 0 && ar[0] === 'rtl' && ar[1] === 'ar' && ar[2].includes('تراجع') && ar[2].includes('إعادة') && !before && !!writing && p.logs.length === 0, JSON.stringify([st, ar, before, writing, p.logs]));
+    check('on a phone the words are there too, the turning arrows have names, and a tap still reaches the paper', st.notes > 0 && ar[0] === 'rtl' && ar[1] === 'ar' && !!pr.level_btn && pr.level_btn[0] > 300 && ar[2].includes('تراجع') && ar[2].includes('إعادة') && !before && !!writing && p.logs.length === 0, JSON.stringify([st, ar, before, writing, p.logs]));
     await p.close();
   }
   // one notebook at a desk and on a phone: what is written on the one is as large on the other,
@@ -4406,10 +4616,13 @@ try {
     const german = await p.probe();
     const sayIt = await button('Erklärungen einblenden');
     await p.click(...(await button('?')));
+    await p.tick(3);
+    const helped = await p.probe();
+    await p.click(...helped.notes_btn);
     await p.settle();
     const told = await p.probe();
     const inGerman = (await texts()).filter((b) => /Würfel/.test(b[1])).length;
-    check('a fresh notebook can begin empty: its first notes and its source are out of sight in whatever language, and the question mark brings them back', !full.plain && full.blocks > 200 && bare.plain && bare.blocks === 0 && bare.strokes === 0 && bare.aside === full.blocks &&
+    check('a fresh notebook can begin empty: its first notes and its source are out of sight in whatever language, and the card under the question mark brings them back', helped.helping === 0 && helped.plain && !full.plain && full.blocks > 200 && bare.plain && bare.blocks === 0 && bare.strokes === 0 && bare.aside === full.blocks &&
       still.reg.macro.includes('stars') && still.waiting === 0 && german.plain && german.blocks === 0 && german.aside === full.blocks && !sayIt === true && !told.plain && told.aside === 0 && told.blocks === full.blocks && inGerman > 3 && p.logs.length === 0,
       JSON.stringify([[full.blocks, full.strokes], [bare.plain, bare.blocks, bare.strokes, bare.aside], still.waiting, [german.plain, german.blocks, german.aside], !!sayIt, [told.plain, told.aside, told.blocks], inGerman, p.logs]));
 
